@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:html/parser.dart' as html;
 import 'package:xml/xml.dart';
 
 import '../../shared/models/book.dart';
@@ -114,6 +115,90 @@ OpdsFeed parseOpdsFeed(String body, String feedUrl) {
   );
 }
 
+/// Reads a library site without OPDS that keeps its pages at `/genre/N`, `/book/N`,
+/// `/author/N`, `/series/N` and its files at `/download/.../<format>`.
+OpdsFeed parseHtmlLibrary(String body, String pageUrl) {
+  final document = html.parse(body);
+  final form = document.querySelector('form[method="post"][action]');
+  final searchField = form?.querySelector('input[type="text"]')?.attributes['name'];
+  if (form == null || searchField == null || document.querySelector('a[href*="/genre/"]') == null) {
+    throw _notFeed;
+  }
+  final searchAction = _resolve(pageUrl, form.attributes['action']!);
+  final searchTemplate = searchAction == null
+      ? null
+      : '$searchAction$_postMarker$searchField={searchTerms}';
+
+  final downloads = <BookFormat, String>{};
+  for (final link in document.querySelectorAll('a[href*="/download/"]')) {
+    final url = _resolve(pageUrl, link.attributes['href']!);
+    final format = BookFormat.values.asNameMap()[url?.split('/').last];
+    if (url != null && format != null) downloads.putIfAbsent(format, () => url);
+  }
+  if (downloads.isNotEmpty) {
+    final cover = document.querySelector('img[src*="/cover."]')?.attributes['src'];
+    return OpdsFeed(
+      searchTemplate: searchTemplate,
+      entries: [
+        OpdsEntry(
+          title: document.querySelector('h2')?.text.trim() ?? 'Без названия',
+          author: document.querySelector('a[href*="/author/"]')?.text.trim(),
+          coverUrl: cover == null ? null : _resolve(pageUrl, cover),
+          downloads: downloads,
+        ),
+      ],
+    );
+  }
+
+  // The genre menu comes before the search form on every page: it is the content
+  // of the home page and noise on the others.
+  final isHome = Uri.parse(pageUrl).path.length < 2;
+  final kinds = RegExp(isHome ? r'/(genre)/\d+$' : r'/(book|author|series)/\d+$');
+  final entries = <String, OpdsEntry>{};
+  String? bookUrl;
+  var isContent = isHome;
+  for (final element in document.querySelectorAll('form, a[href]')) {
+    if (element == form) isContent = true;
+    if (!isContent || element == form) continue;
+    final url = _resolve(pageUrl, element.attributes['href'] ?? '');
+    final kind = url == null ? null : kinds.firstMatch(url)?.group(1);
+    if (url == null || kind == null) continue;
+    final text = element.text.trim();
+
+    final book = entries[bookUrl];
+    if (kind == 'author' && book != null && book.author == null) {
+      entries[bookUrl!] = OpdsEntry(
+        title: book.title,
+        author: text,
+        coverUrl: book.coverUrl,
+        sectionUrl: bookUrl,
+      );
+      continue;
+    }
+    if (kind == 'book') bookUrl = url;
+    final title = element.attributes['title'] ?? text;
+    if (title.isEmpty || entries.containsKey(url)) continue;
+    final cover =
+        element.querySelector('img')?.attributes['src'] ??
+        RegExp(r'url\(([^)]+)\)').firstMatch(element.parent?.attributes['style'] ?? '')?.group(1);
+    entries[url] = OpdsEntry(
+      title: title,
+      coverUrl: cover == null ? null : _resolve(pageUrl, cover),
+      sectionUrl: url,
+    );
+  }
+
+  final next = document.querySelector('.pagebut_pr')?.nextElementSibling?.attributes['href'];
+  return OpdsFeed(
+    entries: entries.values.toList(),
+    nextUrl: next == null ? null : _resolve(pageUrl, next),
+    searchTemplate: searchTemplate,
+  );
+}
+
+/// Separates the address from the form data when a search only accepts POST.
+const _postMarker = '#post:';
+
 OpdsEntry _parseEntry(XmlElement entry, String feedUrl) {
   String? cover;
   String? thumbnail;
@@ -211,7 +296,11 @@ class OpdsService {
 
   final Dio _dio;
 
-  Future<OpdsFeed> fetchFeed(String url) async => parseOpdsFeed(await _get(url), url);
+  Future<OpdsFeed> fetchFeed(String url) async {
+    final body = await _get(url);
+    final isHtml = RegExp(r'^\s*<(!doctype html|html)', caseSensitive: false).hasMatch(body);
+    return isHtml ? parseHtmlLibrary(body, url) : parseOpdsFeed(body, url);
+  }
 
   /// The search address of [feed], or null when the catalogue has no search.
   Future<String?> searchTemplate(OpdsFeed feed) async {
@@ -233,9 +322,13 @@ class OpdsService {
   }
 
   Future<String> _get(String url) async {
-    final response = await _dio.get<List<int>>(
-      url,
+    final [address, ...form] = url.split(_postMarker);
+    final response = await _dio.request<List<int>>(
+      address,
+      data: form.firstOrNull,
       options: Options(
+        method: form.isEmpty ? 'GET' : 'POST',
+        contentType: form.isEmpty ? null : Headers.formUrlEncodedContentType,
         responseType: ResponseType.bytes,
         // One catalogue serves its feeds with 401; a page that is not a feed is
         // rejected by the parser.

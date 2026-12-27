@@ -33,18 +33,18 @@ env-decrypt: ## Explicitly restore .env from .env.enc
 env-sync: ## Encrypt only changed KEY=value entries from .env into .env.enc
 	@test -f "$(ENV_FILE)" && test -f "$(ENV_ENCRYPTED_FILE)" || { echo "ERROR: both $(ENV_FILE) and $(ENV_ENCRYPTED_FILE) are required" >&2; exit 1; }
 	@decrypted_file="$$(mktemp)"; value_file="$$(mktemp)"; trap 'rm -f "$$decrypted_file" "$$value_file"' EXIT; \
-		$(SOPS) --decrypt --input-type dotenv --output-type dotenv --output "$$decrypted_file" "$(ENV_ENCRYPTED_FILE)"; \
-		while IFS='=' read -r key value; do \
+		$(SOPS) --decrypt --input-type dotenv --output-type dotenv --output "$$decrypted_file" "$(ENV_ENCRYPTED_FILE)" || exit 1; \
+		while IFS='=' read -r key value || [ -n "$$key" ]; do \
 			case "$$key" in ''|\#*) continue ;; *[!A-Za-z0-9_]*|[0-9]*) echo "ERROR: unsupported dotenv key: $$key" >&2; exit 1 ;; esac; \
 			current="$$(sed -n "s/^$${key}=//p" "$$decrypted_file")"; \
 			[ "$$value" = "$$current" ] && continue; \
 			printf '%s' "$$value" | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read()))' > "$$value_file"; \
-			$(SOPS) --in-place set --input-type dotenv --output-type dotenv --value-file "$$value_file" "$(ENV_ENCRYPTED_FILE)" '["'"$$key"'"]'; \
+			$(SOPS) --in-place set --input-type dotenv --output-type dotenv --value-file "$(ENV_ENCRYPTED_FILE)" '["'"$$key"'"]' "$$value_file" || exit 1; \
 		done < "$(ENV_FILE)"
 
 env-set: ## Set one encrypted key: ENV_KEY=NAME ENV_VALUE_FILE=/safe/value.json
 	@test -n "$(ENV_KEY)" && test -f "$(ENV_VALUE_FILE)" || { echo "ERROR: set ENV_KEY and ENV_VALUE_FILE" >&2; exit 1; }
-	$(SOPS) --in-place set --input-type dotenv --output-type dotenv --value-file "$(ENV_VALUE_FILE)" "$(ENV_ENCRYPTED_FILE)" '["$(ENV_KEY)"]'
+	$(SOPS) --in-place set --input-type dotenv --output-type dotenv --value-file "$(ENV_ENCRYPTED_FILE)" '["$(ENV_KEY)"]' "$(ENV_VALUE_FILE)"
 
 env-unset: ## Remove one encrypted key: ENV_KEY=NAME
 	@test -n "$(ENV_KEY)" || { echo "ERROR: set ENV_KEY" >&2; exit 1; }

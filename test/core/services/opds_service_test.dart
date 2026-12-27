@@ -1,3 +1,4 @@
+// ignore_for_file: missing_whitespace_between_adjacent_strings
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/services/opds_service.dart';
 import 'package:glibusta/shared/models/book.dart';
@@ -62,6 +63,59 @@ void main() {
     expect(noFile.downloads, isEmpty);
     expect(noFile.sectionUrl, isNull);
     expect(noFile.coverUrl, isNull);
+  });
+
+  group('library site without OPDS', () {
+    const menu =
+        '<html><a href="/genre/7">Фантастика</a><a href="/genre/1">Триллер</a>'
+        '<form action="/search" method="post"><input type="text" name="q"></form>';
+
+    test('home page lists genres and gives a POST search', () {
+      final feed = parseHtmlLibrary('$menu<a href="/book/1">Новинка</a>', 'https://lib.example/');
+
+      expect(feed.entries.map((entry) => entry.title), ['Фантастика', 'Триллер']);
+      expect(searchUrl(feed.searchTemplate!, 'a b'), 'https://lib.example/search#post:q=a+b');
+    });
+
+    test('list page gives books with author, cover and the next page', () {
+      final feed = parseHtmlLibrary(
+        '$menu<a href="/book/1" title="Первая"><img src="/1/cover.webp"></a>'
+            '<a href="/book/1">«Первая»</a><a href="/author/5">Автор</a><a href="/read/1">читать</a>'
+            '<div style="background: url(/2/cover.webp)"><a href="/book/2" title="Вторая"></a></div>'
+            '<a href="/author/6">Другой</a><a href="/series/3">Серия</a>'
+            '<a href="/genre/7">1</a><span class="pagebut_pr">2</span><a href="/genre/7/page2">3</a>',
+        'https://lib.example/genre/7/page1',
+      );
+
+      expect(feed.entries.map((entry) => (entry.title, entry.author)), [
+        ('Первая', 'Автор'),
+        ('Вторая', 'Другой'),
+        ('Серия', null),
+      ]);
+      expect(feed.entries[1].coverUrl, 'https://lib.example/2/cover.webp');
+      expect(feed.entries.first.sectionUrl, 'https://lib.example/book/1');
+      expect(feed.nextUrl, 'https://lib.example/genre/7/page2');
+    });
+
+    test('book page gives the files and ignores recommendations', () {
+      final feed = parseHtmlLibrary(
+        '$menu<img src="/1/cover.webp"><h2>Первая </h2><a href="/author/5">Автор</a>'
+            '<a href="/download/9/1/fb2">FB2</a><a href="/download/9/1/exe">EXE</a>'
+            '<a href="/book/2">Похожая</a>',
+        'https://lib.example/book/1',
+      );
+
+      final book = feed.entries.single;
+      expect((book.title, book.author), ('Первая', 'Автор'));
+      expect(book.downloads, {BookFormat.fb2: 'https://lib.example/download/9/1/fb2'});
+    });
+
+    test('any other site is an error', () {
+      expect(
+        () => parseHtmlLibrary('<html><a href="/genre/1">x</a></html>', 'https://x.example/'),
+        throwsFormatException,
+      );
+    });
   });
 
   test('a page that is not a feed is an error, not an empty catalogue', () {
