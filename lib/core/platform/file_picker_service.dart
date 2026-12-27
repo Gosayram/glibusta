@@ -41,24 +41,24 @@ class BookFilePicker {
       type: FileType.custom,
       allowedExtensions: _bookExtensions,
     );
-    if (result == null) return [];
-    return result.files.where((f) => f.path != null).map((f) => f.path!).toList();
+    return result.where((f) => f.path != null).map((f) => f.path!).toList();
   }
 
   /// Pick a single file with the given extensions.
   /// Returns the file path or null if cancelled.
   Future<String?> pickFile(List<String> allowedExtensions) async {
-    final result = await FilePicker.pickFiles(
+    final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: allowedExtensions,
     );
-    if (result == null || result.files.isEmpty) return null;
-    return result.files.first.path;
+    return file?.path;
   }
 
   /// Pick a directory for batch import.
   /// Returns the directory path or null if cancelled.
   Future<String?> pickDirectory() async {
+    // shortcut: the importer walks real paths; move to pickDirectory() once it can read content:// URIs.
+    // ignore: deprecated_member_use
     return FilePicker.getDirectoryPath(
       dialogTitle: 'Выберите папку с книгами',
     );

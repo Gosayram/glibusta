@@ -1,16 +1,15 @@
 import 'dart:async';
 
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import '../core/logging/app_logger.dart';
 import '../core/notifications/download_notification_service.dart';
 import '../core/platform/app_platform.dart';
-
 import '../core/platform/share_handler.dart';
 import '../core/services/task_queue_service.dart';
 import '../features/downloads/data/download_listener.dart';
@@ -184,30 +183,14 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
             for (final p in TargetPlatform.values) p: _platformTransitionBuilder(p),
           },
         );
-        final lightTheme =
-            AppTheme.buildLightTheme(
-              useDynamicScheme: useDynamicLight,
-              dynamicScheme: dynamicLight,
-            ).copyWith(
-              pageTransitionsTheme: transitions,
-              extensions: [
-                const SkeletonizerConfigData(
-                  enableSwitchAnimation: true,
-                ),
-              ],
-            );
-        final darkTheme =
-            AppTheme.buildDarkTheme(
-              useDynamicScheme: useDynamicDark,
-              dynamicScheme: dynamicDark,
-            ).copyWith(
-              pageTransitionsTheme: transitions,
-              extensions: [
-                const SkeletonizerConfigData(
-                  enableSwitchAnimation: true,
-                ),
-              ],
-            );
+        final lightTheme = AppTheme.buildLightTheme(
+          useDynamicScheme: useDynamicLight,
+          dynamicScheme: dynamicLight,
+        ).copyWith(pageTransitionsTheme: transitions);
+        final darkTheme = AppTheme.buildDarkTheme(
+          useDynamicScheme: useDynamicDark,
+          dynamicScheme: dynamicDark,
+        ).copyWith(pageTransitionsTheme: transitions);
         return MaterialApp.router(
           title: 'Glibusta',
           theme: lightTheme,
@@ -215,12 +198,21 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
           themeMode: themeMode,
           routerConfig: router,
           restorationScopeId: 'app',
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
           supportedLocales: AppLocalizations.supportedLocales,
           builder: (context, child) {
-            return _GlobalKeyboardShortcuts(
-              key: const Key('global-keyboard-shortcuts'),
-              child: child ?? const SizedBox.shrink(),
+            return SkeletonizerConfig(
+              data: SkeletonizerConfigData(
+                enableSwitchAnimation: true,
+                brightness: Theme.of(context).brightness,
+              ),
+              child: _GlobalKeyboardShortcuts(
+                key: const Key('global-keyboard-shortcuts'),
+                child: child ?? const SizedBox.shrink(),
+              ),
             );
           },
         );

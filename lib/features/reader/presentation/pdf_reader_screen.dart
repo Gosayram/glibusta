@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 import '../../../shared/widgets/adaptive_app_bar.dart';
@@ -175,7 +175,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                 initialPageNumber: widget.initialPage,
                 params: PdfViewerParams(
                   backgroundColor: colorScheme.surface,
-                  margin: 4,
+                  layoutStrategy: const SequentialPagesLayout(margin: 4, spacing: 4),
                   textSelectionParams: PdfTextSelectionParams(
                     enabled: isPdfTextSelectionEnabled(_textAvailability),
                   ),

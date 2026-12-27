@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/home/presentation/reading_stats_provider.dart';
@@ -6,6 +5,7 @@ import 'package:glibusta/features/reading_goals/data/reading_goal_repository.dar
 import 'package:glibusta/features/reading_goals/presentation/reading_goal_provider.dart';
 import 'package:glibusta/features/reading_stats/data/reading_stats_providers.dart';
 import 'package:glibusta/features/reading_stats/presentation/reading_stats_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Widget buildTestWidget({

@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show TextAlign;
+import 'package:material_ui/material_ui.dart' show TextAlign;
 
 import 'smil_parser.dart';
 

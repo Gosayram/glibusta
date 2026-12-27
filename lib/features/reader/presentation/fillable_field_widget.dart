@@ -1,6 +1,4 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/parsers/quiz_parser.dart';
 
@@ -99,41 +97,39 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
 
   void _fillBlank(BlankDef blank) {
     final controller = TextEditingController();
-    unawaited(
-      showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Fill in the blank'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: blank.expectedAnswer ?? 'Type your answer...',
-              border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (value) {
-              if (value.trim().isNotEmpty) {
+    showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Fill in the blank'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: blank.expectedAnswer ?? 'Type your answer...',
+            border: const OutlineInputBorder(),
+          ),
+          onSubmitted: (value) {
+            if (value.trim().isNotEmpty) {
+              setState(() => _answers.add(blank.id!));
+            }
+            Navigator.of(ctx).pop();
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
                 setState(() => _answers.add(blank.id!));
               }
               Navigator.of(ctx).pop();
             },
+            child: const Text('Submit'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (controller.text.trim().isNotEmpty) {
-                  setState(() => _answers.add(blank.id!));
-                }
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('Submit'),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

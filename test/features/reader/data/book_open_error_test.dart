@@ -1,10 +1,10 @@
 import 'package:archive/archive.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/errors/failures.dart';
 import 'package:glibusta/features/reader/data/book_open_service.dart';
 import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_error_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('BookOpenError enum', () {

@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/data/color_preset_service.dart';
 import 'package:glibusta/features/reader/data/reader_colors.dart';
+import 'package:material_ui/material_ui.dart';
 
 ReaderColors? resolveCustomColors({
   required List<ColorPreset>? presets,

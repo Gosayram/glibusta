@@ -35,5 +35,3 @@ updates:
     ignore:
       - dependency-name: 'flutter_rust_bridge'
         update-types: ['version-update:semver-major']
-      - dependency-name: 'flutter_rust_bridge_codegen'
-        update-types: ['version-update:semver-major']

@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reading_stats/data/reading_trend.dart';
 import 'package:glibusta/features/reading_stats/presentation/reading_trend_card.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Widget buildChart(List<ReadingTrendDay> trend) {

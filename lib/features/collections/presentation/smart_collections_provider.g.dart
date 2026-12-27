@@ -46,4 +46,4 @@ final class SmartCollectionsProvider
   }
 }
 
-String _$smartCollectionsHash() => r'14576556b52fb0540b25fc1e9e356bc3c042ce06';
+String _$smartCollectionsHash() => r'2bc914fae1d14903f9d362f7f5d168a6ac370907';

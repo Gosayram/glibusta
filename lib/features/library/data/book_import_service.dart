@@ -525,7 +525,7 @@ class BookImportService {
       }
 
       final contentHash = await rust_api.calculateHash(path: cachedFile.path);
-      return _coalesceExternalContentImport(
+      return await _coalesceExternalContentImport(
         contentHash: contentHash,
         format: format,
         cacheFile: cachedFile,

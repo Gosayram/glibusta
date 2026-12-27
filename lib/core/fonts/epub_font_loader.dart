@@ -40,7 +40,7 @@ class EpubFontLoader {
       for (final entry in fontBytes.entries) {
         final loader = FontLoader(entry.key);
         loader.addFont(
-          Future.value(ByteData.sublistView(entry.value)),
+          Future.syncValue(ByteData.sublistView(entry.value)),
         );
         await loader.load();
       }

@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/app/router.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('unknown route renders an error without redirecting', (tester) async {

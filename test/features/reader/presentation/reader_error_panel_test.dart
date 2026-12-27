@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_error_panel.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('announces a reader error once as a live region', (tester) async {

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/annotations/presentation/annotations_screen.dart';
 import '../features/bookmarks/presentation/all_bookmarks_screen.dart';

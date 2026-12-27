@@ -1,7 +1,5 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../bookmarks/data/bookmark_repository.dart';
@@ -38,25 +36,23 @@ class TableOfContentsSheet extends StatelessWidget {
     Map<int, ReaderChapter> loadedChapters = const {},
     bool isDynamicallyLoading = false,
   }) {
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        builder: (context) => DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          minChildSize: 0.3,
-          maxChildSize: 0.9,
-          expand: false,
-          builder: (context, scrollController) => _TableOfContentsContent(
-            metadata: metadata,
-            currentChapterIndex: currentChapterIndex,
-            currentChapterProgress: currentChapterProgress,
-            onJumpToPosition: onJumpToPosition,
-            scrollController: scrollController,
-            loadedChapters: loadedChapters,
-            isDynamicallyLoading: isDynamicallyLoading,
-          ),
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.3,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => _TableOfContentsContent(
+          metadata: metadata,
+          currentChapterIndex: currentChapterIndex,
+          currentChapterProgress: currentChapterProgress,
+          onJumpToPosition: onJumpToPosition,
+          scrollController: scrollController,
+          loadedChapters: loadedChapters,
+          isDynamicallyLoading: isDynamicallyLoading,
         ),
       ),
     );
@@ -175,7 +171,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
         if (!mounted) return;
         final currentChapterContext = _currentChapterKey.currentContext;
         if (currentChapterContext == null) return;
-        unawaited(Scrollable.ensureVisible(currentChapterContext, alignment: 0.5));
+        Scrollable.ensureVisible(currentChapterContext, alignment: 0.5);
       });
     });
   }

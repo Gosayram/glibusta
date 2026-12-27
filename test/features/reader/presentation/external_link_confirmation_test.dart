@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:glibusta/features/reader/presentation/reader_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('opens an external reader link only after explicit confirmation', (tester) async {

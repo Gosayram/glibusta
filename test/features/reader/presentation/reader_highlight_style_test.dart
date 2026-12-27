@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/reader/data/highlight_decoration.dart';
 import 'package:glibusta/features/reader/presentation/highlighted_text.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('HighlightDecoration', () {

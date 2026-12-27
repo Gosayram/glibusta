@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'search_controller.dart';
@@ -9,6 +9,7 @@ part of 'search_controller.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
@@ -25,16 +26,21 @@ $SearchStateCopyWith<SearchState> get copyWith => _$SearchStateCopyWithImpl<Sear
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchState&&const DeepCollectionEquality().equals(other.books, books)&&const DeepCollectionEquality().equals(other.authors, authors)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading)&&(identical(other.error, error) || other.error == error)&&(identical(other.hasMore, hasMore) || other.hasMore == hasMore)&&(identical(other.currentPage, currentPage) || other.currentPage == currentPage)&&(identical(other.lastQuery, lastQuery) || other.lastQuery == lastQuery)&&const DeepCollectionEquality().equals(other.history, history)&&(identical(other.filters, filters) || other.filters == filters));
+  final _this = this as SearchState;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchState&&const DeepCollectionEquality().equals(other.books, _this.books)&&const DeepCollectionEquality().equals(other.authors, _this.authors)&&(identical(other.isLoading, _this.isLoading) || other.isLoading == _this.isLoading)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.hasMore, _this.hasMore) || other.hasMore == _this.hasMore)&&(identical(other.currentPage, _this.currentPage) || other.currentPage == _this.currentPage)&&(identical(other.lastQuery, _this.lastQuery) || other.lastQuery == _this.lastQuery)&&const DeepCollectionEquality().equals(other.history, _this.history)&&(identical(other.filters, _this.filters) || other.filters == _this.filters));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(books),const DeepCollectionEquality().hash(authors),isLoading,error,hasMore,currentPage,lastQuery,const DeepCollectionEquality().hash(history),filters);
+int get hashCode {
+  final _this = this as SearchState;
+  return Object.hash(runtimeType,const DeepCollectionEquality().hash(_this.books),const DeepCollectionEquality().hash(_this.authors),_this.isLoading,_this.error,_this.hasMore,_this.currentPage,_this.lastQuery,const DeepCollectionEquality().hash(_this.history),_this.filters);
+}
 
 @override
 String toString() {
-  return 'SearchState(books: $books, authors: $authors, isLoading: $isLoading, error: $error, hasMore: $hasMore, currentPage: $currentPage, lastQuery: $lastQuery, history: $history, filters: $filters)';
+  final _this = this as SearchState;
+  return 'SearchState(books: ${_this.books}, authors: ${_this.authors}, isLoading: ${_this.isLoading}, error: ${_this.error}, hasMore: ${_this.hasMore}, currentPage: ${_this.currentPage}, lastQuery: ${_this.lastQuery}, history: ${_this.history}, filters: ${_this.filters})';
 }
 
 
@@ -63,7 +69,7 @@ class _$SearchStateCopyWithImpl<$Res>
 /// Create a copy of SearchState
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? books = null,Object? authors = null,Object? isLoading = null,Object? error = freezed,Object? hasMore = null,Object? currentPage = null,Object? lastQuery = null,Object? history = null,Object? filters = null,}) {
-  return _then(_self.copyWith(
+  return _then(SearchState(
 books: null == books ? _self.books : books // ignore: cast_nullable_to_non_nullable
 as List<Book>,authors: null == authors ? _self.authors : authors // ignore: cast_nullable_to_non_nullable
 as List<SearchAuthorResult>,isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
@@ -223,7 +229,7 @@ return $default(_that.books,_that.authors,_that.isLoading,_that.error,_that.hasM
 
 
 class _SearchState extends SearchState {
-  const _SearchState({final  List<Book> books = const [], final  List<SearchAuthorResult> authors = const [], this.isLoading = false, this.error, this.hasMore = false, this.currentPage = 0, this.lastQuery = '', final  List<String> history = const [], this.filters = const SearchFilters()}): _books = books,_authors = authors,_history = history,super._();
+  const _SearchState({ List<Book> books = const [],  List<SearchAuthorResult> authors = const [], this.isLoading = false, this.error, this.hasMore = false, this.currentPage = 0, this.lastQuery = '',  List<String> history = const [], this.filters = const SearchFilters()}): _books = books,_authors = authors,_history = history,super._();
   
 
  final  List<Book> _books;
@@ -264,16 +270,18 @@ _$SearchStateCopyWith<_SearchState> get copyWith => __$SearchStateCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchState&&const DeepCollectionEquality().equals(other._books, _books)&&const DeepCollectionEquality().equals(other._authors, _authors)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading)&&(identical(other.error, error) || other.error == error)&&(identical(other.hasMore, hasMore) || other.hasMore == hasMore)&&(identical(other.currentPage, currentPage) || other.currentPage == currentPage)&&(identical(other.lastQuery, lastQuery) || other.lastQuery == lastQuery)&&const DeepCollectionEquality().equals(other._history, _history)&&(identical(other.filters, filters) || other.filters == filters));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchState&&const DeepCollectionEquality().equals(other.books, _books)&&const DeepCollectionEquality().equals(other.authors, _authors)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading)&&(identical(other.error, error) || other.error == error)&&(identical(other.hasMore, hasMore) || other.hasMore == hasMore)&&(identical(other.currentPage, currentPage) || other.currentPage == currentPage)&&(identical(other.lastQuery, lastQuery) || other.lastQuery == lastQuery)&&const DeepCollectionEquality().equals(other.history, _history)&&(identical(other.filters, filters) || other.filters == filters));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(_books),const DeepCollectionEquality().hash(_authors),isLoading,error,hasMore,currentPage,lastQuery,const DeepCollectionEquality().hash(_history),filters);
+int get hashCode {
+    return Object.hash(runtimeType,const DeepCollectionEquality().hash(_books),const DeepCollectionEquality().hash(_authors),isLoading,error,hasMore,currentPage,lastQuery,const DeepCollectionEquality().hash(_history),filters);
+}
 
 @override
 String toString() {
-  return 'SearchState(books: $books, authors: $authors, isLoading: $isLoading, error: $error, hasMore: $hasMore, currentPage: $currentPage, lastQuery: $lastQuery, history: $history, filters: $filters)';
+    return 'SearchState(books: $books, authors: $authors, isLoading: $isLoading, error: $error, hasMore: $hasMore, currentPage: $currentPage, lastQuery: $lastQuery, history: $history, filters: $filters)';
 }
 
 

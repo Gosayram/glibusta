@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/data/reader_colors.dart';
 import 'package:glibusta/features/reader/domain/reader.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('reader theme palette', () {

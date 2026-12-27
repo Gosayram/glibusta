@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/formats/format_capability.dart';
 import '../../../core/logging/app_logger.dart';
@@ -36,12 +36,21 @@ class ReaderEntryScreen extends ConsumerStatefulWidget {
 }
 
 class _ReaderEntryScreenState extends ConsumerState<ReaderEntryScreen> {
+  // Captured up front: ref is already disposed when State.dispose runs.
+  late final OnlineReadService _onlineReadService;
+
+  @override
+  void initState() {
+    super.initState();
+    _onlineReadService = ref.read(onlineReadServiceProvider);
+  }
+
   @override
   void dispose() {
     // Clean up an online-read temp file, if this session used one. A no-op for
     // books opened from the library downloads.
     unawaited(
-      ref.read(onlineReadServiceProvider).dispose(widget.bookId).catchError((Object _) {}),
+      _onlineReadService.dispose(widget.bookId).catchError((Object _) {}),
     );
     super.dispose();
   }

@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/collections/presentation/collections_screen.dart';
 import 'package:glibusta/features/collections/presentation/smart_collections_provider.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Widget buildTestWidget() {

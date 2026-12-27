@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/shared/widgets/reader_shortcuts.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('supports primary reader shortcuts on control-based keyboards', (tester) async {

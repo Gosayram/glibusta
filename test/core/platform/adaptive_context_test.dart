@@ -1,8 +1,8 @@
 import 'dart:ui';
 
-import 'package:flutter/material.dart' show MediaQueryData;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/platform/adaptive_context.dart';
+import 'package:material_ui/material_ui.dart' show MediaQueryData;
 
 void main() {
   group('canUseTwoPageReaderMode', () {

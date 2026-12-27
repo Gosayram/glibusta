@@ -14,7 +14,7 @@ make build-android-aab # Build signed release AAB
 ## Stack
 
 - **Flutter** ≥3.44 / **Dart** ≥3.10
-- **Rust** (edition 2024) — `rust/` crate `glibusta_core` via `flutter_rust_bridge` 2.12.0
+- **Rust** (edition 2024) — `rust/` crate `glibusta_core` via `flutter_rust_bridge` 2.13.0
 - **Riverpod** 3.3.1 — state management (hand-written providers + codegen mix)
 - **Drift** 2.34.0 — SQLite ORM
 - **Dio** 5.9.2 — HTTP client with interceptors
@@ -151,7 +151,7 @@ strip = "symbols"
 
 2. **FRB codegen needs `cargo-expand`** — auto-installed on first `flutter_rust_bridge_codegen generate`.
 
-3. **`flutter_rust_bridge` version must match exactly** — Rust runtime and build-time codegen use `"=2.12.0"`; the Dart package is also pinned to `2.12.0`. Do not upgrade one side without the others and regenerated bridge output.
+3. **`flutter_rust_bridge` version must match exactly** — Rust runtime and build-time codegen use `"=2.13.0"`; the Dart package is also pinned to `2.13.0`. Do not upgrade one side without the others and regenerated bridge output.
 
 4. **Dart `lib/src/rust/**` excluded from analyzer\*\* — all FRB-generated code lives here. Never manually edit.
 

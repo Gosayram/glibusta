@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'app_settings.dart';
@@ -9,6 +9,7 @@ part of 'app_settings.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
@@ -25,16 +26,21 @@ $AppSettingsCopyWith<AppSettings> get copyWith => _$AppSettingsCopyWithImpl<AppS
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AppSettings&&(identical(other.baseUrl, baseUrl) || other.baseUrl == baseUrl)&&const DeepCollectionEquality().equals(other.defaultMirrors, defaultMirrors)&&const DeepCollectionEquality().equals(other.customMirrors, customMirrors)&&(identical(other.requestTimeout, requestTimeout) || other.requestTimeout == requestTimeout)&&(identical(other.maxConcurrentDownloads, maxConcurrentDownloads) || other.maxConcurrentDownloads == maxConcurrentDownloads)&&(identical(other.enableLogging, enableLogging) || other.enableLogging == enableLogging));
+  final _this = this as AppSettings;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AppSettings&&(identical(other.baseUrl, _this.baseUrl) || other.baseUrl == _this.baseUrl)&&const DeepCollectionEquality().equals(other.defaultMirrors, _this.defaultMirrors)&&const DeepCollectionEquality().equals(other.customMirrors, _this.customMirrors)&&(identical(other.requestTimeout, _this.requestTimeout) || other.requestTimeout == _this.requestTimeout)&&(identical(other.maxConcurrentDownloads, _this.maxConcurrentDownloads) || other.maxConcurrentDownloads == _this.maxConcurrentDownloads)&&(identical(other.enableLogging, _this.enableLogging) || other.enableLogging == _this.enableLogging));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,baseUrl,const DeepCollectionEquality().hash(defaultMirrors),const DeepCollectionEquality().hash(customMirrors),requestTimeout,maxConcurrentDownloads,enableLogging);
+int get hashCode {
+  final _this = this as AppSettings;
+  return Object.hash(runtimeType,_this.baseUrl,const DeepCollectionEquality().hash(_this.defaultMirrors),const DeepCollectionEquality().hash(_this.customMirrors),_this.requestTimeout,_this.maxConcurrentDownloads,_this.enableLogging);
+}
 
 @override
 String toString() {
-  return 'AppSettings(baseUrl: $baseUrl, defaultMirrors: $defaultMirrors, customMirrors: $customMirrors, requestTimeout: $requestTimeout, maxConcurrentDownloads: $maxConcurrentDownloads, enableLogging: $enableLogging)';
+  final _this = this as AppSettings;
+  return 'AppSettings(baseUrl: ${_this.baseUrl}, defaultMirrors: ${_this.defaultMirrors}, customMirrors: ${_this.customMirrors}, requestTimeout: ${_this.requestTimeout}, maxConcurrentDownloads: ${_this.maxConcurrentDownloads}, enableLogging: ${_this.enableLogging})';
 }
 
 
@@ -63,7 +69,7 @@ class _$AppSettingsCopyWithImpl<$Res>
 /// Create a copy of AppSettings
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? baseUrl = null,Object? defaultMirrors = null,Object? customMirrors = null,Object? requestTimeout = null,Object? maxConcurrentDownloads = null,Object? enableLogging = null,}) {
-  return _then(_self.copyWith(
+  return _then(AppSettings(
 baseUrl: null == baseUrl ? _self.baseUrl : baseUrl // ignore: cast_nullable_to_non_nullable
 as String,defaultMirrors: null == defaultMirrors ? _self.defaultMirrors : defaultMirrors // ignore: cast_nullable_to_non_nullable
 as List<String>,customMirrors: null == customMirrors ? _self.customMirrors : customMirrors // ignore: cast_nullable_to_non_nullable
@@ -211,7 +217,7 @@ return $default(_that.baseUrl,_that.defaultMirrors,_that.customMirrors,_that.req
 
 
 class _AppSettings extends AppSettings {
-  const _AppSettings({required this.baseUrl, final  List<String> defaultMirrors = const [], final  List<String> customMirrors = const [], this.requestTimeout = const Duration(seconds: 30), this.maxConcurrentDownloads = 3, this.enableLogging = false}): _defaultMirrors = defaultMirrors,_customMirrors = customMirrors,super._();
+  const _AppSettings({required this.baseUrl,  List<String> defaultMirrors = const [],  List<String> customMirrors = const [], this.requestTimeout = const Duration(seconds: 30), this.maxConcurrentDownloads = 3, this.enableLogging = false}): _defaultMirrors = defaultMirrors,_customMirrors = customMirrors,super._();
   
 
 @override final  String baseUrl;
@@ -243,16 +249,18 @@ _$AppSettingsCopyWith<_AppSettings> get copyWith => __$AppSettingsCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AppSettings&&(identical(other.baseUrl, baseUrl) || other.baseUrl == baseUrl)&&const DeepCollectionEquality().equals(other._defaultMirrors, _defaultMirrors)&&const DeepCollectionEquality().equals(other._customMirrors, _customMirrors)&&(identical(other.requestTimeout, requestTimeout) || other.requestTimeout == requestTimeout)&&(identical(other.maxConcurrentDownloads, maxConcurrentDownloads) || other.maxConcurrentDownloads == maxConcurrentDownloads)&&(identical(other.enableLogging, enableLogging) || other.enableLogging == enableLogging));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AppSettings&&(identical(other.baseUrl, baseUrl) || other.baseUrl == baseUrl)&&const DeepCollectionEquality().equals(other.defaultMirrors, _defaultMirrors)&&const DeepCollectionEquality().equals(other.customMirrors, _customMirrors)&&(identical(other.requestTimeout, requestTimeout) || other.requestTimeout == requestTimeout)&&(identical(other.maxConcurrentDownloads, maxConcurrentDownloads) || other.maxConcurrentDownloads == maxConcurrentDownloads)&&(identical(other.enableLogging, enableLogging) || other.enableLogging == enableLogging));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,baseUrl,const DeepCollectionEquality().hash(_defaultMirrors),const DeepCollectionEquality().hash(_customMirrors),requestTimeout,maxConcurrentDownloads,enableLogging);
+int get hashCode {
+    return Object.hash(runtimeType,baseUrl,const DeepCollectionEquality().hash(_defaultMirrors),const DeepCollectionEquality().hash(_customMirrors),requestTimeout,maxConcurrentDownloads,enableLogging);
+}
 
 @override
 String toString() {
-  return 'AppSettings(baseUrl: $baseUrl, defaultMirrors: $defaultMirrors, customMirrors: $customMirrors, requestTimeout: $requestTimeout, maxConcurrentDownloads: $maxConcurrentDownloads, enableLogging: $enableLogging)';
+    return 'AppSettings(baseUrl: $baseUrl, defaultMirrors: $defaultMirrors, customMirrors: $customMirrors, requestTimeout: $requestTimeout, maxConcurrentDownloads: $maxConcurrentDownloads, enableLogging: $enableLogging)';
 }
 
 

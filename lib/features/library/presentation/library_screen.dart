@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:share_plus/share_plus.dart';
@@ -940,101 +940,99 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final hasErrors = failures.isNotEmpty;
     final hasCircuitBroken = batch.circuitBroken;
 
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          icon: Icon(
-            hasCircuitBroken
-                ? Icons.warning_amber_rounded
-                : hasErrors
-                ? Icons.info_outline
-                : Icons.check_circle_outline,
-            color: hasCircuitBroken
-                ? Theme.of(ctx).colorScheme.error
-                : hasErrors
-                ? Theme.of(ctx).colorScheme.secondary
-                : Theme.of(ctx).colorScheme.primary,
-            size: 32,
-          ),
-          title: Text(
-            hasCircuitBroken
-                ? 'Импорт приостановлен'
-                : hasErrors
-                ? 'Импорт завершён с ошибками'
-                : 'Импорт завершён',
-          ),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: Icon(
+          hasCircuitBroken
+              ? Icons.warning_amber_rounded
+              : hasErrors
+              ? Icons.info_outline
+              : Icons.check_circle_outline,
+          color: hasCircuitBroken
+              ? Theme.of(ctx).colorScheme.error
+              : hasErrors
+              ? Theme.of(ctx).colorScheme.secondary
+              : Theme.of(ctx).colorScheme.primary,
+          size: 32,
+        ),
+        title: Text(
+          hasCircuitBroken
+              ? 'Импорт приостановлен'
+              : hasErrors
+              ? 'Импорт завершён с ошибками'
+              : 'Импорт завершён',
+        ),
+        content: SizedBox(
+          width: 360,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _summaryRow(
+                Icons.check,
+                'Импортировано',
+                '${batch.successCount}',
+                Theme.of(ctx).colorScheme.primary,
+              ),
+              _summaryRow(
+                Icons.copy,
+                'Дубликатов',
+                '${batch.duplicateCount}',
+                Theme.of(ctx).colorScheme.secondary,
+              ),
+              if (hasErrors)
                 _summaryRow(
-                  Icons.check,
-                  'Импортировано',
-                  '${batch.successCount}',
-                  Theme.of(ctx).colorScheme.primary,
+                  Icons.error_outline,
+                  'Ошибок',
+                  '${batch.failureCount}',
+                  Theme.of(ctx).colorScheme.error,
                 ),
-                _summaryRow(
-                  Icons.copy,
-                  'Дубликатов',
-                  '${batch.duplicateCount}',
-                  Theme.of(ctx).colorScheme.secondary,
+              if (hasCircuitBroken) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Импорт остановлен после 3 ошибок подряд. '
+                  'Возможно, повреждённые файлы или неподдерживаемый формат.',
+                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(ctx).colorScheme.error,
+                  ),
                 ),
-                if (hasErrors)
-                  _summaryRow(
-                    Icons.error_outline,
-                    'Ошибок',
-                    '${batch.failureCount}',
-                    Theme.of(ctx).colorScheme.error,
-                  ),
-                if (hasCircuitBroken) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Импорт остановлен после 3 ошибок подряд. '
-                    'Возможно, повреждённые файлы или неподдерживаемый формат.',
-                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(ctx).colorScheme.error,
-                    ),
-                  ),
-                ],
-                if (hasErrors) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Ошибки:',
-                    style: Theme.of(ctx).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  ...failures
-                      .take(5)
-                      .map(
-                        (f) => Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            '  ${f.path.split('/').last}: ${f.result.error ?? "неизвестная ошибка"}',
-                            style: Theme.of(ctx).textTheme.bodySmall,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+              ],
+              if (hasErrors) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Ошибки:',
+                  style: Theme.of(ctx).textTheme.labelMedium,
+                ),
+                const SizedBox(height: 4),
+                ...failures
+                    .take(5)
+                    .map(
+                      (f) => Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          '  ${f.path.split('/').last}: ${f.result.error ?? "неизвестная ошибка"}',
+                          style: Theme.of(ctx).textTheme.bodySmall,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                  if (failures.length > 5)
-                    Text(
-                      '  ... и ещё ${failures.length - 5}',
-                      style: Theme.of(ctx).textTheme.bodySmall,
                     ),
-                ],
+                if (failures.length > 5)
+                  Text(
+                    '  ... и ещё ${failures.length - 5}',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
               ],
-            ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('OK'),
-            ),
-          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
@@ -1163,68 +1161,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _showImportSheet(BuildContext context, WidgetRef ref) {
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Text(
-                  'Добавить книги',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Добавить книги',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
-              ListTile(
-                leading: const Icon(Icons.file_open),
-                title: const Text('Файлы'),
-                subtitle: const Text('EPUB, FB2, TXT'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(_importBook(context, ref));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.folder),
-                title: const Text('Папка'),
-                subtitle: const Text('Все книги из папки'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  unawaited(_importFolder(context, ref));
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.file_open),
+              title: const Text('Файлы'),
+              subtitle: const Text('EPUB, FB2, TXT'),
+              onTap: () {
+                Navigator.pop(ctx);
+                unawaited(_importBook(context, ref));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder),
+              title: const Text('Папка'),
+              subtitle: const Text('Все книги из папки'),
+              onTap: () {
+                Navigator.pop(ctx);
+                unawaited(_importFolder(context, ref));
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );
   }
 
   void _showCollectionFilterSheet(BuildContext context, WidgetRef ref) {
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        builder: (ctx) => _CollectionFilterSheet(
-          selectedCollectionId: _selectedCollectionId,
-          onSelect: (id, name) {
-            Navigator.pop(ctx);
-            unawaited(_selectCollection(id, name));
-          },
-        ),
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => _CollectionFilterSheet(
+        selectedCollectionId: _selectedCollectionId,
+        onSelect: (id, name) {
+          Navigator.pop(ctx);
+          unawaited(_selectCollection(id, name));
+        },
       ),
     );
   }
 
   void _showCollectionPicker(BuildContext context, WidgetRef ref, Book book) {
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (ctx) => _CollectionPickerSheet(book: book),
-      ),
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _CollectionPickerSheet(book: book),
     );
   }
 

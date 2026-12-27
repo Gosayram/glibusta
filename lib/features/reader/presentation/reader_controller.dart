@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/database/app_database.dart';
@@ -823,12 +823,10 @@ final class ReaderController {
   void scrollToTop() {
     if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
     stopAutoScroll();
-    unawaited(
-      _scrollController!.animateTo(
-        0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      ),
+    _scrollController!.animateTo(
+      0,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
     );
   }
 
@@ -1055,12 +1053,10 @@ final class ReaderController {
           if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
           final maxScroll = _scrollController!.position.maxScrollExtent;
           if (maxScroll <= 0) return;
-          unawaited(
-            _scrollController!.animateTo(
-              _semanticAnchor(position).clamp(0.0, maxScroll) * maxScroll,
-              duration: const Duration(milliseconds: 400),
-              curve: Curves.easeInOut,
-            ),
+          _scrollController!.animateTo(
+            _semanticAnchor(position).clamp(0.0, maxScroll) * maxScroll,
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeInOut,
           );
         });
       }),
@@ -1122,12 +1118,10 @@ final class ReaderController {
   void navigateToCheckpoint(double progress) {
     if (_scrollController == null || !_scrollController!.hasClients) return;
     final maxScroll = _scrollController!.position.maxScrollExtent;
-    unawaited(
-      _scrollController!.animateTo(
-        progress.clamp(0.0, 1.0) * maxScroll,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      ),
+    _scrollController!.animateTo(
+      progress.clamp(0.0, 1.0) * maxScroll,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
     );
     // Remove the checkpoint after navigating to it (single-use)
     final filtered = _state.checkpoints.where((c) => (c - progress).abs() > 0.02).toList();
@@ -1163,12 +1157,10 @@ final class ReaderController {
       if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
       final maxScroll = _scrollController!.position.maxScrollExtent;
       if (maxScroll <= 0) return;
-      unawaited(
-        _scrollController!.animateTo(
-          _semanticAnchor(savedPosition).clamp(0.0, maxScroll) * maxScroll,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        ),
+      _scrollController!.animateTo(
+        _semanticAnchor(savedPosition).clamp(0.0, maxScroll) * maxScroll,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
       );
     });
   }
@@ -1258,12 +1250,10 @@ final class ReaderController {
     final currentScroll = _scrollController!.offset;
     final viewportHeight = _scrollController!.position.viewportDimension;
     final nextOffset = currentScroll + viewportHeight * 0.8;
-    unawaited(
-      _scrollController!.animateTo(
-        nextOffset.clamp(0.0, maxScroll),
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      ),
+    _scrollController!.animateTo(
+      nextOffset.clamp(0.0, maxScroll),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
     );
   }
 
@@ -1343,12 +1333,10 @@ final class ReaderController {
     final currentScroll = _scrollController!.offset;
     final viewportHeight = _scrollController!.position.viewportDimension;
     final prevOffset = currentScroll - viewportHeight * 0.8;
-    unawaited(
-      _scrollController!.animateTo(
-        prevOffset.clamp(0.0, double.infinity),
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      ),
+    _scrollController!.animateTo(
+      prevOffset.clamp(0.0, double.infinity),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
     );
   }
 
@@ -1376,12 +1364,10 @@ final class ReaderController {
         ? clamped.progressPercent
         : (total > 1 ? clamped.chapterIndex / (total - 1) : 0.0);
     final maxScroll = _scrollController!.position.maxScrollExtent;
-    unawaited(
-      _scrollController!.animateTo(
-        (progress * maxScroll).clamp(0.0, maxScroll),
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeInOut,
-      ),
+    _scrollController!.animateTo(
+      (progress * maxScroll).clamp(0.0, maxScroll),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
     );
   }
 
@@ -1435,12 +1421,10 @@ final class ReaderController {
     if (mode == ReaderMode.paginated || mode == ReaderMode.focus) return;
     if (_scrollController == null || !_scrollController!.hasClients) return;
     final maxScroll = _scrollController!.position.maxScrollExtent;
-    unawaited(
-      _scrollController!.animateTo(
-        (bounded * maxScroll).clamp(0.0, maxScroll),
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeInOut,
-      ),
+    _scrollController!.animateTo(
+      (bounded * maxScroll).clamp(0.0, maxScroll),
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
@@ -1449,12 +1433,10 @@ final class ReaderController {
         final clampedTarget = (bounded * actualMax).clamp(0.0, actualMax);
         final currentOffset = _scrollController!.offset;
         if ((currentOffset - clampedTarget).abs() > 1) {
-          unawaited(
-            _scrollController!.animateTo(
-              clampedTarget,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOut,
-            ),
+          _scrollController!.animateTo(
+            clampedTarget,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
           );
         }
       }

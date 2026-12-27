@@ -1,12 +1,10 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/library/data/book_repository_impl.dart';
 import 'package:glibusta/features/library/domain/book_repository.dart';
 import 'package:glibusta/features/library/presentation/library_screen.dart';
 import 'package:glibusta/shared/models/book.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FakeBookRepository implements BookRepository {
   final List<Book> updatedBooks = [];
@@ -94,12 +92,10 @@ Widget _buildSheetHarness({
           body: Center(
             child: ElevatedButton(
               onPressed: () {
-                unawaited(
-                  showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    builder: (_) => EditMetadataSheet(book: book),
-                  ),
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => EditMetadataSheet(book: book),
                 );
               },
               child: const Text('Open'),

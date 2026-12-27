@@ -1,6 +1,6 @@
 import 'dart:ui' show DisplayFeatureType;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../utils/app_breakpoints.dart';
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A small, deliberately scoped editor for the reader's supported CSS subset.
 ///

@@ -18,6 +18,7 @@ List<RouteBase> get $appRoutes => [
 RouteBase get $collectionsRoute => GoRouteData.$route(
   path: '/collections',
   name: 'collections',
+  hasOverriddenOnExit: false,
   factory: $CollectionsRoute._fromState,
 );
 
@@ -43,6 +44,7 @@ mixin $CollectionsRoute on GoRouteData {
 RouteBase get $collectionDetailRoute => GoRouteData.$route(
   path: '/collections/:collectionId',
   name: 'collectionDetail',
+  hasOverriddenOnExit: false,
   factory: $CollectionDetailRoute._fromState,
 );
 
@@ -74,6 +76,7 @@ mixin $CollectionDetailRoute on GoRouteData {
 RouteBase get $annotationsRoute => GoRouteData.$route(
   path: '/annotations',
   name: 'annotations',
+  hasOverriddenOnExit: false,
   factory: $AnnotationsRoute._fromState,
 );
 
@@ -99,6 +102,7 @@ mixin $AnnotationsRoute on GoRouteData {
 RouteBase get $allBookmarksRoute => GoRouteData.$route(
   path: '/bookmarks',
   name: 'allBookmarks',
+  hasOverriddenOnExit: false,
   factory: $AllBookmarksRoute._fromState,
 );
 
@@ -124,6 +128,7 @@ mixin $AllBookmarksRoute on GoRouteData {
 RouteBase get $statsRoute => GoRouteData.$route(
   path: '/stats',
   name: 'stats',
+  hasOverriddenOnExit: false,
   factory: $StatsRoute._fromState,
 );
 
@@ -149,6 +154,7 @@ mixin $StatsRoute on GoRouteData {
 RouteBase get $highlightsRoute => GoRouteData.$route(
   path: '/highlights/:bookId',
   name: 'highlights',
+  hasOverriddenOnExit: false,
   factory: $HighlightsRoute._fromState,
 );
 

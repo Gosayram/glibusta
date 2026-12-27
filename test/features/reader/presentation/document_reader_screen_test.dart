@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/presentation/djvu_reader_screen.dart';
 import 'package:glibusta/features/reader/presentation/pdf_reader_screen.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 void main() {
@@ -91,7 +91,7 @@ void main() {
         if (pageIndex == 1) return secondPage.future;
         firstPageLoads++;
         return firstPageLoads == 1
-            ? Future<Uint8List>.value(_transparentPng)
+            ? Future<Uint8List>.syncValue(_transparentPng)
             : returnToFirstPage.future;
       }
 

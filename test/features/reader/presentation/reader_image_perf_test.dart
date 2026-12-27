@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/presentation/reader_content.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('base64Decode caching', () {

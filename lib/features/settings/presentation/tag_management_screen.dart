@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/services/tag_service.dart';
@@ -88,50 +88,48 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
   void _showCreateTagDialog(BuildContext context) {
     final nameController = TextEditingController();
     String selectedColor = '#2196F3';
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('Новый тег'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Название',
-                    border: OutlineInputBorder(),
-                  ),
-                  autofocus: true,
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Новый тег'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Название',
+                  border: OutlineInputBorder(),
                 ),
-                const SizedBox(height: 16),
-                _ColorPicker(
-                  selectedColor: selectedColor,
-                  onColorSelected: (c) => setDialogState(() => selectedColor = c),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-              FilledButton(
-                onPressed: () {
-                  if (nameController.text.trim().isNotEmpty) {
-                    unawaited(
-                      ref
-                          .read(tagServiceProvider)
-                          .createTag(
-                            nameController.text.trim(),
-                            color: selectedColor,
-                          ),
-                    );
-                    Navigator.pop(ctx);
-                  }
-                },
-                child: const Text('Создать'),
+                autofocus: true,
+              ),
+              const SizedBox(height: 16),
+              _ColorPicker(
+                selectedColor: selectedColor,
+                onColorSelected: (c) => setDialogState(() => selectedColor = c),
               ),
             ],
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+            FilledButton(
+              onPressed: () {
+                if (nameController.text.trim().isNotEmpty) {
+                  unawaited(
+                    ref
+                        .read(tagServiceProvider)
+                        .createTag(
+                          nameController.text.trim(),
+                          color: selectedColor,
+                        ),
+                  );
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Создать'),
+            ),
+          ],
         ),
       ),
     );
@@ -140,69 +138,65 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
   void _showEditTagDialog(BuildContext context, Tag tag) {
     final nameController = TextEditingController(text: tag.name);
     String selectedColor = tag.color;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => AlertDialog(
-            title: const Text('Редактировать тег'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Название',
-                    border: OutlineInputBorder(),
-                  ),
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Редактировать тег'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Название',
+                  border: OutlineInputBorder(),
                 ),
-                const SizedBox(height: 16),
-                _ColorPicker(
-                  selectedColor: selectedColor,
-                  onColorSelected: (c) => setDialogState(() => selectedColor = c),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-              FilledButton(
-                onPressed: () {
-                  final service = ref.read(tagServiceProvider);
-                  if (nameController.text.trim().isNotEmpty) {
-                    unawaited(service.renameTag(tag.id, nameController.text.trim()));
-                  }
-                  if (selectedColor != tag.color) {
-                    unawaited(service.changeTagColor(tag.id, selectedColor));
-                  }
-                  Navigator.pop(ctx);
-                },
-                child: const Text('Сохранить'),
+              ),
+              const SizedBox(height: 16),
+              _ColorPicker(
+                selectedColor: selectedColor,
+                onColorSelected: (c) => setDialogState(() => selectedColor = c),
               ),
             ],
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+            FilledButton(
+              onPressed: () {
+                final service = ref.read(tagServiceProvider);
+                if (nameController.text.trim().isNotEmpty) {
+                  unawaited(service.renameTag(tag.id, nameController.text.trim()));
+                }
+                if (selectedColor != tag.color) {
+                  unawaited(service.changeTagColor(tag.id, selectedColor));
+                }
+                Navigator.pop(ctx);
+              },
+              child: const Text('Сохранить'),
+            ),
+          ],
         ),
       ),
     );
   }
 
   void _confirmDeleteTag(BuildContext context, Tag tag) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Удалить тег?'),
-          content: Text('Тег "${tag.name}" будет удалён из всех книг.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-            FilledButton(
-              onPressed: () {
-                unawaited(ref.read(tagServiceProvider).deleteTag(tag.id));
-                Navigator.pop(ctx);
-              },
-              child: const Text('Удалить'),
-            ),
-          ],
-        ),
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Удалить тег?'),
+        content: Text('Тег "${tag.name}" будет удалён из всех книг.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () {
+              unawaited(ref.read(tagServiceProvider).deleteTag(tag.id));
+              Navigator.pop(ctx);
+            },
+            child: const Text('Удалить'),
+          ),
+        ],
       ),
     );
   }

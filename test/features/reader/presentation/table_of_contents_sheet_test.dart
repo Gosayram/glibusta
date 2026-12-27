@@ -1,8 +1,8 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/features/reader/presentation/table_of_contents_sheet.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('positions the current chapter in view without jumping to it', (tester) async {

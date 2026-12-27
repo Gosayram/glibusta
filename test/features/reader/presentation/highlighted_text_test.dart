@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/reader/presentation/highlighted_text.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('lays out a Persian selection using RTL geometry', (tester) async {

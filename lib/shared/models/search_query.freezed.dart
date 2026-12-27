@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'search_query.dart';
@@ -9,6 +9,7 @@ part of 'search_query.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
@@ -25,16 +26,21 @@ $SearchFiltersCopyWith<SearchFilters> get copyWith => _$SearchFiltersCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchFilters&&(identical(other.format, format) || other.format == format)&&(identical(other.language, language) || other.language == language)&&(identical(other.genre, genre) || other.genre == genre)&&(identical(other.dateFrom, dateFrom) || other.dateFrom == dateFrom)&&(identical(other.dateTo, dateTo) || other.dateTo == dateTo));
+  final _this = this as SearchFilters;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchFilters&&(identical(other.format, _this.format) || other.format == _this.format)&&(identical(other.language, _this.language) || other.language == _this.language)&&(identical(other.genre, _this.genre) || other.genre == _this.genre)&&(identical(other.dateFrom, _this.dateFrom) || other.dateFrom == _this.dateFrom)&&(identical(other.dateTo, _this.dateTo) || other.dateTo == _this.dateTo));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,format,language,genre,dateFrom,dateTo);
+int get hashCode {
+  final _this = this as SearchFilters;
+  return Object.hash(runtimeType,_this.format,_this.language,_this.genre,_this.dateFrom,_this.dateTo);
+}
 
 @override
 String toString() {
-  return 'SearchFilters(format: $format, language: $language, genre: $genre, dateFrom: $dateFrom, dateTo: $dateTo)';
+  final _this = this as SearchFilters;
+  return 'SearchFilters(format: ${_this.format}, language: ${_this.language}, genre: ${_this.genre}, dateFrom: ${_this.dateFrom}, dateTo: ${_this.dateTo})';
 }
 
 
@@ -63,7 +69,7 @@ class _$SearchFiltersCopyWithImpl<$Res>
 /// Create a copy of SearchFilters
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? format = freezed,Object? language = freezed,Object? genre = freezed,Object? dateFrom = freezed,Object? dateTo = freezed,}) {
-  return _then(_self.copyWith(
+  return _then(SearchFilters(
 format: freezed == format ? _self.format : format // ignore: cast_nullable_to_non_nullable
 as BookFormat?,language: freezed == language ? _self.language : language // ignore: cast_nullable_to_non_nullable
 as String?,genre: freezed == genre ? _self.genre : genre // ignore: cast_nullable_to_non_nullable
@@ -229,16 +235,18 @@ _$SearchFiltersCopyWith<_SearchFilters> get copyWith => __$SearchFiltersCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchFilters&&(identical(other.format, format) || other.format == format)&&(identical(other.language, language) || other.language == language)&&(identical(other.genre, genre) || other.genre == genre)&&(identical(other.dateFrom, dateFrom) || other.dateFrom == dateFrom)&&(identical(other.dateTo, dateTo) || other.dateTo == dateTo));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchFilters&&(identical(other.format, format) || other.format == format)&&(identical(other.language, language) || other.language == language)&&(identical(other.genre, genre) || other.genre == genre)&&(identical(other.dateFrom, dateFrom) || other.dateFrom == dateFrom)&&(identical(other.dateTo, dateTo) || other.dateTo == dateTo));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,format,language,genre,dateFrom,dateTo);
+int get hashCode {
+    return Object.hash(runtimeType,format,language,genre,dateFrom,dateTo);
+}
 
 @override
 String toString() {
-  return 'SearchFilters(format: $format, language: $language, genre: $genre, dateFrom: $dateFrom, dateTo: $dateTo)';
+    return 'SearchFilters(format: $format, language: $language, genre: $genre, dateFrom: $dateFrom, dateTo: $dateTo)';
 }
 
 

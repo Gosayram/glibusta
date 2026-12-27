@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'auth_repository.dart';
@@ -9,6 +9,7 @@ part of 'auth_repository.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
@@ -25,16 +26,21 @@ $AuthStateDataCopyWith<AuthStateData> get copyWith => _$AuthStateDataCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthStateData&&(identical(other.isAuthenticated, isAuthenticated) || other.isAuthenticated == isAuthenticated)&&(identical(other.session, session) || other.session == session)&&(identical(other.error, error) || other.error == error)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading));
+  final _this = this as AuthStateData;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthStateData&&(identical(other.isAuthenticated, _this.isAuthenticated) || other.isAuthenticated == _this.isAuthenticated)&&(identical(other.session, _this.session) || other.session == _this.session)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.isLoading, _this.isLoading) || other.isLoading == _this.isLoading));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,isAuthenticated,session,error,isLoading);
+int get hashCode {
+  final _this = this as AuthStateData;
+  return Object.hash(runtimeType,_this.isAuthenticated,_this.session,_this.error,_this.isLoading);
+}
 
 @override
 String toString() {
-  return 'AuthStateData(isAuthenticated: $isAuthenticated, session: $session, error: $error, isLoading: $isLoading)';
+  final _this = this as AuthStateData;
+  return 'AuthStateData(isAuthenticated: ${_this.isAuthenticated}, session: ${_this.session}, error: ${_this.error}, isLoading: ${_this.isLoading})';
 }
 
 
@@ -63,7 +69,7 @@ class _$AuthStateDataCopyWithImpl<$Res>
 /// Create a copy of AuthStateData
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? isAuthenticated = null,Object? session = freezed,Object? error = freezed,Object? isLoading = null,}) {
-  return _then(_self.copyWith(
+  return _then(AuthStateData(
 isAuthenticated: null == isAuthenticated ? _self.isAuthenticated : isAuthenticated // ignore: cast_nullable_to_non_nullable
 as bool,session: freezed == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
 as UserSession?,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
@@ -227,16 +233,18 @@ _$AuthStateDataCopyWith<_AuthStateData> get copyWith => __$AuthStateDataCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthStateData&&(identical(other.isAuthenticated, isAuthenticated) || other.isAuthenticated == isAuthenticated)&&(identical(other.session, session) || other.session == session)&&(identical(other.error, error) || other.error == error)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthStateData&&(identical(other.isAuthenticated, isAuthenticated) || other.isAuthenticated == isAuthenticated)&&(identical(other.session, session) || other.session == session)&&(identical(other.error, error) || other.error == error)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,isAuthenticated,session,error,isLoading);
+int get hashCode {
+    return Object.hash(runtimeType,isAuthenticated,session,error,isLoading);
+}
 
 @override
 String toString() {
-  return 'AuthStateData(isAuthenticated: $isAuthenticated, session: $session, error: $error, isLoading: $isLoading)';
+    return 'AuthStateData(isAuthenticated: $isAuthenticated, session: $session, error: $error, isLoading: $isLoading)';
 }
 
 

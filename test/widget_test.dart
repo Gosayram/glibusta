@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/utils/app_breakpoints.dart';
 import 'package:glibusta/core/utils/platform_detector.dart';
 import 'package:glibusta/l10n/generated/app_localizations.dart';
 import 'package:glibusta/shared/widgets/adaptive_navigation.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   setUpAll(() => TestWidgetsFlutterBinding.ensureInitialized());

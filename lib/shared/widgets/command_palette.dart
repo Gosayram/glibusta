@@ -1,9 +1,7 @@
-import 'dart:async';
-
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 
@@ -25,11 +23,9 @@ class CommandPalette extends ConsumerStatefulWidget {
   const CommandPalette({super.key});
 
   static void show(BuildContext context) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (_) => const CommandPalette(),
-      ),
+    showDialog<void>(
+      context: context,
+      builder: (_) => const CommandPalette(),
     );
   }
 

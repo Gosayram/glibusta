@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/platform/share_handler.dart';
 import 'package:glibusta/core/services/background_task_provider.dart';
 import 'package:glibusta/core/services/task_queue_service.dart';
 import 'package:glibusta/features/library/data/book_import_service.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
 
 class FakeTaskQueueService extends Fake implements TaskQueueService {

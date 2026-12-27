@@ -1,11 +1,11 @@
 // ignore_for_file: avoid_redundant_argument_values
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/annotations/data/annotations_providers.dart';
 import 'package:glibusta/features/annotations/presentation/annotations_screen.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   List<Bookmark> generateBookmarks(int count) {

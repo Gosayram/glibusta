@@ -4,13 +4,13 @@ import 'dart:developer' as developer;
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:in_app_review/in_app_review.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/database/app_database.dart';
@@ -511,21 +511,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _showFootnotePopover(String noteId, String text) {
     unawaited(HapticFeedback.selectionClick());
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Примечание $noteId'),
-          content: SingleChildScrollView(
-            child: Text(text, style: const TextStyle(fontSize: 15, height: 1.5)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Закрыть'),
-            ),
-          ],
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Примечание $noteId'),
+        content: SingleChildScrollView(
+          child: Text(text, style: const TextStyle(fontSize: 15, height: 1.5)),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Закрыть'),
+          ),
+        ],
       ),
     );
   }
@@ -533,35 +531,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _showImageDialog(String imageUrl) {
     // ponytail: simple dialog, pinch-to-zoom if needed later
     if (!context.mounted) return;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.all(16),
-          child: InteractiveViewer(
-            maxScale: 5,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.network(
-                imageUrl,
-                fit: BoxFit.contain,
-                errorBuilder:
-                    (
-                      context,
-                      error,
-                      stackTrace,
-                    ) {
-                      return Container(
-                        width: 200,
-                        height: 200,
-                        color: Colors.black26,
-                        child: const Center(
-                          child: Icon(Icons.broken_image, color: Colors.white54, size: 48),
-                        ),
-                      );
-                    },
-              ),
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: InteractiveViewer(
+          maxScale: 5,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              errorBuilder:
+                  (
+                    context,
+                    error,
+                    stackTrace,
+                  ) {
+                    return Container(
+                      width: 200,
+                      height: 200,
+                      color: Colors.black26,
+                      child: const Center(
+                        child: Icon(Icons.broken_image, color: Colors.white54, size: 48),
+                      ),
+                    );
+                  },
             ),
           ),
         ),
@@ -1845,21 +1841,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _showKaraokeUnavailable(BuildContext context) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Аудиосинхронизация'),
-          content: const Text(
-            'Для синхронизации нужна одна доступная аудиодорожка для текущей главы.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('OK'),
-            ),
-          ],
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Аудиосинхронизация'),
+        content: const Text(
+          'Для синхронизации нужна одна доступная аудиодорожка для текущей главы.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
@@ -1889,50 +1883,48 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         final hours = minutes ~/ 60;
         final timeStr = hours > 0 ? '$hours ч ${minutes % 60} мин' : '$minutes мин';
 
-        unawaited(
-          showDialog<void>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Row(
-                children: [
-                  Icon(Icons.info_outline, color: theme.colorScheme.primary),
-                  const SizedBox(width: 8),
-                  const Text('О книге'),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (meta.description != null && meta.description!.isNotEmpty) ...[
-                    Text(
-                      meta.description!,
-                      style: theme.textTheme.bodySmall,
-                      maxLines: 5,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 12),
-                    const Divider(height: 1),
-                    const SizedBox(height: 12),
-                  ],
-                  _statRow(theme, 'Главы', '${meta.chapterCount}'),
-                  _statRow(theme, 'Абзацев', '$totalBlocks'),
-                  _statRow(theme, 'Иллюстраций', '$totalImages'),
-                  if (totalTables > 0) _statRow(theme, 'Таблиц', '$totalTables'),
-                  if (progress != null && progress.progressPercent > 0) ...[
-                    const Divider(height: 24),
-                    _statRow(theme, 'Прогресс', '${(progress.progressPercent * 100).round()}%'),
-                    _statRow(theme, 'Прочитано', timeStr),
-                  ],
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Закрыть'),
-                ),
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.info_outline, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                const Text('О книге'),
               ],
             ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (meta.description != null && meta.description!.isNotEmpty) ...[
+                  Text(
+                    meta.description!,
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 5,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1),
+                  const SizedBox(height: 12),
+                ],
+                _statRow(theme, 'Главы', '${meta.chapterCount}'),
+                _statRow(theme, 'Абзацев', '$totalBlocks'),
+                _statRow(theme, 'Иллюстраций', '$totalImages'),
+                if (totalTables > 0) _statRow(theme, 'Таблиц', '$totalTables'),
+                if (progress != null && progress.progressPercent > 0) ...[
+                  const Divider(height: 24),
+                  _statRow(theme, 'Прогресс', '${(progress.progressPercent * 100).round()}%'),
+                  _statRow(theme, 'Прочитано', timeStr),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Закрыть'),
+              ),
+            ],
           ),
         );
       }),
@@ -1964,39 +1956,37 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _showDeleteConfirmDialog(BuildContext context) {
     final rootContext = context;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Удалить файл?'),
-          content: const Text(
-            'Файл книги будет удалён с устройства. '
-            'Это действие нельзя отменить.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                _ctrl.saveProgress();
-                Navigator.of(dialogContext).pop();
-                await _ctrl.deleteBookFile();
-                if (rootContext.mounted) {
-                  unawaited(SmartDialog.showToast('Файл удалён'));
-                }
-                if (rootContext.mounted && Navigator.of(rootContext).canPop()) {
-                  Navigator.of(rootContext).pop();
-                }
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: const Text('Удалить'),
-            ),
-          ],
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Удалить файл?'),
+        content: const Text(
+          'Файл книги будет удалён с устройства. '
+          'Это действие нельзя отменить.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              _ctrl.saveProgress();
+              Navigator.of(dialogContext).pop();
+              await _ctrl.deleteBookFile();
+              if (rootContext.mounted) {
+                unawaited(SmartDialog.showToast('Файл удалён'));
+              }
+              if (rootContext.mounted && Navigator.of(rootContext).canPop()) {
+                Navigator.of(rootContext).pop();
+              }
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: const Text('Удалить'),
+          ),
+        ],
       ),
     );
   }

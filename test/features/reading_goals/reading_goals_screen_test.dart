@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reading_goals/data/reading_goal_repository.dart';
 import 'package:glibusta/features/reading_goals/presentation/reading_goal_dialog.dart';
 import 'package:glibusta/features/reading_goals/presentation/reading_goal_provider.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Widget buildTestWidget() {

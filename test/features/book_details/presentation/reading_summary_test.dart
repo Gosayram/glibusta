@@ -1,11 +1,11 @@
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/book_details/presentation/book_details_providers.dart';
 import 'package:glibusta/features/book_details/presentation/widgets/reading_summary_card.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   late AppDatabase db;

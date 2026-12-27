@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/config/app_settings.dart';
 import '../../../core/services/opds_service.dart';
@@ -207,42 +207,40 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
     final urlController = TextEditingController();
     final nameController = TextEditingController();
 
-    unawaited(
-      showDialog<bool?>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text(l10n.addCatalog),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: InputDecoration(hintText: l10n.nameLabel),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: urlController,
-                decoration: InputDecoration(hintText: l10n.opdsUrlLabel),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(l10n.cancel),
+    showDialog<bool?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.addCatalog),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(hintText: l10n.nameLabel),
             ),
-            TextButton(
-              onPressed: () {
-                final url = urlController.text.trim();
-                if (url.isNotEmpty) {
-                  Navigator.of(ctx).pop();
-                  unawaited(_loadFeed(url));
-                }
-              },
-              child: Text(l10n.add),
+            const SizedBox(height: 8),
+            TextField(
+              controller: urlController,
+              decoration: InputDecoration(hintText: l10n.opdsUrlLabel),
             ),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () {
+              final url = urlController.text.trim();
+              if (url.isNotEmpty) {
+                Navigator.of(ctx).pop();
+                unawaited(_loadFeed(url));
+              }
+            },
+            child: Text(l10n.add),
+          ),
+        ],
       ),
     );
   }

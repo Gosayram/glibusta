@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/data/reading_info_model.dart';
 import 'package:glibusta/features/reader/presentation/reading_info_provider.dart';
 import 'package:glibusta/features/reader/presentation/reading_info_settings_screen.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('preview represents remaining slots as time estimates', (WidgetTester tester) async {

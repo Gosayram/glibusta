@@ -36,7 +36,7 @@ class CustomFontHelper {
       if (!await file.exists()) return false;
       final bytes = await file.readAsBytes();
       final loader = FontLoader(familyName);
-      loader.addFont(Future.value(ByteData.view(bytes.buffer, 0, bytes.length)));
+      loader.addFont(Future.syncValue(ByteData.view(bytes.buffer, 0, bytes.length)));
       await loader.load();
       ReaderFont.activeCustomFontFamily = familyName;
       return true;

@@ -4,11 +4,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
 import '../../../app/router.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/platform/adaptive_context.dart';
@@ -1187,17 +1188,15 @@ void _showFullscreenImage(String imageUrl, {List<String> allImages = const []}) 
   if (context == null) return;
   final images = allImages.isNotEmpty ? allImages : [imageUrl];
   final initialIndex = images.indexOf(imageUrl).clamp(0, images.length - 1);
-  unawaited(
-    Navigator.of(context).push<void>(
-      PageRouteBuilder(
-        opaque: false,
-        barrierColor: Colors.black87,
-        barrierDismissible: true,
-        transitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (ctx, a, b) => _FullscreenImageViewer(
-          images: images,
-          initialIndex: initialIndex,
-        ),
+  Navigator.of(context).push<void>(
+    PageRouteBuilder(
+      opaque: false,
+      barrierColor: Colors.black87,
+      barrierDismissible: true,
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (ctx, a, b) => _FullscreenImageViewer(
+        images: images,
+        initialIndex: initialIndex,
       ),
     ),
   );
@@ -1206,26 +1205,22 @@ void _showFullscreenImage(String imageUrl, {List<String> allImages = const []}) 
 void _showImageActions(String imageUrl, String imageDescription) {
   final context = rootNavigatorKey.currentContext;
   if (context == null) return;
-  unawaited(
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => _ImageActionsSheet(
-        imageUrl: imageUrl,
-        imageDescription: imageDescription,
-      ),
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (context) => _ImageActionsSheet(
+      imageUrl: imageUrl,
+      imageDescription: imageDescription,
     ),
   );
 }
 
 @visibleForTesting
 void showImageActions(BuildContext context, String imageUrl, String imageDescription) {
-  unawaited(
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (context) => _ImageActionsSheet(
-        imageUrl: imageUrl,
-        imageDescription: imageDescription,
-      ),
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (context) => _ImageActionsSheet(
+      imageUrl: imageUrl,
+      imageDescription: imageDescription,
     ),
   );
 }
@@ -1238,17 +1233,15 @@ void showFullscreenImage(
 }) {
   final images = allImages.isNotEmpty ? allImages : [imageUrl];
   final initialIndex = images.indexOf(imageUrl).clamp(0, images.length - 1);
-  unawaited(
-    Navigator.of(context).push<void>(
-      PageRouteBuilder(
-        opaque: false,
-        barrierColor: Colors.black87,
-        barrierDismissible: true,
-        transitionDuration: const Duration(milliseconds: 200),
-        pageBuilder: (ctx, a, b) => _FullscreenImageViewer(
-          images: images,
-          initialIndex: initialIndex,
-        ),
+  Navigator.of(context).push<void>(
+    PageRouteBuilder(
+      opaque: false,
+      barrierColor: Colors.black87,
+      barrierDismissible: true,
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (ctx, a, b) => _FullscreenImageViewer(
+        images: images,
+        initialIndex: initialIndex,
       ),
     ),
   );
@@ -1448,12 +1441,10 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
           index * (thumbWidth + spacing) -
           (_thumbController.position.viewportDimension / 2) +
           thumbWidth / 2;
-      unawaited(
-        _thumbController.animateTo(
-          offset.clamp(0.0, _thumbController.position.maxScrollExtent),
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        ),
+      _thumbController.animateTo(
+        offset.clamp(0.0, _thumbController.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
       );
     });
   }
@@ -1508,12 +1499,10 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
                       final selected = index == _currentIndex;
                       return GestureDetector(
                         onTap: () {
-                          unawaited(
-                            _pageController.animateToPage(
-                              index,
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOut,
-                            ),
+                          _pageController.animateToPage(
+                            index,
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOut,
                           );
                         },
                         child: Container(
@@ -2106,12 +2095,10 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         if (!widget.scrollController.hasClients) return;
         final maxScroll = widget.scrollController.position.maxScrollExtent;
         if (maxScroll > 0) {
-          unawaited(
-            widget.scrollController.animateTo(
-              (widget.initialProgress * maxScroll).clamp(0.0, maxScroll),
-              duration: const Duration(milliseconds: 400),
-              curve: Curves.easeInOut,
-            ),
+          widget.scrollController.animateTo(
+            (widget.initialProgress * maxScroll).clamp(0.0, maxScroll),
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeInOut,
           );
         }
       });
@@ -2143,12 +2130,10 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
                   final avg = pos.maxScrollExtent / itemCount;
                   final target = ((pos.pixels / avg).round() * avg).clamp(0.0, pos.maxScrollExtent);
                   if ((pos.pixels - target).abs() > 8) {
-                    unawaited(
-                      widget.scrollController.animateTo(
-                        target,
-                        duration: const Duration(milliseconds: 120),
-                        curve: Curves.easeOut,
-                      ),
+                    widget.scrollController.animateTo(
+                      target,
+                      duration: const Duration(milliseconds: 120),
+                      curve: Curves.easeOut,
                     );
                     return true;
                   }
@@ -2644,16 +2629,14 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         if (pageCount == 0) return;
         final useTwoPageLayout =
             _usesTwoPageLayout ?? (widget.settings.twoPageEnabled && context.canUseTwoPageMode);
-        unawaited(
-          _pageController.animateToPage(
-            _pageForSemanticPosition(
-              chapterIndex: widget.initialPage,
-              paragraphIndex: widget.initialParagraph,
-              useTwoPageLayout: useTwoPageLayout,
-            ),
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
+        _pageController.animateToPage(
+          _pageForSemanticPosition(
+            chapterIndex: widget.initialPage,
+            paragraphIndex: widget.initialParagraph,
+            useTwoPageLayout: useTwoPageLayout,
           ),
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeInOut,
         );
       });
     }

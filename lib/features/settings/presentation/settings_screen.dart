@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -229,33 +229,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _showShortcuts(BuildContext context) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (BuildContext context) => AlertDialog(
-          title: const Text('Горячие клавиши'),
-          content: const Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _ShortcutRow(shortcut: '⌘ + 1', action: 'Главная'),
-              _ShortcutRow(shortcut: '⌘ + F', action: 'Поиск'),
-              _ShortcutRow(shortcut: '⌘ + L', action: 'Библиотека'),
-              _ShortcutRow(shortcut: '⌘ + ⇧ + D', action: 'Загрузки'),
-              _ShortcutRow(shortcut: '⌘ + ,', action: 'Настройки'),
-              _ShortcutRow(shortcut: '→', action: 'Следующая страница'),
-              _ShortcutRow(shortcut: '←', action: 'Предыдущая страница'),
-              _ShortcutRow(shortcut: '+', action: 'Увеличить шрифт'),
-              _ShortcutRow(shortcut: '-', action: 'Уменьшить шрифт'),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Закрыть'),
-            ),
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Горячие клавиши'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ShortcutRow(shortcut: '⌘ + 1', action: 'Главная'),
+            _ShortcutRow(shortcut: '⌘ + F', action: 'Поиск'),
+            _ShortcutRow(shortcut: '⌘ + L', action: 'Библиотека'),
+            _ShortcutRow(shortcut: '⌘ + ⇧ + D', action: 'Загрузки'),
+            _ShortcutRow(shortcut: '⌘ + ,', action: 'Настройки'),
+            _ShortcutRow(shortcut: '→', action: 'Следующая страница'),
+            _ShortcutRow(shortcut: '←', action: 'Предыдущая страница'),
+            _ShortcutRow(shortcut: '+', action: 'Увеличить шрифт'),
+            _ShortcutRow(shortcut: '-', action: 'Уменьшить шрифт'),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Закрыть'),
+          ),
+        ],
       ),
     );
   }
@@ -373,38 +371,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _login(BuildContext context) {
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (context) => const LoginScreen(),
-        ),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => const LoginScreen(),
       ),
     );
   }
 
   void _logout(BuildContext context, WidgetRef ref) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (BuildContext context) => AlertDialog(
-          title: const Text('Выход'),
-          content: const Text('Вы уверены, что хотите выйти?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Отмена'),
-            ),
-            TextButton(
-              onPressed: () {
-                unawaited(
-                  ref.read(authStateProvider.notifier).logout(),
-                );
-                Navigator.of(context).pop();
-              },
-              child: const Text('Выйти'),
-            ),
-          ],
-        ),
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Выход'),
+        content: const Text('Вы уверены, что хотите выйти?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              unawaited(
+                ref.read(authStateProvider.notifier).logout(),
+              );
+              Navigator.of(context).pop();
+            },
+            child: const Text('Выйти'),
+          ),
+        ],
       ),
     );
   }
@@ -415,29 +409,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     AppSettings settings,
   ) {
     final controller = TextEditingController(text: settings.baseUrl);
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (BuildContext context) => AlertDialog(
-          title: const Text('Базовый URL'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(hintText: 'https://example.com'),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Отмена'),
-            ),
-            TextButton(
-              onPressed: () {
-                ref.read(appSettingsControllerProvider.notifier).updateBaseUrl(controller.text);
-                Navigator.of(context).pop();
-              },
-              child: const Text('Сохранить'),
-            ),
-          ],
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Базовый URL'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: 'https://example.com'),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              ref.read(appSettingsControllerProvider.notifier).updateBaseUrl(controller.text);
+              Navigator.of(context).pop();
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
       ),
     );
   }
@@ -450,71 +442,69 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final controller = TextEditingController(
       text: settings.customMirrors.join('\n'),
     );
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (BuildContext context) => AlertDialog(
-          title: const Text('Зеркала'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (settings.defaultMirrors.isNotEmpty) ...[
-                  const Text(
-                    'Зеркала из конфигурации (только чтение):',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: settings.defaultMirrors.map((m) {
-                      return Chip(
-                        avatar: const Icon(Icons.lock, size: 16),
-                        label: Text(m, style: const TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Зеркала'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (settings.defaultMirrors.isNotEmpty) ...[
                 const Text(
-                  'Пользовательские зеркала (по одному на строку):',
+                  'Зеркала из конфигурации (только чтение):',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: controller,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    hintText: 'https://mirror1.example.com\nhttps://mirror2.example.com',
-                    border: OutlineInputBorder(),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: settings.defaultMirrors.map((m) {
+                    return Chip(
+                      avatar: const Icon(Icons.lock, size: 16),
+                      label: Text(m, style: const TextStyle(fontSize: 12)),
+                      visualDensity: VisualDensity.compact,
+                    );
+                  }).toList(),
                 ),
+                const SizedBox(height: 16),
               ],
-            ),
+              const Text(
+                'Пользовательские зеркала (по одному на строку):',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: controller,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  hintText: 'https://mirror1.example.com\nhttps://mirror2.example.com',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Отмена'),
-            ),
-            TextButton(
-              onPressed: () {
-                final mirrors = controller.text
-                    .split('\n')
-                    .map((String l) => l.trim())
-                    .where((String l) => l.isNotEmpty)
-                    .toList();
-                ref.read(appSettingsControllerProvider.notifier).updateCustomMirrors(mirrors);
-                Navigator.of(context).pop();
-              },
-              child: const Text('Сохранить'),
-            ),
-          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          TextButton(
+            onPressed: () {
+              final mirrors = controller.text
+                  .split('\n')
+                  .map((String l) => l.trim())
+                  .where((String l) => l.isNotEmpty)
+                  .toList();
+              ref.read(appSettingsControllerProvider.notifier).updateCustomMirrors(mirrors);
+              Navigator.of(context).pop();
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
       ),
     );
   }
@@ -524,30 +514,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     WidgetRef ref,
     AppSettings settings,
   ) {
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (BuildContext context) => SimpleDialog(
-          title: const Text('Параллельные загрузки'),
-          children: [1, 2, 3, 5, 10].map((int n) {
-            return SimpleDialogOption(
-              onPressed: () {
-                ref.read(appSettingsControllerProvider.notifier).updateMaxConcurrentDownloads(n);
-                Navigator.of(context).pop();
-              },
-              child: Row(
-                children: [
-                  if (n == settings.maxConcurrentDownloads)
-                    const Icon(Icons.check, size: 20)
-                  else
-                    const SizedBox(width: 20),
-                  const SizedBox(width: 12),
-                  Text('$n'),
-                ],
-              ),
-            );
-          }).toList(),
-        ),
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => SimpleDialog(
+        title: const Text('Параллельные загрузки'),
+        children: [1, 2, 3, 5, 10].map((int n) {
+          return SimpleDialogOption(
+            onPressed: () {
+              ref.read(appSettingsControllerProvider.notifier).updateMaxConcurrentDownloads(n);
+              Navigator.of(context).pop();
+            },
+            child: Row(
+              children: [
+                if (n == settings.maxConcurrentDownloads)
+                  const Icon(Icons.check, size: 20)
+                else
+                  const SizedBox(width: 20),
+                const SizedBox(width: 12),
+                Text('$n'),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
