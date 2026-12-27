@@ -15,6 +15,30 @@ ADB_LOGS_FILTER ?= $(subst .,\.,$(ANDROID_PACKAGE))|flutter|AndroidRuntime|FATAL
 # Markers scanned in adb-logs-run to detect a crash/failure.
 ADB_CRASH_MARKERS ?= FATAL EXCEPTION|E/flutter|AndroidRuntime|signal [0-9]|SIGSEGV|SIGABRT|tombstone|has died|Force finishing|[0-9]+ fatal
 
+# Lightweight test emulators. Override to use other local AVDs, e.g.
+# `make emulator-old AVD_OLD=fdp-armv7`. Fixed ports keep serials stable:
+# ANDROID_SERIAL=emulator-5580 make adb-logs-run
+EMULATOR ?= $(or $(ANDROID_HOME),$(HOME)/Library/Android/sdk)/emulator/emulator
+EMULATOR_FLAGS ?= -no-snapshot-save -no-boot-anim -no-audio
+AVD_OLD ?= jabook-a11
+AVD_NEW ?= jabook-a17
+AVD_OLD_PORT ?= 5580
+AVD_NEW_PORT ?= 5582
+
+##@ Emulators
+
+.PHONY: emulator-list
+emulator-list: ## List local Android emulators (AVDs)
+	@$(EMULATOR) -list-avds
+
+.PHONY: emulator-old
+emulator-old: ## Run the old-Android emulator (Android 11, 2 GB RAM) as emulator-5580
+	$(EMULATOR) -avd $(AVD_OLD) -port $(AVD_OLD_PORT) $(EMULATOR_FLAGS)
+
+.PHONY: emulator-new
+emulator-new: ## Run the new-Android emulator (Android 17, 3 GB RAM) as emulator-5582
+	$(EMULATOR) -avd $(AVD_NEW) -port $(AVD_NEW_PORT) $(EMULATOR_FLAGS)
+
 ##@ Device (adb)
 
 .PHONY: adb-devices
