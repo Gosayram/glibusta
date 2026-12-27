@@ -11,7 +11,7 @@ crate-type = ["lib", "cdylib"]
 [dependencies]
 aho-corasick = "1"
 anyhow = "1"
-base64 = "0.22"
+base64 = "0.23"
 bumpalo = "3"
 chardetng = "1.0"
 compact_str = "0.8"
