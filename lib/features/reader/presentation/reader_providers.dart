@@ -43,7 +43,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   }
 
   void updateTheme(ReaderTheme theme) {
-    state = state.copyWith(theme: theme);
+    state = state.copyWith(theme: theme, activeColorPresetId: '');
   }
 
   void updateUiTheme(ReaderTheme? uiTheme) {
@@ -146,7 +146,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
       textAlign: textAlign,
     );
     if (theme != null) {
-      state = state.copyWith(theme: theme);
+      updateTheme(theme);
     }
   }
 
@@ -444,6 +444,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     if (value) {
       state = state.copyWith(
         theme: ReaderTheme.light,
+        activeColorPresetId: '',
         autoThemeMode: AutoThemeMode.off,
         hideBarsOnFastScroll: false,
         pageTurnAnimation: PageTurnAnimation.none,

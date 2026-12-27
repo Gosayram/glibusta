@@ -102,7 +102,7 @@ class _KaraokeOverlayState extends State<KaraokeOverlay> {
         children: [
           const Icon(Icons.music_note, size: 20),
           const SizedBox(width: 8),
-          const Text('Karaoke', style: TextStyle(fontSize: 16)),
+          const Text('Караоке', style: TextStyle(fontSize: 16)),
           const Spacer(),
           Text(
             '${_currentIndex + 1}/${entries.length}',
@@ -242,7 +242,7 @@ class _KaraokeOverlayState extends State<KaraokeOverlay> {
     if (idx < 0) {
       // Fall back to clipBegin ordering: just show the entry index
       final i = widget.entries.indexOf(entry);
-      return i < widget.chapterBlocks.length ? widget.chapterBlocks[i] : 'Paragraph ${i + 1}';
+      return i < widget.chapterBlocks.length ? widget.chapterBlocks[i] : 'Абзац ${i + 1}';
     }
     return widget.chapterBlocks[idx];
   }

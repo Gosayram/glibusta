@@ -132,7 +132,6 @@ class QuotesScreen extends ConsumerWidget {
                 maxLines: 3,
                 decoration: const InputDecoration(
                   hintText: 'Ваш комментарий...',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],

@@ -36,7 +36,8 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
         child: const Icon(Icons.add),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        // Room for the button floating over the last row.
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 88 + MediaQuery.paddingOf(context).bottom),
         children: [
           // User collections section
           userAsync.when(
@@ -172,7 +173,6 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             hintText: 'Название коллекции',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -220,7 +220,6 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             hintText: 'Название',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -400,8 +399,9 @@ class _SmartCollectionSection extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         SizedBox(
-          height: 160,
-          child: ListView.builder(
+          height: 246,
+          child: ListView.separated(
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
             scrollDirection: Axis.horizontal,
             itemCount: collection.books.length,
             itemBuilder: (context, index) {
@@ -409,6 +409,7 @@ class _SmartCollectionSection extends StatelessWidget {
               return SizedBox(
                 width: 120,
                 child: BookCard(
+                  useHero: false,
                   key: ValueKey(book.id),
                   book: book,
                   onTap: () => onBookTap(book.id),

@@ -503,7 +503,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsStorageManagement.
   ///
   /// In en, this message translates to:
-  /// **'Storage Management'**
+  /// **'Storage'**
   String get settingsStorageManagement;
 
   /// No description provided for @settingsStorageManagementSub.
@@ -847,6 +847,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Imported: {imported}, skipped: {skipped}'**
   String storageScanResult(Object imported, Object skipped);
+
+  /// No description provided for @findTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find'**
+  String get findTitle;
+
+  /// No description provided for @moreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get moreTitle;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

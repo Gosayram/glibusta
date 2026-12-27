@@ -10,6 +10,7 @@ import '../../../core/services/smart_cleanup_service.dart';
 import '../../../core/storage/storage_info_model.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import 'settings_group.dart';
 
 class StorageManagementScreen extends ConsumerStatefulWidget {
   const StorageManagementScreen({super.key});
@@ -65,49 +66,47 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                l10n.storageActions,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-              ),
+            SettingsGroup(
+              title: l10n.storageActions,
+              children: [
+                _ActionTile(
+                  icon: Icons.cleaning_services,
+                  title: l10n.storageCleanTemp,
+                  subtitle: l10n.storageCleanTempSub,
+                  onTap: _cleanTemp,
+                  enabled: !_isCleaning,
+                ),
+                _ActionTile(
+                  icon: Icons.delete_sweep,
+                  title: l10n.storageCleanCache,
+                  subtitle: l10n.storageCleanCacheSub,
+                  onTap: _cleanCache,
+                  enabled: !_isCleaning,
+                ),
+                _ActionTile(
+                  icon: Icons.find_in_page,
+                  title: l10n.storageFindOrphans,
+                  subtitle: l10n.storageFindOrphansSub,
+                  onTap: _findOrphans,
+                  enabled: !_isCleaning,
+                ),
+                _ActionTile(
+                  icon: Icons.fitness_center,
+                  title: l10n.storageFindHeavy,
+                  subtitle: l10n.storageFindHeavySub,
+                  onTap: _findHeavyBooks,
+                  enabled: !_isCleaning,
+                ),
+                _ActionTile(
+                  icon: Icons.image_not_supported,
+                  title: l10n.storageCleanCatalogCovers,
+                  subtitle: l10n.storageCleanCatalogCoversSub,
+                  onTap: _cleanCatalogCovers,
+                  enabled: !_isCleaning,
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            _ActionTile(
-              icon: Icons.cleaning_services,
-              title: l10n.storageCleanTemp,
-              subtitle: l10n.storageCleanTempSub,
-              onTap: _cleanTemp,
-              enabled: !_isCleaning,
-            ),
-            _ActionTile(
-              icon: Icons.delete_sweep,
-              title: l10n.storageCleanCache,
-              subtitle: l10n.storageCleanCacheSub,
-              onTap: _cleanCache,
-              enabled: !_isCleaning,
-            ),
-            _ActionTile(
-              icon: Icons.find_in_page,
-              title: l10n.storageFindOrphans,
-              subtitle: l10n.storageFindOrphansSub,
-              onTap: _findOrphans,
-              enabled: !_isCleaning,
-            ),
-            _ActionTile(
-              icon: Icons.fitness_center,
-              title: l10n.storageFindHeavy,
-              subtitle: l10n.storageFindHeavySub,
-              onTap: _findHeavyBooks,
-              enabled: !_isCleaning,
-            ),
-            _ActionTile(
-              icon: Icons.image_not_supported,
-              title: l10n.storageCleanCatalogCovers,
-              subtitle: l10n.storageCleanCatalogCoversSub,
-              onTap: _cleanCatalogCovers,
-              enabled: !_isCleaning,
-            ),
+            const SizedBox(height: 24),
           ],
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -125,13 +124,13 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
       case 'image':
         return theme.colorScheme.tertiary;
       case 'catalog':
-        return Colors.orange;
+        return theme.colorScheme.tertiary;
       case 'cache':
-        return Colors.teal;
+        return theme.colorScheme.secondary;
       case 'temp':
-        return Colors.grey;
+        return theme.colorScheme.outline;
       case 'download':
-        return Colors.blue;
+        return theme.colorScheme.primary;
       default:
         return theme.colorScheme.primary;
     }
@@ -184,7 +183,7 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
         await showDialog<void>(
           context: context,
           builder: (BuildContext ctx) => AlertDialog(
-            title: Text('Сиротские файлы (${orphans.length})'),
+            title: Text('Лишние файлы (${orphans.length})'),
             content: SizedBox(
               width: double.maxFinite,
               child: ListView.builder(
@@ -335,7 +334,6 @@ class _ActionTile extends StatelessWidget {
       title: Text(title),
       subtitle: Text(subtitle),
       onTap: enabled ? onTap : null,
-      dense: true,
       enabled: enabled,
     );
   }

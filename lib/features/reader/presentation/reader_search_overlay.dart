@@ -208,15 +208,10 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        widget.theme == ReaderTheme.dark ||
-        widget.theme == ReaderTheme.oled ||
-        widget.theme == ReaderTheme.bedtime ||
-        (widget.theme == ReaderTheme.system &&
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
-    final bgColor = isDark ? const Color(0xFF1E1E2E) : Colors.white;
-    final textColor = isDark ? Colors.white70 : Colors.black87;
-    final hintColor = isDark ? Colors.white38 : Colors.black38;
+    final scheme = Theme.of(context).colorScheme;
+    final bgColor = scheme.surfaceContainer;
+    final textColor = scheme.onSurface;
+    final hintColor = scheme.onSurfaceVariant;
 
     return Material(
       color: bgColor,
@@ -292,7 +287,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                         _searchCurrentChapter ? Icons.book : Icons.menu_book,
                         size: 20,
                       ),
-                      color: _searchCurrentChapter ? Colors.blue : textColor,
+                      color: _searchCurrentChapter ? scheme.primary : textColor,
                       tooltip: _searchCurrentChapter ? 'Текущая глава' : 'Вся книга',
                       onPressed: () {
                         setState(() => _searchCurrentChapter = !_searchCurrentChapter);
@@ -307,7 +302,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: _matchCase ? FontWeight.w700 : FontWeight.w400,
-                        color: _matchCase ? Colors.blue : textColor,
+                        color: _matchCase ? scheme.primary : textColor,
                       ),
                     ),
                     tooltip: _matchCase ? 'С учётом регистра' : 'Без регистра',
@@ -322,7 +317,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                     icon: Icon(
                       Icons.code,
                       size: 20,
-                      color: _useRegex ? Colors.blue : textColor,
+                      color: _useRegex ? scheme.primary : textColor,
                     ),
                     tooltip: _useRegex ? 'Regex вкл' : 'Regex выкл',
                     onPressed: () {
@@ -339,7 +334,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                     icon: Icon(
                       Icons.font_download_outlined,
                       size: 20,
-                      color: _wholeWord ? Colors.blue : textColor,
+                      color: _wholeWord ? scheme.primary : textColor,
                     ),
                     tooltip: _wholeWord ? 'Слова целиком' : 'Часть слова',
                     onPressed: () {

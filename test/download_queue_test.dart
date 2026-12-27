@@ -278,6 +278,30 @@ void main() {
     });
   });
 
+  test('library files are not listed as downloads', () async {
+    const imported = DownloadTask(
+      id: 'book-1',
+      bookId: 'book-1',
+      format: BookFormat.epub,
+      sourceUrl: '/sdcard/Download/book.epub',
+      targetPath: '/library/book.epub',
+      status: DownloadStatus.completed,
+      downloadedBytes: 0,
+      totalBytes: 0,
+    );
+    when(() => mockRepo.getAllDownloads()).thenAnswer((_) async => const [imported]);
+    final queue = DownloadQueue(
+      mockRepo,
+      mockBgDownload,
+      mockNotificationService,
+      mockBookImport,
+      mockTaskQueue,
+    );
+
+    expect(await queue.onDownloadsChanged.first, isEmpty);
+    queue.dispose();
+  });
+
   test(
     'emits updated download data when progress changes',
     () async {

@@ -57,7 +57,11 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                    Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
                     const SizedBox(height: 16),
                     Text(
                       'Ошибка загрузки диагностики',
@@ -274,7 +278,9 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
           const SizedBox(width: 8),
           Icon(
             allOk ? Icons.check_circle : Icons.warning,
-            color: allOk ? Colors.green : Colors.orange,
+            color: allOk
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.error,
             size: 20,
           ),
         ],
@@ -284,14 +290,18 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
             (item) => ListTile(
               leading: Icon(
                 item.ok ? Icons.check_circle_outline : Icons.error_outline,
-                color: item.ok ? Colors.green : Colors.red,
+                color: item.ok
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.error,
                 size: 20,
               ),
               title: Text(item.label),
               trailing: Text(
                 item.ok ? 'OK' : 'Ошибка',
                 style: TextStyle(
-                  color: item.ok ? Colors.green : Colors.red,
+                  color: item.ok
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.error,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -313,11 +323,15 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       label: Text(
         ok ? 'OK' : 'Ошибка',
         style: TextStyle(
-          color: ok ? Colors.green : Colors.red,
+          color: ok
+              ? Theme.of(context).colorScheme.onSecondaryContainer
+              : Theme.of(context).colorScheme.onErrorContainer,
           fontSize: 12,
         ),
       ),
-      backgroundColor: ok ? Colors.green.withValues(alpha: 0.1) : Colors.red.withValues(alpha: 0.1),
+      backgroundColor: ok
+          ? Theme.of(context).colorScheme.secondaryContainer
+          : Theme.of(context).colorScheme.errorContainer,
       side: BorderSide.none,
       padding: EdgeInsets.zero,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,7 +8,7 @@ import '../../../core/platform/adaptive_context.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/models/search_query.dart';
 import '../../../shared/widgets/book_card.dart';
-import '../../../shared/widgets/book_cover_image.dart';
+import '../../../shared/widgets/book_list_item.dart';
 import 'search_controller.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -22,7 +21,7 @@ class SearchScreen extends ConsumerStatefulWidget {
 }
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
-  final _searchController = SearchController();
+  final _searchController = TextEditingController();
   final _genreController = TextEditingController();
   final _languageController = TextEditingController();
   Timer? _searchDebounce;
@@ -120,235 +119,154 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: SearchAnchor.bar(
-          searchController: _searchController,
-          viewHintText: 'Поиск книг...',
+        titleSpacing: 0,
+        title: TextField(
+          controller: _searchController,
+          autofocus: true,
+          textInputAction: TextInputAction.search,
+          style: Theme.of(context).textTheme.titleMedium,
+          decoration: const InputDecoration(
+            hintText: 'Книга или автор',
+            filled: false,
+            border: InputBorder.none,
+          ),
           onChanged: _onSearchChanged,
-          onSubmitted: (value) {
-            _searchDebounce?.cancel();
-            if (value.trim().isNotEmpty) {
-              _searchController.closeView(value.trim());
-              unawaited(ref.read(searchControllerProvider.notifier).search(value.trim()));
-            }
-          },
-          suggestionsBuilder: (context, controller) {
-            if (state.history.isEmpty) {
-              return [
-                const ListTile(
-                  enabled: false,
-                  title: Text('Нет недавних запросов'),
-                ),
-              ];
-            }
-
-            return state.history.map(
-              (query) => ListTile(
-                leading: const Icon(Icons.history),
-                title: Text(query),
-                onTap: () {
-                  controller.closeView(query);
-                  unawaited(ref.read(searchControllerProvider.notifier).search(query));
-                },
-              ),
-            );
-          },
-          viewLeading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+          onSubmitted: _submit,
+        ),
+        actions: [
+          ListenableBuilder(
+            listenable: _searchController,
+            builder: (_, _) => _searchController.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Очистить',
+                    onPressed: () {
+                      _searchController.clear();
+                      _onSearchChanged('');
+                    },
+                  ),
+          ),
+          IconButton(
+            isSelected: _filtersExpanded || state.filters.hasFilters,
+            icon: const Icon(Icons.tune),
+            tooltip: 'Фильтры',
             onPressed: () {
-              _searchController.closeView(null);
+              if (context.isCompact) {
+                _showFilterSheet();
+              } else {
+                setState(() => _filtersExpanded = !_filtersExpanded);
+              }
             },
           ),
-          barLeading: IconButton(
-            icon: const Icon(Icons.search),
-            onPressed: () {},
-          ),
-          viewTrailing: [
-            if (state.history.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.delete_outline),
-                tooltip: 'Очистить историю поиска',
-                onPressed: () {
-                  unawaited(ref.read(searchControllerProvider.notifier).clearHistory());
-                },
-              ),
-            IconButton(
-              icon: const Icon(Icons.clear),
-              onPressed: () {
-                _searchController.clear();
-                ref.read(searchControllerProvider.notifier).clearResults();
-              },
-            ),
-          ],
-        ),
-        automaticallyImplyLeading: false,
+        ],
       ),
       body: context.isCompact
-          ? _buildPhoneLayout(context, state)
+          ? _buildResultsPane(context, state)
           : _buildTabletLayout(context, state),
     );
   }
 
-  Widget _buildPhoneLayout(BuildContext context, SearchState state) {
-    final theme = Theme.of(context);
-    return Column(
-      children: [
-        Material(
-          child: InkWell(
-            onTap: () => setState(() => _filtersExpanded = !_filtersExpanded),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  Icon(
-                    _filtersExpanded ? Icons.filter_list_off : Icons.filter_list,
-                    size: 20,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Фильтры',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (!_filtersExpanded && state.filters.hasFilters) ...[
-                    const SizedBox(width: 8),
-                    _buildActiveFilterChips(context, state),
-                  ],
-                  const Spacer(),
-                  Icon(
-                    _filtersExpanded ? Icons.expand_less : Icons.expand_more,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
+  void _submit(String value) {
+    final query = value.trim();
+    _searchDebounce?.cancel();
+    if (query.isEmpty) return;
+    _searchController.text = query;
+    FocusManager.instance.primaryFocus?.unfocus();
+    unawaited(ref.read(searchControllerProvider.notifier).search(query));
+  }
+
+  void _showFilterSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => Consumer(
+        builder: (context, ref, _) => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            24 + MediaQuery.viewInsetsOf(context).bottom + MediaQuery.paddingOf(context).bottom,
           ),
+          child: _buildFilters(context, ref.watch(searchControllerProvider)),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          child: _filtersExpanded ? _buildFilters(context, state) : const SizedBox.shrink(),
-        ),
-        const Divider(height: 1),
-        if (state.isLoading && state.books.isEmpty && state.authors.isEmpty)
-          const LinearProgressIndicator(),
+      ),
+    );
+  }
+
+  Widget _buildResultsPane(BuildContext context, SearchState state) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (state.filters.hasFilters) _buildActiveFilterChips(context, state),
+        if (state.isLoading) const LinearProgressIndicator(),
         if (state.error != null) _buildErrorCard(context, state),
-        Expanded(
-          child: _buildResults(context, state),
-        ),
+        Expanded(child: _buildResults(context, state)),
       ],
     );
   }
 
   Widget _buildTabletLayout(BuildContext context, SearchState state) {
-    final bottomPadding = MediaQuery.viewPaddingOf(context).bottom;
-    final theme = Theme.of(context);
-
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-          width: _filtersExpanded ? 300 : 0,
-          child: _filtersExpanded
-              ? DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    border: Border(
-                      right: BorderSide(color: theme.colorScheme.outlineVariant),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPadding + 24),
-                    child: _buildFilters(context, state),
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: Icon(
-                        _filtersExpanded ? Icons.filter_list_off : Icons.filter_list,
-                        size: 20,
-                      ),
-                      tooltip: _filtersExpanded ? 'Скрыть фильтры' : 'Показать фильтры',
-                      onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
-                    ),
-                    if (!_filtersExpanded && state.filters.hasFilters) ...[
-                      const SizedBox(width: 4),
-                      _buildActiveFilterChips(context, state),
-                    ],
-                  ],
-                ),
-              ),
-              if (state.isLoading && state.books.isEmpty && state.authors.isEmpty)
-                const LinearProgressIndicator(),
-              if (state.error != null) _buildErrorCard(context, state),
-              Expanded(
-                child: _buildResults(context, state),
-              ),
-            ],
+        if (_filtersExpanded)
+          SizedBox(
+            width: 320,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: _buildFilters(context, state),
+            ),
           ),
-        ),
+        Expanded(child: _buildResultsPane(context, state)),
       ],
     );
   }
 
   Widget _buildActiveFilterChips(BuildContext context, SearchState state) {
     final filters = state.filters;
-    final chips = <Widget>[];
-    if (filters.format != null) {
-      chips.add(
-        _buildMiniChip(context, filters.format!.name.toUpperCase(), () {
-          ref.read(searchControllerProvider.notifier).setFilters(filters.copyWith(format: null));
-        }),
-      );
-    }
-    if (filters.genre != null && filters.genre!.isNotEmpty) {
-      chips.add(
-        _buildMiniChip(context, filters.genre!, () {
-          _genreController.clear();
-          ref.read(searchControllerProvider.notifier).setFilters(filters.copyWith(genre: null));
-        }),
-      );
-    }
-    if (filters.language != null && filters.language!.isNotEmpty) {
-      chips.add(
-        _buildMiniChip(context, filters.language!, () {
-          _languageController.clear();
-          ref.read(searchControllerProvider.notifier).setFilters(filters.copyWith(language: null));
-        }),
-      );
-    }
-    return Flexible(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(spacing: 6, children: chips),
-      ),
-    );
-  }
+    String date(DateTime d) => MaterialLocalizations.of(context).formatCompactDate(d);
 
-  Widget _buildMiniChip(BuildContext context, String label, VoidCallback onRemove) {
-    final cs = Theme.of(context).colorScheme;
-    return Chip(
-      label: Text(label, style: TextStyle(fontSize: 12, color: cs.onSecondaryContainer)),
-      backgroundColor: cs.secondaryContainer,
-      deleteIcon: Icon(Icons.close, size: 14, color: cs.onSecondaryContainer),
-      onDeleted: onRemove,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      padding: EdgeInsets.zero,
-      labelPadding: const EdgeInsets.only(left: 8, right: 2),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        spacing: 8,
+        children: [
+          if (filters.format case final format?)
+            InputChip(
+              label: Text(format.name.toUpperCase()),
+              onDeleted: () => _setFormatFilter(null),
+            ),
+          if (filters.genre case final genre? when genre.isNotEmpty)
+            InputChip(
+              label: Text(genre),
+              onDeleted: () {
+                _genreController.clear();
+                _setGenreFilter('');
+              },
+            ),
+          if (filters.language case final language? when language.isNotEmpty)
+            InputChip(
+              label: Text(language),
+              onDeleted: () {
+                _languageController.clear();
+                _setLanguageFilter('');
+              },
+            ),
+          if (filters.dateFrom case final from?)
+            InputChip(
+              label: Text('с ${date(from)}'),
+              onDeleted: () => _setDateRange(null, filters.dateTo),
+            ),
+          if (filters.dateTo case final to?)
+            InputChip(
+              label: Text('по ${date(to)}'),
+              onDeleted: () => _setDateRange(filters.dateFrom, null),
+            ),
+        ],
+      ),
     );
   }
 
@@ -426,23 +344,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            _buildFormatChip(
-              context,
-              label: 'Все',
-              selected: filters.format == null,
-              onTap: () => _setFormatFilter(null),
-            ),
-            ...BookFormat.values
-                .where((f) => f != BookFormat.unknown)
-                .map(
-                  (format) => _buildFormatChip(
-                    context,
-                    label: format.name.toUpperCase(),
-                    selected: filters.format == format,
-                    onTap: () => _setFormatFilter(
-                      filters.format == format ? null : format,
-                    ),
-                  ),
+            for (final format in BookFormat.values)
+              if (format != BookFormat.unknown)
+                FilterChip(
+                  label: Text(format.name.toUpperCase()),
+                  selected: filters.format == format,
+                  onSelected: (on) => _setFormatFilter(on ? format : null),
                 ),
           ],
         ),
@@ -465,7 +372,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   hintText: 'фантастика',
                   isDense: true,
                   prefixIcon: Icon(Icons.category_outlined, size: 20),
-                  border: OutlineInputBorder(),
                   contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 onSubmitted: (value) {
@@ -489,7 +395,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   hintText: 'ru',
                   isDense: true,
                   prefixIcon: Icon(Icons.translate, size: 20),
-                  border: OutlineInputBorder(),
                   contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 ),
                 onSubmitted: (value) {
@@ -581,52 +486,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
-  Widget _buildFormatChip(
-    BuildContext context, {
-    required String label,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? cs.primary : cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? cs.primary : cs.outlineVariant,
-          ),
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: selected ? cs.onPrimary : cs.onSurface,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildResults(BuildContext context, SearchState state) {
-    if (state.books.isEmpty && state.authors.isEmpty && !state.isLoading) {
+    if (state.books.isEmpty && state.authors.isEmpty) {
+      if (state.isLoading || state.error != null) return const SizedBox.shrink();
+      final searched = _searchController.text.trim().isNotEmpty && state.lastQuery.isNotEmpty;
+      if (!searched && state.history.isNotEmpty) return _buildHistory(context, state);
+      final theme = Theme.of(context);
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.search, size: 64, color: Theme.of(context).colorScheme.onSurfaceVariant),
-            const SizedBox(height: 16),
-            Text(
-              'Начните поиск',
-              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-            ),
-          ],
-        ).animate().fadeIn(duration: 250.ms),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            searched
+                ? 'Ничего не нашлось. Проверьте написание или уберите фильтры.'
+                : 'Введите название книги или фамилию автора',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ),
       );
     }
 
@@ -661,26 +537,48 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  Widget _buildHistory(BuildContext context, SearchState state) {
+    return ListView(
+      children: [
+        ListTile(
+          title: Text('Недавние запросы', style: Theme.of(context).textTheme.titleMedium),
+          trailing: TextButton(
+            onPressed: () => unawaited(ref.read(searchControllerProvider.notifier).clearHistory()),
+            child: const Text('Очистить'),
+          ),
+        ),
+        for (final query in state.history)
+          ListTile(
+            leading: const Icon(Icons.history),
+            title: Text(query),
+            onTap: () {
+              _searchController.text = query;
+              _submit(query);
+            },
+          ),
+      ],
+    );
+  }
+
   List<Widget> _buildResultChildren(BuildContext context, SearchState state) {
     final children = <Widget>[];
 
     if (state.authors.isNotEmpty) {
       children.add(
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Text(
             'Авторы',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
         ),
       );
       for (final author in state.authors) {
         children.add(
-          Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+          Material(
+            type: MaterialType.transparency,
             child: ListTile(
+              contentPadding: EdgeInsets.zero,
               leading: CircleAvatar(
                 child: Text(
                   author.name.isNotEmpty ? author.name[0].toUpperCase() : '?',
@@ -700,12 +598,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       if (state.authors.isNotEmpty) {
         children.add(
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
               'Книги',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-              ),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
         );
@@ -722,14 +618,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       } else {
         children.add(
           GridView.builder(
-            padding: EdgeInsets.all(context.isExpanded ? 24 : 16),
+            padding: EdgeInsets.zero,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: context.isExpanded ? 220 : 180,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.62,
+              mainAxisSpacing: 20,
+              crossAxisSpacing: 16,
+              childAspectRatio: 0.54,
             ),
             itemCount: state.books.length,
             itemBuilder: (context, index) {
@@ -763,63 +659,5 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
 
     return children;
-  }
-}
-
-class BookListItem extends StatelessWidget {
-  final Book book;
-  final VoidCallback? onTap;
-
-  const BookListItem({super.key, required this.book, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: ListTile(
-        leading: SizedBox(
-          width: 48,
-          height: 64,
-          child: BookCoverImage(book: book, width: 48, height: 64),
-        ),
-        title: Text(
-          book.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (book.displayAuthor.isNotEmpty)
-              Text(
-                book.displayAuthor,
-                style: theme.textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            if (book.availableFormats.isNotEmpty)
-              Wrap(
-                spacing: 4,
-                children: book.availableFormats
-                    .map(
-                      (f) => Chip(
-                        label: Text(
-                          f.name.toUpperCase(),
-                          style: const TextStyle(fontSize: 10),
-                        ),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    )
-                    .toList(),
-              ),
-          ],
-        ),
-        isThreeLine: true,
-        onTap: onTap,
-      ),
-    );
   }
 }

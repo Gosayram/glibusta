@@ -60,9 +60,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('🔥'), findsOneWidget);
-      expect(find.text('0'), findsWidgets);
-      expect(find.text('Начните читать сегодня!'), findsOneWidget);
+      expect(find.text('Начните читать сегодня'), findsOneWidget);
     });
 
     testWidgets('shows 1-day streak', (tester) async {
@@ -85,7 +83,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('1'), findsWidgets);
       expect(find.text('1 день подряд'), findsWidgets);
     });
 
@@ -109,10 +106,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('5'), findsWidgets);
       expect(find.text('5 дней подряд'), findsWidgets);
-      expect(find.text('Рекорд'), findsOneWidget);
-      expect(find.text('10'), findsOneWidget);
+      expect(find.text('Лучшая серия, дней: 10'), findsOneWidget);
     });
   });
 
@@ -139,7 +134,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Сегодня'), findsWidgets);
-      expect(find.text('30 из 60 мин'), findsOneWidget);
+      expect(find.text('50%'), findsOneWidget);
       expect(find.text('Осталось 30 мин'), findsOneWidget);
     });
 
@@ -164,8 +159,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('🎉'), findsOneWidget);
-      expect(find.text('60 из 60 мин'), findsOneWidget);
+      expect(find.text('Выполнено'), findsOneWidget);
     });
 
     testWidgets('hides when goal disabled', (tester) async {
@@ -176,7 +170,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('30 из 60 мин'), findsNothing);
+      expect(find.text('Цель на сегодня'), findsNothing);
     });
   });
 
@@ -220,12 +214,15 @@ void main() {
       expect(find.text('Прогресс за неделю'), findsOneWidget);
 
       final decoratedBoxes = tester.widgetList<DecoratedBox>(find.byType(DecoratedBox));
-      final greenBars = decoratedBoxes
+      final metColor = Theme.of(
+        tester.element(find.text('Прогресс за неделю')),
+      ).colorScheme.tertiary;
+      final metBars = decoratedBoxes
           .whereType<DecoratedBox>()
           .where((w) => w.decoration is BoxDecoration)
           .map((w) => w.decoration as BoxDecoration)
-          .where((d) => d.color == Colors.green);
-      expect(greenBars.length, greaterThanOrEqualTo(1));
+          .where((d) => d.color == metColor);
+      expect(metBars.length, greaterThanOrEqualTo(1));
     });
 
     testWidgets('hides when goal disabled', (tester) async {

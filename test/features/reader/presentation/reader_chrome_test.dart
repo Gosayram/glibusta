@@ -87,10 +87,12 @@ void main() {
     );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    expect(FocusManager.instance.primaryFocus?.hasFocus, isTrue);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    Focus.of(tester.element(find.text('Прокрутка'))).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
 
     expect(selectedMode, ReaderMode.continuous);
   });

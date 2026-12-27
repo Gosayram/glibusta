@@ -76,9 +76,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Library'), findsOneWidget);
-      expect(find.text('Search'), findsOneWidget);
+      expect(find.text('Find'), findsOneWidget);
       expect(find.text('Downloads'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
     });
 
     testWidgets('calls onDestinationSelected on tap', (tester) async {
@@ -124,10 +124,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Library'), findsOneWidget);
-      expect(find.text('Search'), findsOneWidget);
+      expect(find.text('Find'), findsOneWidget);
       expect(find.text('Downloads'), findsOneWidget);
       expect(find.text('Collections'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('More'), findsOneWidget);
     });
 
     testWidgets('shows Glibusta title', (tester) async {
@@ -172,7 +172,7 @@ void main() {
       expect(homeTile.selected, isFalse);
 
       final searchTile = tester.widget<ListTile>(
-        find.widgetWithText(ListTile, 'Search'),
+        find.widgetWithText(ListTile, 'Find'),
       );
       expect(searchTile.selected, isTrue);
     });

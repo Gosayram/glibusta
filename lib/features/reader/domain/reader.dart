@@ -276,7 +276,9 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(ImageAlignment.center) ImageAlignment imageAlignment,
     @Default(1.0) double imageWidth,
     @Default(ImageColorEffect.off) ImageColorEffect imageColorEffect,
-    @Default('blue_light') String activeColorPresetId,
+
+    /// Colour preset that replaces the colours of [theme]; empty means none.
+    @Default('') String activeColorPresetId,
     @Default(false) bool oldStyleFigures,
     @Default(false) bool smallCaps,
     @Default(300) int rsvpWpm,

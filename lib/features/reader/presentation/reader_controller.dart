@@ -2062,7 +2062,6 @@ class _HighlightSearchDialogState extends State<_HighlightSearchDialog> {
         autofocus: true,
         decoration: const InputDecoration(
           hintText: 'Введите текст...',
-          border: OutlineInputBorder(),
         ),
         onSubmitted: (value) => Navigator.of(context).pop(value),
       ),

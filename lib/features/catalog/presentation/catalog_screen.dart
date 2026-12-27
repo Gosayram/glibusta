@@ -9,7 +9,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/tables.dart';
 import '../../../core/logging/app_logger.dart';
-import '../../../core/utils/app_breakpoints.dart';
+import '../../../core/theme/app_radius.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/utils/cache_entry.dart';
@@ -98,6 +98,13 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   Future<Map<String, bool>>? _downloadStatusFuture;
   List<Book> _lastBooks = const [];
   String? _lastLoggedError;
+  final _searchBarFocus = FocusNode(canRequestFocus: false);
+
+  @override
+  void dispose() {
+    _searchBarFocus.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -106,10 +113,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final popularAsync = ref.watch(popularBooksProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.catalogTitle),
-        automaticallyImplyLeading: false,
-      ),
+      appBar: AppBar(title: Text(l10n.findTitle), automaticallyImplyLeading: false),
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(categoriesProvider);
@@ -118,112 +122,147 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         child: RestorableListView(
           restorationId: 'catalog-scroll',
           children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              child: KeyedSubtree(
-                key: ValueKey(
-                  categoriesAsync.isLoading
-                      ? 'cat_loading'
-                      : categoriesAsync.hasError
-                      ? 'cat_error'
-                      : 'cat_data_${categoriesAsync.value?.length ?? 0}',
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: SearchBar(
+                hintText: 'Книга или автор',
+                leading: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  child: Icon(Icons.search),
                 ),
-                child: categoriesAsync.when(
-                  data: (List<SearchGenreItem> categories) => _buildCategories(context, categories),
-                  loading: () => SizedBox(
-                    height: 120,
-                    child: Skeletonizer.zone(
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-                        itemCount: 6,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (_, _) => const Bone(width: 80, height: 32),
-                      ),
-                    ),
-                  ),
-                  error: (Object e, _) => SizedBox(
-                    height: 100,
-                    child: ErrorStateWidget(
-                      message: l10n.categoriesLoadError,
-                      details: e.toString(),
-                      onRetry: () => ref.invalidate(categoriesProvider),
-                    ),
-                  ),
-                ),
+                // The field itself lives on the search screen.
+                focusNode: _searchBarFocus,
+                onTap: () => context.go('/search'),
               ),
             ),
-            const Divider(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
+                spacing: 8,
                 children: [
-                  Expanded(
-                    child: _QuickAccessTile(
-                      icon: Icons.new_releases_outlined,
-                      label: l10n.newLabel,
-                      onTap: () => context.push('/recent'),
-                    ),
+                  _QuickAccessTile(
+                    icon: Icons.new_releases_outlined,
+                    label: 'Новинки',
+                    onTap: () => context.push('/recent'),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _QuickAccessTile(
-                      icon: Icons.category_outlined,
-                      label: l10n.genresTitle,
-                      onTap: () => context.push('/genres'),
-                    ),
+                  _QuickAccessTile(
+                    icon: Icons.category_outlined,
+                    label: l10n.genresTitle,
+                    onTap: () => context.push('/genres'),
                   ),
-                  const SizedBox(width: 8),
-                  // ponytail: popular books already shown inline below — no separate screen
-                  Expanded(
-                    child: _QuickAccessTile(
-                      icon: Icons.trending_up,
-                      label: l10n.popularLabel,
-                      onTap: () {},
-                    ),
+                  _QuickAccessTile(
+                    icon: Icons.public,
+                    label: 'OPDS',
+                    onTap: () => context.push('/opds'),
                   ),
                 ],
               ),
             ),
-            const Divider(),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
-              child: KeyedSubtree(
-                key: ValueKey(
-                  popularAsync.isLoading
-                      ? 'pop_loading'
-                      : popularAsync.hasError
-                      ? 'pop_error'
-                      : 'pop_data_${popularAsync.value?.length ?? 0}',
-                ),
-                child: popularAsync.when(
-                  data: (List<Book> books) => _buildPopularBooks(context, ref, books),
-                  loading: () => SizedBox(
-                    height: 300,
-                    child: Skeletonizer.zone(
-                      child: GridView.builder(
-                        padding: const EdgeInsets.all(16),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 16,
-                          crossAxisSpacing: 16,
-                          childAspectRatio: 0.62,
-                        ),
-                        itemCount: 6,
-                        itemBuilder: (_, _) => const BookCardSkeleton(),
+            _title(l10n.genresTitle),
+            categoriesAsync.when(
+              data: (categories) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final category in categories.take(12))
+                      ActionChip(
+                        label: Text(category.name),
+                        onPressed: () => context.push('/genre/${category.id}'),
                       ),
-                    ),
-                  ),
-                  error: (Object e, _) => SizedBox(
-                    height: 200,
-                    child: ErrorStateWidget(
-                      message: l10n.recentBooksLoadError,
-                      details: e.toString(),
-                      onRetry: () => ref.invalidate(popularBooksProvider),
-                    ),
+                  ],
+                ),
+              ),
+              loading: () => Skeletonizer.zone(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 16,
+                    children: [
+                      for (final width in const [112.0, 96.0, 80.0, 144.0, 88.0, 120.0])
+                        Bone(width: width, height: 32, borderRadius: BorderRadius.circular(8)),
+                    ],
                   ),
                 ),
               ),
+              error: (e, _) => ErrorStateWidget(
+                message: l10n.categoriesLoadError,
+                details: e.toString(),
+                onRetry: () => ref.invalidate(categoriesProvider),
+              ),
+            ),
+            _title(l10n.popularSection),
+            popularAsync.when(
+              data: (books) => books.isEmpty
+                  ? _buildUnavailable(context)
+                  : _buildPopularBooks(context, ref, books),
+              loading: () => Skeletonizer.zone(
+                child: _bookRow(count: 4, builder: (_, _) => const BookCardSkeleton()),
+              ),
+              error: (e, _) => ErrorStateWidget(
+                message: l10n.recentBooksLoadError,
+                details: e.toString(),
+                onRetry: () => ref.invalidate(popularBooksProvider),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _title(String title) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 28, 16, 12),
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    ),
+  );
+
+  Widget _bookRow({required int count, required IndexedWidgetBuilder builder}) => SizedBox(
+    height: 284,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      itemCount: count,
+      separatorBuilder: (_, _) => const SizedBox(width: 16),
+      itemBuilder: (context, index) => SizedBox(width: 144, child: builder(context, index)),
+    ),
+  );
+
+  /// The source answers nothing at all when it is blocked or down.
+  Widget _buildUnavailable(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Источник не отвечает', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Проверьте интернет или укажите другое зеркало в настройках.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton.tonal(
+                  onPressed: () => ref.invalidate(popularBooksProvider),
+                  child: const Text('Повторить'),
+                ),
+                TextButton(
+                  onPressed: () => context.go('/settings'),
+                  child: const Text('Сменить зеркало'),
+                ),
+              ],
             ),
           ],
         ),
@@ -231,175 +270,31 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     );
   }
 
-  Widget _buildCategories(BuildContext context, List<SearchGenreItem> categories) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                l10n.genresTitle,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              TextButton(
-                onPressed: () => context.push('/genres'),
-                child: Text(l10n.allGenres),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 44,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: categories.length > 20 ? 20 : categories.length,
-            itemBuilder: (context, index) {
-              final category = categories[index];
-              return Padding(
-                key: ValueKey('${category.id}-$index'),
-                padding: const EdgeInsets.only(right: 8),
-                child: ActionChip(
-                  label: Text(category.name, style: const TextStyle(fontSize: 13)),
-                  onPressed: () => context.push('/genre/${category.id}'),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildPopularBooks(BuildContext context, WidgetRef ref, List<Book> books) {
-    final l10n = AppLocalizations.of(context);
     if (!identical(books, _lastBooks)) {
       _lastBooks = books;
       _downloadStatusFuture = _getDownloadStatusMap(ref, books);
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Text(
-            l10n.popularSection,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+    return FutureBuilder<Map<String, bool>>(
+      future: _downloadStatusFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError && _lastLoggedError != '${snapshot.error}') {
+          _lastLoggedError = '${snapshot.error}';
+          AppLogger().warning(
+            'Failed to fetch download status: $_lastLoggedError',
+            name: 'Catalog',
+          );
+        }
+        // The books do not wait for the download marks.
+        return _bookRow(
+          count: books.length,
+          builder: (_, index) => BookCard(
+            key: ValueKey(books[index].id),
+            book: books[index],
+            isDownloaded: snapshot.data?[books[index].id],
           ),
-        ),
-        SizedBox(
-          height: 240,
-          child: FutureBuilder<Map<String, bool>>(
-            future: _downloadStatusFuture,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                final errorStr = '${snapshot.error}';
-                if (errorStr != _lastLoggedError) {
-                  _lastLoggedError = errorStr;
-                  AppLogger().warning(
-                    '[Catalog] Failed to fetch download status: $errorStr',
-                    name: 'Catalog',
-                  );
-                }
-                return const SizedBox.shrink();
-              }
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return Skeletonizer.zone(
-                  child: GridView.builder(
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 16,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: 0.62,
-                    ),
-                    itemCount: 4,
-                    itemBuilder: (_, _) => const BookCardSkeleton(),
-                  ),
-                );
-              }
-              final downloadedMap = snapshot.data ?? {};
-
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-
-                  // Determine grid layout based on width
-                  if (width < AppBreakpoints.compact) {
-                    // Phone: 2 columns
-                    return GridView.builder(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 16,
-                        crossAxisSpacing: 16,
-                        childAspectRatio: 0.62,
-                      ),
-                      itemCount: books.length,
-                      itemBuilder: (context, index) {
-                        final book = books[index];
-                        return BookCard(
-                          key: ValueKey(book.id),
-                          book: book,
-                          isDownloaded: downloadedMap[book.id],
-                        );
-                      },
-                    );
-                  } else if (width < AppBreakpoints.medium) {
-                    // Tablet: 3-4 columns
-                    final crossAxisCount = (width / 180).floor().clamp(3, 4);
-                    return GridView.builder(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: crossAxisCount,
-                        mainAxisSpacing: 16,
-                        crossAxisSpacing: 16,
-                        childAspectRatio: 0.62,
-                      ),
-                      itemCount: books.length,
-                      itemBuilder: (context, index) {
-                        final book = books[index];
-                        return BookCard(
-                          key: ValueKey(book.id),
-                          book: book,
-                          isDownloaded: downloadedMap[book.id],
-                        );
-                      },
-                    );
-                  } else {
-                    // Desktop: adaptive card width (180-220px)
-                    return GridView.builder(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 220,
-                        mainAxisSpacing: 16,
-                        crossAxisSpacing: 16,
-                        childAspectRatio: 0.62,
-                      ),
-                      itemCount: books.length,
-                      itemBuilder: (context, index) {
-                        final book = books[index];
-                        return BookCard(
-                          key: ValueKey(book.id),
-                          book: book,
-                          isDownloaded: downloadedMap[book.id],
-                        );
-                      },
-                    );
-                  }
-                },
-              );
-            },
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -433,25 +328,30 @@ class _QuickAccessTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 28, color: colorScheme.primary),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Material(
+        color: theme.colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+            child: Column(
+              spacing: 6,
+              children: [
+                Icon(icon, color: theme.colorScheme.onSecondaryContainer),
+                Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSecondaryContainer,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
         ),
       ),

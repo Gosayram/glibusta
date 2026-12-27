@@ -76,7 +76,7 @@ class BookDetailsScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               Text('Ошибка загрузки: $e'),
               const SizedBox(height: 16),
-              ElevatedButton(
+              FilledButton(
                 onPressed: () => ref.invalidate(bookDetailsProvider(bookId)),
                 child: const Text('Повторить'),
               ),
@@ -679,7 +679,6 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
                       hintText: isAuthenticated
                           ? 'Комментарий...'
                           : 'Войдите, чтобы комментировать',
-                      border: const OutlineInputBorder(),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),

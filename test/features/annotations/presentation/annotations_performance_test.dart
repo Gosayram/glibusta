@@ -88,7 +88,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget(data: data));
       await tester.pumpAndSettle();
 
-      expect(find.text('Аннотации'), findsOneWidget);
+      expect(find.text('Отметки'), findsOneWidget);
       expect(find.text('Закладки'), findsOneWidget);
     });
 

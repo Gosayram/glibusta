@@ -182,7 +182,12 @@ class ReaderSettingsPersistence {
           (e) => e.name == map['imageColorEffect'],
           orElse: () => ImageColorEffect.off,
         ),
-        activeColorPresetId: map['activeColorPresetId'] as String? ?? 'blue_light',
+        // Older versions stored 'blue_light' for everyone, so without the marker
+        // it is the old default and not a choice.
+        activeColorPresetId:
+            map['colorPresetChosen'] != true && map['activeColorPresetId'] == 'blue_light'
+            ? ''
+            : map['activeColorPresetId'] as String? ?? '',
         eink: map['eink'] as bool? ?? false,
         showTopInfoBar: map['showTopInfoBar'] as bool? ?? true,
         showTopToolbar: map['showTopToolbar'] as bool? ?? true,
@@ -287,6 +292,7 @@ class ReaderSettingsPersistence {
         'imageWidth': settings.imageWidth,
         'imageColorEffect': settings.imageColorEffect.name,
         'activeColorPresetId': settings.activeColorPresetId,
+        'colorPresetChosen': true,
         'eink': settings.eink,
         'showTopInfoBar': settings.showTopInfoBar,
         'showTopToolbar': settings.showTopToolbar,

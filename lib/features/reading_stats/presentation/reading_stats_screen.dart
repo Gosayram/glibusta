@@ -10,6 +10,7 @@ import '../../../core/telemetry/reader_telemetry.dart' as telemetry;
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../home/presentation/reading_heatmap.dart';
 import '../../home/presentation/reading_stats_provider.dart';
+import '../../library/data/book_titles_provider.dart';
 import '../../reading_goals/data/weekly_reading_goal_progress.dart';
 import '../../reading_goals/presentation/reading_goal_dialog.dart';
 import '../../reading_goals/presentation/reading_goal_provider.dart';
@@ -63,48 +64,18 @@ class ReadingStatsScreen extends ConsumerWidget {
       body: statsAsync.when(
         data: (ReadingStats stats) {
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
               _StreakBanner(stats: stats),
               const SizedBox(height: 12),
-              _TodayProgressCard(todayMinutes: stats.todayMinutes),
-              const SizedBox(height: 16),
-              _SummaryCards(stats: stats),
-              const SizedBox(height: 16),
-              _WpmCard(averageWpm: stats.averageWpm, trend: stats.wpmTrend),
-              const SizedBox(height: 16),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.timeline, size: 20),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Средняя сессия',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      const Spacer(),
-                      Text(
-                        _formatMinutes(stats.avgSessionMinutes.round()),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _TimeTrackingCards(
-                todayMinutes: stats.todayMinutes,
-                weekMinutes: stats.thisWeekMinutes,
-              ),
-              const SizedBox(height: 16),
               _GoalCard(
                 todayMinutes: stats.todayMinutes,
                 thisWeekMinutes: stats.thisWeekMinutes,
               ),
+              const SizedBox(height: 12),
+              _SummaryCards(stats: stats),
+              const SizedBox(height: 12),
+              _PaceCard(stats: stats),
               const SizedBox(height: 24),
               _LocalMilestonesCard(stats: stats),
               const SizedBox(height: 24),
@@ -142,13 +113,15 @@ class ReadingStatsScreen extends ConsumerWidget {
               const SizedBox(height: 8),
               _ReadingHoursChart(),
               const SizedBox(height: 24),
-              Text(
-                'Любимые жанры',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+              if (favGenresAsync.value?.isNotEmpty ?? false) ...[
+                Text(
+                  'Любимые жанры',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 8),
+              ],
               favGenresAsync.when(
                 data: (genres) {
                   if (genres.isEmpty) return const SizedBox.shrink();
@@ -261,17 +234,14 @@ class ReadingStatsScreen extends ConsumerWidget {
                             : '$mins мин';
 
                         return ListTile(
-                          leading: CircleAvatar(
-                            child: Text('${bs.sessionsCount}'),
-                          ),
                           title: Text(
-                            'Книга ${bookId.substring(0, bookId.length > 8 ? 8 : bookId.length)}...',
+                            ref.watch(bookTitlesProvider).value?[bookId] ?? 'Удалённая книга',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(timeStr),
                           trailing: Text(
-                            '${bs.sessionsCount} сессий',
+                            'Сессий: ${bs.sessionsCount}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                           onTap: () => context.push('/reader/$bookId'),
@@ -343,178 +313,85 @@ class _SummaryCards extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 1.5,
+    String time(int minutes) => minutes == 0 ? '—' : _formatMinutes(minutes);
+    Widget row(Widget left, Widget right) => Row(
+      spacing: 12,
       children: [
-        _StatCard(
-          icon: Icons.local_fire_department,
-          label: 'Серия',
-          value: stats.currentStreak == 0 ? '—' : '${stats.currentStreak}',
-          subtitle: stats.streakText,
-          color: Colors.orange,
+        Expanded(child: left),
+        Expanded(child: right),
+      ],
+    );
+
+    return Column(
+      spacing: 12,
+      children: [
+        row(
+          _StatCard(label: 'Сегодня', value: time(stats.todayMinutes)),
+          _StatCard(
+            label: 'Страниц сегодня',
+            value: stats.todayPages == 0 ? '—' : '${stats.todayPages}',
+          ),
         ),
-        _StatCard(
-          icon: Icons.today,
-          label: 'Сегодня',
-          value: stats.todayMinutes == 0 ? '—' : _formatMinutes(stats.todayMinutes),
-          subtitle: stats.todayText,
-          color: Colors.blue,
-        ),
-        _StatCard(
-          icon: Icons.auto_stories,
-          label: 'Страниц сегодня',
-          value: stats.todayPages == 0 ? '—' : '${stats.todayPages}',
-          subtitle: '${stats.todayPages} стр.',
-          color: Colors.teal,
-        ),
-        _StatCard(
-          icon: Icons.calendar_month,
-          label: 'За месяц',
-          value: _formatMinutes(stats.thisMonthMinutes),
-          subtitle: stats.monthText,
-          color: Colors.purple,
+        row(
+          _StatCard(label: 'За неделю', value: time(stats.thisWeekMinutes)),
+          _StatCard(label: 'За месяц', value: time(stats.thisMonthMinutes)),
         ),
       ],
     );
   }
 }
 
-class _TimeTrackingCards extends ConsumerWidget {
-  const _TimeTrackingCards({required this.todayMinutes, required this.weekMinutes});
+class _PaceCard extends ConsumerWidget {
+  const _PaceCard({required this.stats});
 
-  final int todayMinutes;
-  final int weekMinutes;
+  final ReadingStats stats;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sessionStart = ref.watch(rsp.currentSessionStartProvider);
     ref.watch(rsp.sessionTimerProvider);
+    final trendIcon = switch (stats.wpmTrend) {
+      WpmTrend.up => Icons.trending_up,
+      WpmTrend.down => Icons.trending_down,
+      WpmTrend.stable => Icons.trending_flat,
+      WpmTrend.unknown => null,
+    };
 
-    final sessionMinutes = sessionStart != null
-        ? DateTime.now().difference(sessionStart).inMinutes
-        : 0;
+    Widget tile(IconData icon, String title, String value, {IconData? trend}) => ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          if (trend != null) Icon(trend, size: 18),
+          Text(value, style: Theme.of(context).textTheme.titleSmall),
+        ],
+      ),
+    );
 
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.access_time,
-                            size: 16,
-                            color: Colors.blue,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Время сегодня',
-                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        todayMinutes == 0 ? '—' : _formatSessionDuration(todayMinutes),
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.date_range,
-                            size: 16,
-                            color: Colors.purple,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Время за неделю',
-                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        weekMinutes == 0 ? '—' : _formatSessionDuration(weekMinutes),
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.play_circle_outline,
-                  size: 20,
-                  color: sessionStart != null ? Colors.green : Colors.grey,
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Текущая сессия',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    if (sessionStart != null)
-                      Text(
-                        'начата в ${sessionStart.hour.toString().padLeft(2, '0')}:${sessionStart.minute.toString().padLeft(2, '0')}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-                const Spacer(),
-                Text(
-                  sessionStart != null ? _formatSessionDuration(sessionMinutes) : 'Нет сессии',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: sessionStart != null ? Colors.green : Colors.grey,
-                  ),
-                ),
-              ],
-            ),
+    return Card(
+      child: Column(
+        children: [
+          tile(
+            Icons.speed,
+            'Средняя скорость',
+            stats.averageWpm > 0 ? '${stats.averageWpm.round()} сл/мин' : '—',
+            trend: stats.averageWpm > 0 ? trendIcon : null,
           ),
-        ),
-      ],
+          tile(
+            Icons.timeline,
+            'Средняя сессия',
+            _formatMinutes(stats.avgSessionMinutes.round()),
+          ),
+          if (sessionStart != null)
+            tile(
+              Icons.play_circle_outline,
+              'Текущая сессия',
+              _formatSessionDuration(DateTime.now().difference(sessionStart).inMinutes),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -527,56 +404,28 @@ String _formatMinutes(int minutes) {
 }
 
 class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.subtitle,
-    required this.color,
-  });
+  const _StatCard({required this.label, required this.value});
 
-  final IconData icon;
   final String label;
   final String value;
-  final String subtitle;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 4,
           children: [
-            Row(
-              children: [
-                Icon(icon, size: 16, color: color),
-                const SizedBox(width: 4),
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            const Spacer(),
+            Text(value, style: theme.textTheme.headlineSmall),
             Text(
-              value,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
@@ -878,7 +727,9 @@ class _GoalCard extends ConsumerWidget {
                     children: [
                       Icon(
                         isMet ? Icons.flag : Icons.flag_outlined,
-                        color: isMet ? Colors.green : Theme.of(context).colorScheme.primary,
+                        color: isMet
+                            ? Theme.of(context).colorScheme.tertiary
+                            : Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -892,12 +743,15 @@ class _GoalCard extends ConsumerWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.1),
+                            color: Theme.of(context).colorScheme.tertiaryContainer,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Text(
-                            'Выполнено!',
-                            style: TextStyle(color: Colors.green, fontSize: 12),
+                          child: Text(
+                            'Выполнено',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onTertiaryContainer,
+                              fontSize: 12,
+                            ),
                           ),
                         )
                       else
@@ -916,7 +770,9 @@ class _GoalCard extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(3),
                     backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      isMet ? Colors.green : Theme.of(context).colorScheme.primary,
+                      isMet
+                          ? Theme.of(context).colorScheme.tertiary
+                          : Theme.of(context).colorScheme.primary,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -945,7 +801,7 @@ class _GoalCard extends ConsumerWidget {
                             ? Icons.calendar_month
                             : Icons.calendar_month_outlined,
                         color: weeklyProgress.isComplete
-                            ? Colors.green
+                            ? Theme.of(context).colorScheme.tertiary
                             : Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
@@ -972,7 +828,7 @@ class _GoalCard extends ConsumerWidget {
                     backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       weeklyProgress.isComplete
-                          ? Colors.green
+                          ? Theme.of(context).colorScheme.tertiary
                           : Theme.of(context).colorScheme.primary,
                     ),
                   ),
@@ -1086,81 +942,6 @@ class _ReadingHoursChart extends ConsumerWidget {
   }
 }
 
-class _WpmCard extends StatelessWidget {
-  const _WpmCard({required this.averageWpm, required this.trend});
-
-  final double averageWpm;
-  final WpmTrend trend;
-
-  @override
-  Widget build(BuildContext context) {
-    if (averageWpm <= 0) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              const Icon(Icons.speed, size: 20),
-              const SizedBox(width: 12),
-              Text(
-                'Средняя скорость',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const Spacer(),
-              Text(
-                '—',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final trendIcon = switch (trend) {
-      WpmTrend.up => Icons.trending_up,
-      WpmTrend.down => Icons.trending_down,
-      WpmTrend.stable => Icons.trending_flat,
-      WpmTrend.unknown => null,
-    };
-    final trendColor = switch (trend) {
-      WpmTrend.up => Colors.green,
-      WpmTrend.down => Colors.red,
-      WpmTrend.stable => Colors.grey,
-      WpmTrend.unknown => null,
-    };
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            const Icon(Icons.speed, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              'Средняя скорость',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const Spacer(),
-            if (trendIcon != null) ...[
-              Icon(trendIcon, size: 18, color: trendColor),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              '${averageWpm.round()} WPM',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _StreakBanner extends StatelessWidget {
   const _StreakBanner({required this.stats});
 
@@ -1168,164 +949,39 @@ class _StreakBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final streak = stats.currentStreak;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    final String streakLabel;
-    final String streakSubtitle;
-    final Color bgColor;
-
-    if (streak == 0) {
-      streakLabel = '0';
-      streakSubtitle = 'Начните читать сегодня!';
-      bgColor = colorScheme.surfaceContainerHighest;
-    } else if (streak == 1) {
-      streakLabel = '1';
-      streakSubtitle = '1 день подряд';
-      bgColor = Colors.orange.shade50;
-    } else {
-      streakLabel = '$streak';
-      streakSubtitle = '$streak дней подряд';
-      bgColor = Colors.orange.shade50;
-    }
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final active = stats.currentStreak > 0;
+    final foreground = active ? scheme.onPrimaryContainer : scheme.onSurface;
 
     return Card(
-      color: bgColor,
+      margin: EdgeInsets.zero,
+      color: active ? scheme.primaryContainer : scheme.surfaceContainer,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.all(20),
         child: Row(
+          spacing: 16,
           children: [
-            const Text('🔥', style: TextStyle(fontSize: 36)),
-            const SizedBox(width: 16),
+            Icon(Icons.local_fire_department, size: 40, color: foreground),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    streakLabel,
-                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: streak > 0 ? Colors.orange.shade800 : colorScheme.onSurface,
-                    ),
+                    active ? stats.streakText : 'Начните читать сегодня',
+                    style: theme.textTheme.headlineSmall?.copyWith(color: foreground),
                   ),
-                  Text(
-                    streakSubtitle,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: streak > 0 ? Colors.orange.shade700 : colorScheme.onSurfaceVariant,
+                  if (stats.longestStreak > stats.currentStreak)
+                    Text(
+                      'Лучшая серия, дней: ${stats.longestStreak}',
+                      style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
                     ),
-                  ),
                 ],
               ),
             ),
-            if (stats.longestStreak > streak)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Рекорд',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Text(
-                    '${stats.longestStreak}',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _TodayProgressCard extends ConsumerWidget {
-  const _TodayProgressCard({required this.todayMinutes});
-
-  final int todayMinutes;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final goalAsync = ref.watch(readingGoalProvider);
-
-    return goalAsync.when(
-      data: (goal) {
-        if (!goal.isEnabled || goal.dailyMinutes <= 0) return const SizedBox.shrink();
-
-        final progress = (todayMinutes / goal.dailyMinutes).clamp(0.0, 1.0);
-        final isMet = todayMinutes >= goal.dailyMinutes;
-
-        return Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      isMet ? Icons.check_circle : Icons.today,
-                      size: 20,
-                      color: isMet ? Colors.green : Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Сегодня',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (isMet)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.green.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Text(
-                          '🎉',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                      ),
-                    Text(
-                      '$todayMinutes из ${goal.dailyMinutes} мин',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(4),
-                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    isMet ? Colors.green : Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  formatDailyGoalProgressMessage(
-                    todayMinutes: todayMinutes,
-                    goalMinutes: goal.dailyMinutes,
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-      loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
     );
   }
 }
@@ -1394,7 +1050,7 @@ class _WeeklyGoalChart extends ConsumerWidget {
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
                                         color: metGoal
-                                            ? Colors.green
+                                            ? Theme.of(context).colorScheme.tertiary
                                             : Theme.of(context).colorScheme.surfaceContainerHighest,
                                         borderRadius: const BorderRadius.vertical(
                                           top: Radius.circular(3),
@@ -1422,7 +1078,7 @@ class _WeeklyGoalChart extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Container(width: 12, height: 12, color: Colors.green),
+                    Container(width: 12, height: 12, color: Theme.of(context).colorScheme.tertiary),
                     const SizedBox(width: 4),
                     Text(
                       'Цель достигнута',

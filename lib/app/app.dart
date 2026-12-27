@@ -12,6 +12,7 @@ import '../core/logging/app_logger.dart';
 import '../core/notifications/download_notification_service.dart';
 import '../core/platform/app_platform.dart';
 import '../core/platform/share_handler.dart';
+import '../core/services/background_task_provider.dart';
 import '../core/services/task_queue_service.dart';
 import '../features/downloads/data/download_listener.dart';
 import '../features/library/data/book_import_service.dart';
@@ -175,21 +176,30 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
+    // Downloads, sharing and drag-and-drop import books outside the library screen.
+    ref.listen(
+      backgroundTaskProvider.select(
+        (tasks) => tasks
+            .where(
+              (task) =>
+                  task.type == BackgroundTaskType.import &&
+                  task.status == BackgroundTaskStatus.completed,
+            )
+            .length,
+      ),
+      (_, _) => ref.invalidate(libraryBooksProvider),
+    );
     return DynamicColorBuilder(
       builder: (ColorScheme? dynamicLight, ColorScheme? dynamicDark) {
-        final useDynamicLight = dynamicLight != null;
-        final useDynamicDark = dynamicDark != null;
         final transitions = PageTransitionsTheme(
           builders: {
             for (final p in TargetPlatform.values) p: _platformTransitionBuilder(p),
           },
         );
         final lightTheme = AppTheme.buildLightTheme(
-          useDynamicScheme: useDynamicLight,
           dynamicScheme: dynamicLight,
         ).copyWith(pageTransitionsTheme: transitions);
         final darkTheme = AppTheme.buildDarkTheme(
-          useDynamicScheme: useDynamicDark,
           dynamicScheme: dynamicDark,
         ).copyWith(pageTransitionsTheme: transitions);
         return MaterialApp.router(
@@ -204,16 +214,31 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
+          // shortcut: most screens have Russian text in code, so a system in English
+          // showed both languages; drop this once every string is in l10n.
+          locale: const Locale('ru'),
           builder: FlutterSmartDialog.init(
             builder: (context, child) {
+              final scheme = Theme.of(context).colorScheme;
               return SkeletonizerConfig(
                 data: SkeletonizerConfigData(
                   enableSwitchAnimation: true,
-                  brightness: Theme.of(context).brightness,
+                  effectResolver: (_) => ShimmerEffect(
+                    baseColor: scheme.surfaceContainerHigh,
+                    highlightColor: scheme.surfaceContainerLow,
+                  ),
                 ),
-                child: _GlobalKeyboardShortcuts(
-                  key: const Key('global-keyboard-shortcuts'),
-                  child: child ?? const SizedBox.shrink(),
+                child: AnnotatedRegion(
+                  value: SystemUiOverlayStyle(
+                    systemNavigationBarColor: Colors.transparent,
+                    systemNavigationBarIconBrightness: scheme.brightness == Brightness.light
+                        ? Brightness.dark
+                        : Brightness.light,
+                  ),
+                  child: _GlobalKeyboardShortcuts(
+                    key: const Key('global-keyboard-shortcuts'),
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               );
             },

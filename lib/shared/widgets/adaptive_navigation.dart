@@ -31,44 +31,25 @@ class AdaptiveNavigation extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
-    final compactDestinations = [
-      NavigationDestination(icon: const Icon(Icons.library_books), label: l10n.libraryTitle),
-      NavigationDestination(icon: const Icon(Icons.search), label: l10n.searchTitle),
-      NavigationDestination(icon: const Icon(Icons.explore), label: l10n.catalogTitle),
-      NavigationDestination(icon: const Icon(Icons.download), label: l10n.downloadsTitle),
-      NavigationDestination(icon: const Icon(Icons.settings), label: l10n.settingsTitle),
-    ];
-
-    final expandedDestinations = [
-      NavigationRailDestination(
-        icon: const Icon(Icons.library_books),
-        label: Text(l10n.libraryTitle),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.search),
-        label: Text(l10n.searchTitle),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.explore),
-        label: Text(l10n.catalogTitle),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.download),
-        label: Text(l10n.downloadsTitle),
-      ),
-      NavigationRailDestination(
-        icon: const Icon(Icons.settings),
-        label: Text(l10n.settingsTitle),
-      ),
+    final destinations = [
+      (Icons.library_books_outlined, Icons.library_books, l10n.libraryTitle),
+      (Icons.search, Icons.search, l10n.findTitle),
+      (Icons.download_outlined, Icons.download, l10n.downloadsTitle),
+      (Icons.menu, Icons.menu, l10n.moreTitle),
     ];
 
     if (context.isCompact) {
       return NavigationBar(
         selectedIndex: selectedIndex,
         onDestinationSelected: onDestinationSelected,
-        animationDuration: const Duration(milliseconds: 300),
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        destinations: compactDestinations,
+        destinations: [
+          for (final (icon, selectedIcon, label) in destinations)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selectedIcon),
+              label: label,
+            ),
+        ],
       );
     }
 
@@ -88,7 +69,14 @@ class AdaptiveNavigation extends StatelessWidget {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Icon(Icons.menu_book, size: 28),
                 ),
-          destinations: expandedDestinations,
+          destinations: [
+            for (final (icon, selectedIcon, label) in destinations)
+              NavigationRailDestination(
+                icon: Icon(icon),
+                selectedIcon: Icon(selectedIcon),
+                label: Text(label),
+              ),
+          ],
         );
 
         // A wide foldable in landscape can select the rail while providing
@@ -116,46 +104,29 @@ class SidebarNavigation extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
 
     final items = [
-      _SidebarItem(icon: Icons.explore, label: l10n.catalogTitle, branch: 2, header: 'Обзор'),
-      _SidebarItem(icon: Icons.search, label: l10n.searchTitle, branch: 1),
+      _SidebarItem(icon: Icons.library_books_outlined, label: l10n.libraryTitle, branch: 0),
+      _SidebarItem(icon: Icons.search, label: l10n.findTitle, branch: 1),
+      _SidebarItem(icon: Icons.download_outlined, label: l10n.downloadsTitle, branch: 2),
       _SidebarItem(
-        icon: Icons.library_books,
-        label: l10n.libraryTitle,
-        branch: 0,
-        header: 'Библиотека',
-      ),
-      const _SidebarItem(icon: Icons.auto_stories, label: 'Чтение', route: '/collections'),
-      const _SidebarItem(
-        icon: Icons.bookmark_border,
-        label: 'Хочу прочитать',
-        route: '/collections',
-      ),
-      _SidebarItem(
-        icon: Icons.collections_bookmark,
+        icon: Icons.collections_bookmark_outlined,
         label: l10n.collectionsTitle,
         route: '/collections',
-      ),
-      const _SidebarItem(
-        icon: Icons.bookmark,
-        label: 'Закладки',
-        route: '/bookmarks',
+        header: 'Моё чтение',
       ),
       _SidebarItem(
         icon: Icons.sticky_note_2_outlined,
         label: l10n.annotationsTitle,
         route: '/annotations',
       ),
-      _SidebarItem(icon: Icons.download, label: l10n.downloadsTitle, branch: 3),
-      // Spacer placeholder for bottom alignment
+      _SidebarItem(icon: Icons.insights, label: l10n.statisticsTitle, route: '/stats'),
       const _SidebarItem(icon: Icons.settings, label: '', isSpacer: true),
-      // Settings (bottom)
-      _SidebarItem(icon: Icons.settings, label: l10n.settingsTitle, branch: 4),
+      _SidebarItem(icon: Icons.menu, label: l10n.moreTitle, branch: 3),
     ];
 
     return Material(
-      color: colorScheme.surfaceContainerHighest,
+      color: colorScheme.surfaceContainerLow,
       child: SizedBox(
-        width: 220,
+        width: 232,
         child: Column(
           children: [
             const SizedBox(height: 48),
@@ -192,24 +163,14 @@ class SidebarNavigation extends StatelessWidget {
                   final branch = item.branch;
                   final isSelected = branch != null && branch == selectedIndex;
                   final tile = ListTile(
-                    leading: Icon(
-                      item.icon,
-                      color: isSelected ? colorScheme.primary : null,
-                    ),
-                    title: Text(
-                      item.label,
-                      style: TextStyle(
-                        color: isSelected ? colorScheme.primary : null,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                    ),
+                    leading: Icon(item.icon),
+                    title: Text(item.label),
                     selected: isSelected,
-                    selectedTileColor: colorScheme.primaryContainer.withValues(alpha: 0.3),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                    selectedColor: colorScheme.onSecondaryContainer,
+                    selectedTileColor: colorScheme.secondaryContainer,
+                    shape: const StadiumBorder(),
                     dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                     onTap: () {
                       if (branch != null) {
                         onDestinationSelected?.call(branch);

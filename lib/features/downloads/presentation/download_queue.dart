@@ -189,6 +189,9 @@ class DownloadQueue {
     final persistedTasks = await _repository.getAllDownloads();
     if (_disposed) return;
     for (final task in persistedTasks) {
+      // An import writes a row whose id is the book's and whose file is the
+      // library copy: removing it from this list would delete the book.
+      if (task.id == task.bookId) continue;
       _tasks.putIfAbsent(task.id, () => task);
     }
     _latestTasks = _tasks.values.toList();

@@ -74,7 +74,6 @@ dependencies:
   dynamic_color: ^2.1.0
 
   # UI & Theming
-  flex_color_scheme: ^9.0.0
   flutter_animate: ^4.5.2
   flutter_smart_dialog: ^5.1.0
 

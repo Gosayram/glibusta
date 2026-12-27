@@ -60,7 +60,6 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
                       )
                     : null,
                 isDense: true,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
             ),

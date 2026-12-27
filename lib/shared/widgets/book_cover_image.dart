@@ -5,17 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/book.dart';
 
+/// Book-cloth tones, all dark enough for white lettering.
 const _palette = [
-  Color(0xFF5C6BC0), // indigo
-  Color(0xFF26A69A), // teal
-  Color(0xFFEF5350), // red
-  Color(0xFF42A5F5), // blue
-  Color(0xFFAB47BC), // purple
-  Color(0xFF66BB6A), // green
-  Color(0xFFEC407A), // pink
-  Color(0xFFFFA726), // orange
-  Color(0xFF78909C), // blue-grey
-  Color(0xFF8D6E63), // brown
+  Color(0xFF2F4B3C), // forest
+  Color(0xFF6B2F35), // oxblood
+  Color(0xFF2C3E5C), // navy
+  Color(0xFF7A5326), // ochre
+  Color(0xFF50375A), // plum
+  Color(0xFF2B5559), // petrol
+  Color(0xFF5B4636), // umber
+  Color(0xFF46505A), // slate
+  Color(0xFF5E5A2E), // olive
+  Color(0xFF7A3F2B), // brick
 ];
 
 /// Deterministic color from book [title]. Same title always returns same color.
@@ -129,25 +130,57 @@ class BookCoverImage extends StatelessWidget {
   }
 
   Widget _buildPlaceholder(BuildContext context) {
-    final color = deterministicCoverColor(book.title);
     final letter = book.title.isNotEmpty ? book.title[0].toUpperCase() : '?';
-    final h = height ?? 120;
 
     return Container(
       width: width,
-      height: h,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Center(
-        child: Text(
-          letter,
-          style: TextStyle(
-            fontSize: (h * 0.4).clamp(16.0, 40.0),
-            fontWeight: FontWeight.w700,
-            color: Colors.white.withValues(alpha: 0.9),
-          ),
+      height: height,
+      color: deterministicCoverColor(book.title),
+      // The card around the cover already reads the title out.
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const style = TextStyle(
+              fontFamily: 'Literata',
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+              height: 1.2,
+            );
+            final coverWidth = constraints.maxWidth;
+            if (!coverWidth.isFinite || coverWidth < 88) {
+              return Center(
+                child: Text(letter, style: style.copyWith(fontSize: 22)),
+              );
+            }
+            return Padding(
+              padding: EdgeInsets.all(coverWidth * 0.1),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      book.title.isNotEmpty ? book.title : 'Без названия',
+                      maxLines: 5,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: TextScaler.noScaling,
+                      style: style.copyWith(fontSize: (coverWidth * 0.115).clamp(12, 22)),
+                    ),
+                  ),
+                  if (book.displayAuthor.isNotEmpty)
+                    Text(
+                      book.displayAuthor,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: TextScaler.noScaling,
+                      style: style.copyWith(
+                        fontSize: (coverWidth * 0.075).clamp(10, 14),
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
         ),
       ),
     );

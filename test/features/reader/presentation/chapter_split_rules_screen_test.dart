@@ -50,10 +50,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(1), 'Invalid rule');
     await tester.enterText(find.byType(TextField).at(2), '[');
-    await tester.tap(find.text('Add'));
+    await tester.tap(find.text('Добавить'));
     await tester.pump();
 
-    expect(find.text('Add Custom Rule'), findsOneWidget);
-    expect(find.text('Pattern is not a valid regular expression'), findsOneWidget);
+    expect(find.text('Новое правило'), findsOneWidget);
+    expect(find.text('Это не регулярное выражение'), findsOneWidget);
   });
 }

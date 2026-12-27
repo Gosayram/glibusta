@@ -8,9 +8,8 @@
   "readerTitle": "Читалка",
   "settingsTitle": "Настройки",
   "collectionsTitle": "Коллекции",
-  "annotationsTitle": "Аннотации",
+  "annotationsTitle": "Отметки",
   "statisticsTitle": "Статистика",
-
   "catalogTitle": "Каталог",
   "genresTitle": "Жанры",
   "genreTitle": "Жанр",
@@ -19,8 +18,7 @@
   "popularSection": "Популярное",
   "allGenres": "Все жанры",
   "recentlyAdded": "Недавно добавленные",
-  "onlineCatalogs": "Online Catalogs",
-
+  "onlineCatalogs": "Онлайн-каталоги",
   "filterHint": "Фильтр...",
   "nothingFound": "Ничего не найдено",
   "noGenres": "Нет жанров",
@@ -28,7 +26,6 @@
   "noRecentBooks": "Нет недавно добавленных книг",
   "noBooksByAuthor": "Нет книг у этого автора",
   "authorFallback": "Автор",
-
   "categoriesLoadError": "Не удалось загрузить категории",
   "genresLoadError": "Ошибка загрузки жанров",
   "genreLoadError": "Не удалось загрузить жанр",
@@ -36,25 +33,21 @@
   "authorLoadError": "Не удалось загрузить автора",
   "opdsLoadError": "Ошибка загрузки",
   "opdsSearchError": "Ошибка поиска",
-
   "retry": "Повторить",
   "cancel": "Отмена",
   "add": "Добавить",
   "collapse": "Свернуть",
   "readMore": "Подробнее",
   "loading": "Загрузка",
-
   "addCatalog": "Добавить каталог",
   "nameLabel": "Название",
   "opdsUrlLabel": "URL OPDS каталога",
   "catalogSearchHint": "Поиск в каталоге...",
   "opdsDownloading": "Загрузка",
-
   "bookCount": "{count,plural, =0{нет книг} one{{count} книга} few{{count} книги} many{{count} книг} other{{count} книг}}",
   "bookCountRu": "{count,plural, =0{нет книг} one{{count} книга} few{{count} книги} many{{count} книг} other{{count} книг}}",
   "seriesCount": "{count,plural, =1{{count} цикл} few{{count} цикла} many{{count} циклов} other{{count} циклов}}",
   "pagesLabel": "{count} с.",
-
   "settingsAccount": "Аккаунт",
   "settingsSource": "Источник",
   "settingsDownloads": "Загрузки",
@@ -75,7 +68,7 @@
   "settingsStorageModeExternal": "Выбранная папка",
   "settingsStorageModeAccessible": "Доступна из файлового менеджера",
   "settingsStorageModeNotSelected": "Папка не выбрана",
-  "settingsStorageManagement": "Управление хранилищем",
+  "settingsStorageManagement": "Хранилище",
   "settingsStorageManagementSub": "Размер данных, очистка кеша",
   "settingsStoragePermission": "Доступ к файлам",
   "settingsStoragePermissionSub": "Разрешить чтение из папки загрузок",
@@ -99,8 +92,7 @@
   "settingsDiagnosticsSub": "Информация для отладки",
   "settingsVersion": "Версия",
   "settingsUnknown": "Неизвестно",
-
-  "storageTitle": "Управление хранилищем",
+  "storageTitle": "Хранилище",
   "storageTotal": "Всего: {size}",
   "storageDb": "База данных",
   "storageBooksInternal": "Книги (внутр.)",
@@ -114,7 +106,7 @@
   "storageCleanTempSub": "Файлы старше 1 часа",
   "storageCleanCache": "Очистить кеш",
   "storageCleanCacheSub": "Файлы кеша старше 7 дней",
-  "storageFindOrphans": "Найти сиротские файлы",
+  "storageFindOrphans": "Найти лишние файлы",
   "storageFindOrphansSub": "Файлы книг без записи в БД",
   "storageFindHeavy": "Тяжёлые книги",
   "storageFindHeavySub": "Книги больше 5 МБ",
@@ -123,8 +115,8 @@
   "storageCleanExpiredCovers": "Очистить устаревшие обложки",
   "storageCleanExpiredCoversSub": "Обложки старше 30 дней",
   "storageCleaning": "Выполняется очистка...",
-  "storageOrphansFound": "Найдено сиротских файлов: {count}",
-  "storageNoOrphans": "Сиротские файлы не найдены",
+  "storageOrphansFound": "Найдено лишних файлов: {count}",
+  "storageNoOrphans": "Лишних файлов нет",
   "storageHeavyFound": "Найдено тяжёлых книг: {count}",
   "storageNoHeavy": "Тяжёлых книг не найдено",
   "storageTempCleaned": "Удалено файлов: {count} ({size})",
@@ -133,5 +125,7 @@
   "storageExpiredCoversCleaned": "Устаревшие обложки удалены",
   "storageAlreadyScanning": "Сканирование уже выполняется",
   "storageScanning": "Сканирование папки...",
-  "storageScanResult": "Импортировано: {imported}, пропущено: {skipped}"
+  "storageScanResult": "Импортировано: {imported}, пропущено: {skipped}",
+  "findTitle": "Найти",
+  "moreTitle": "Ещё"
 }

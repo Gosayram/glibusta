@@ -56,6 +56,21 @@ void main() {
         expect(loaded.customNightHour, 21);
       });
 
+      test('drops the preset older versions stored for everyone, keeps a chosen one', () async {
+        const chosen = ReaderSettings(activeColorPresetId: 'blue_light');
+        await ReaderSettingsPersistence.save(chosen);
+        expect((await ReaderSettingsPersistence.load()).activeColorPresetId, 'blue_light');
+
+        final prefs = await SharedPreferences.getInstance();
+        final key = prefs.getKeys().firstWhere(
+          (k) => (prefs.get(k) is String) && prefs.getString(k)!.contains('activeColorPresetId'),
+        );
+        final old = jsonDecode(prefs.getString(key)!) as Map<String, dynamic>
+          ..remove('colorPresetChosen');
+        await prefs.setString(key, jsonEncode(old));
+        expect((await ReaderSettingsPersistence.load()).activeColorPresetId, isEmpty);
+      });
+
       test('returns defaults for corrupted data', () async {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('reader_settings', 'not valid json {{{');

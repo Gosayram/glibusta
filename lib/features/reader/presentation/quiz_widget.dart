@@ -60,7 +60,7 @@ class _QuizWidgetState extends State<QuizWidget> {
             const Spacer(),
             TextButton(
               onPressed: () => setState(() => _showResults = true),
-              child: const Text('Show Results'),
+              child: const Text('Показать итоги'),
             ),
           ],
         ),
@@ -95,7 +95,7 @@ class _QuizWidgetState extends State<QuizWidget> {
             if (_currentIndex > 0)
               TextButton.icon(
                 icon: const Icon(Icons.arrow_back, size: 18),
-                label: const Text('Previous'),
+                label: const Text('Назад'),
                 onPressed: () => setState(() => _currentIndex--),
               )
             else
@@ -103,13 +103,13 @@ class _QuizWidgetState extends State<QuizWidget> {
             if (_currentIndex < quiz.length - 1)
               TextButton.icon(
                 icon: const Icon(Icons.arrow_forward, size: 18),
-                label: const Text('Next'),
+                label: const Text('Далее'),
                 onPressed: () => setState(() => _currentIndex++),
               )
             else
               FilledButton(
                 onPressed: () => setState(() => _showResults = true),
-                child: const Text('Finish'),
+                child: const Text('Завершить'),
               ),
           ],
         ),
@@ -124,7 +124,7 @@ class _QuizWidgetState extends State<QuizWidget> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'Results: $answered / ${quiz.length} answered',
+          'Отвечено: $answered из ${quiz.length}',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
@@ -139,16 +139,11 @@ class _QuizWidgetState extends State<QuizWidget> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: isCorrect
-                  ? Colors.green.withValues(alpha: 0.1)
+                  ? colors.tertiaryContainer
                   : isWrong
-                  ? Colors.red.withValues(alpha: 0.1)
+                  ? colors.errorContainer
                   : colors.surfaceContainerHighest.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(8),
-              border: isCorrect
-                  ? Border.all(color: Colors.green.withValues(alpha: 0.5))
-                  : isWrong
-                  ? Border.all(color: Colors.red.withValues(alpha: 0.5))
-                  : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,14 +153,11 @@ class _QuizWidgetState extends State<QuizWidget> {
                   style: const TextStyle(fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 4),
-                Text('Your answer: ${sel != null ? item.options[sel] : '(not answered)'}'),
+                Text('Ваш ответ: ${sel != null ? item.options[sel] : 'нет ответа'}'),
                 if (item.correctIndex != null)
                   Text(
-                    'Correct: ${item.options[item.correctIndex!]}',
-                    style: TextStyle(
-                      color: Colors.green.shade700,
-                      fontWeight: FontWeight.w500,
-                    ),
+                    'Правильно: ${item.options[item.correctIndex!]}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
               ],
             ),
@@ -175,7 +167,7 @@ class _QuizWidgetState extends State<QuizWidget> {
         Center(
           child: TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+            child: const Text('Закрыть'),
           ),
         ),
       ],

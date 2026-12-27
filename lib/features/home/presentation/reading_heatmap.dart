@@ -26,68 +26,75 @@ class ReadingHeatmap extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Month labels
-        Row(
-          children: [
-            for (int i = 0; i < weeks.length; i += 4)
-              Padding(
-                padding: EdgeInsets.only(left: i * 14.0),
-                child: Text(
-                  _monthLabel(weeks[i].first.date),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        // Heatmap grid
-        Row(
-          children: [
-            // Day labels
-            Column(
-              children: [
-                _dayLabel('Пн', theme),
-                const SizedBox(height: 2),
-                _dayLabel('Ср', theme),
-                const SizedBox(height: 2),
-                _dayLabel('Пт', theme),
-              ],
-            ),
-            const SizedBox(width: 4),
-            // Weeks
-            ...weeks.map((week) {
-              return Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Column(
-                  children: List.generate(7, (dayIndex) {
-                    if (dayIndex >= week.length) {
-                      return const SizedBox(width: 12, height: 12);
-                    }
-                    final day = week[dayIndex];
-                    final intensity = maxMinutes > 0
-                        ? (day.minutes / maxMinutes).clamp(0.0, 1.0)
-                        : 0.0;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Tooltip(
-                        message: '${_formatDate(day.date)}: ${day.minutes} мин',
-                        child: Container(
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: _getColor(intensity, colorScheme),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          reverse: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Month labels
+              Row(
+                children: [
+                  for (int i = 0; i < weeks.length; i += 4)
+                    SizedBox(
+                      // Four weeks of 14 px; the first label also covers the day names.
+                      width: i == 0 ? 80 : 56,
+                      child: Text(
+                        _monthLabel(weeks[i].first.date),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
                         ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              // Heatmap grid
+              Row(
+                children: [
+                  // Day labels
+                  Column(
+                    children: [
+                      for (final (index, day) in weeks.first.indexed)
+                        _dayLabel(index.isEven ? _weekdays[day.date.weekday - 1] : '', theme),
+                    ],
+                  ),
+                  const SizedBox(width: 4),
+                  // Weeks
+                  ...weeks.map((week) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: Column(
+                        children: List.generate(7, (dayIndex) {
+                          if (dayIndex >= week.length) {
+                            return const SizedBox(width: 12, height: 12);
+                          }
+                          final day = week[dayIndex];
+                          final intensity = maxMinutes > 0
+                              ? (day.minutes / maxMinutes).clamp(0.0, 1.0)
+                              : 0.0;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Tooltip(
+                              message: '${_formatDate(day.date)}: ${day.minutes} мин',
+                              child: Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: _getColor(intensity, colorScheme),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
                       ),
                     );
                   }),
-                ),
-              );
-            }),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
         // Legend
         const SizedBox(height: 8),
@@ -129,14 +136,16 @@ class ReadingHeatmap extends StatelessWidget {
 
   Widget _dayLabel(String text, ThemeData theme) {
     return SizedBox(
-      width: 16,
+      width: 20,
+      height: 14,
       child: Text(
         text,
-        style: theme.textTheme.labelSmall?.copyWith(fontSize: 8),
-        textAlign: TextAlign.center,
+        style: theme.textTheme.labelSmall?.copyWith(fontSize: 10, height: 1.2),
       ),
     );
   }
+
+  static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
   String _monthLabel(DateTime date) {
     const months = [

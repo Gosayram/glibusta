@@ -281,9 +281,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                       )
                     : null,
                 isDense: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               ),
               onChanged: (value) => setState(() => _searchQuery = value.trim()),

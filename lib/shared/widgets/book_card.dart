@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/database/app_database.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_radius.dart';
 import '../../features/library/presentation/library_screen.dart';
 import '../models/book.dart';
 import 'adaptive_panel.dart';
@@ -14,6 +14,9 @@ import 'book_cover_image.dart';
 
 class BookCard extends StatefulWidget {
   final Book book;
+
+  /// Off where one book can be on the screen twice.
+  final bool useHero;
   final bool? isDownloaded;
   final double? progress;
   final VoidCallback? onTap;
@@ -23,6 +26,7 @@ class BookCard extends StatefulWidget {
 
   const BookCard({
     super.key,
+    this.useHero = true,
     required this.book,
     this.isDownloaded,
     this.progress,
@@ -106,116 +110,87 @@ class _BookCardState extends State<BookCard> {
                 scale: _hovered || focused ? 1.025 : 1,
                 duration: const Duration(milliseconds: 140),
                 curve: Curves.easeOut,
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    side: focused
-                        ? BorderSide(
-                            color: theme.colorScheme.primary,
-                            width: 2,
-                          )
-                        : BorderSide.none,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          border: focused
+                              ? Border.all(color: theme.colorScheme.primary, width: 3)
+                              : null,
+                        ),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
                             // ponytail: memCache dims prevent full-res decode (~8MB each)
                             BookCoverImage(
                               book: widget.book,
-                              memCacheWidth: 240,
-                              memCacheHeight: 360,
+                              memCacheWidth: 360,
+                              useHero: widget.useHero,
                             ),
                             if (widget.book.readingStatus != ReadingStatus.none)
                               Positioned(
-                                top: 4,
-                                left: 4,
-                                child: _StatusBadge(status: widget.book.readingStatus),
+                                top: 8,
+                                left: 8,
+                                child: _CoverBadge(
+                                  icon: _statusIcon(widget.book.readingStatus),
+                                  label: widget.book.readingStatus.label,
+                                ),
                               ),
                             if (widget.isDownloaded == true)
                               const Positioned(
-                                top: 4,
-                                right: 4,
-                                child: Icon(
-                                  Icons.download_done,
-                                  size: 16,
-                                  color: AppColors.success,
-                                ),
-                              )
-                            else if (widget.isDownloaded == false)
-                              const Positioned(
-                                top: 4,
-                                right: 4,
-                                child: Icon(
-                                  Icons.cloud_download_outlined,
-                                  size: 16,
-                                  color: AppColors.info,
-                                ),
+                                top: 8,
+                                right: 8,
+                                child: _CoverBadge(icon: Icons.download_done, label: 'Скачана'),
                               ),
                             if (widget.progress != null && widget.progress! > 0)
                               Positioned(
                                 bottom: 0,
                                 left: 0,
                                 right: 0,
-                                child: LinearProgressIndicator(
-                                  value: widget.progress,
-                                  minHeight: 3,
-                                  backgroundColor: Colors.black26,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    theme.colorScheme.secondary,
-                                  ),
-                                ),
+                                child: LinearProgressIndicator(value: widget.progress),
                               ),
                           ],
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-                        child: Text(
-                          widget.book.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      if (author.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 2),
-                          child: Text(
-                            author,
-                            maxLines: 1,
+                    ),
+                    const SizedBox(height: 8),
+                    // Room for three lines, so covers in one row have the same height.
+                    SizedBox(
+                      height:
+                          MediaQuery.textScalerOf(context).scale(1) * (14 * 1.25 * 2 + 12 * 1.34),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.book.title.isNotEmpty ? widget.book.title : 'Без названия',
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 14,
+                              height: 1.25,
                             ),
                           ),
-                        ),
-                      if (format != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+                          Flexible(
                             child: Text(
-                              format,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontSize: 10,
-                                color: theme.colorScheme.onSecondaryContainer,
+                              [if (author.isNotEmpty) author, ?format].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -371,28 +346,19 @@ class _BookCardState extends State<BookCard> {
   }
 }
 
-class _StatusBadge extends StatelessWidget {
-  final ReadingStatus status;
+class _CoverBadge extends StatelessWidget {
+  const _CoverBadge({required this.icon, required this.label});
 
-  const _StatusBadge({required this.status});
+  final IconData icon;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    final (icon, color) = switch (status) {
-      ReadingStatus.wantToRead => (Icons.bookmark_border, Colors.blue),
-      ReadingStatus.reading => (Icons.auto_stories, Colors.green),
-      ReadingStatus.finished => (Icons.check_circle_outline, Colors.purple),
-      ReadingStatus.dropped => (Icons.cancel_outlined, Colors.grey),
-      ReadingStatus.none => (Icons.remove_circle_outline, Colors.transparent),
-    };
-
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.9),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(icon, size: 10, color: Colors.white),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(color: scheme.secondaryContainer, shape: BoxShape.circle),
+      child: Icon(icon, size: 16, color: scheme.onSecondaryContainer, semanticLabel: label),
     );
   }
 }

@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/database/app_database.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/error_state_widget.dart';
+import '../../library/data/book_titles_provider.dart';
 import '../../reader/domain/reader.dart';
 import '../data/annotation_export.dart';
 import '../data/annotations_providers.dart';
@@ -174,7 +175,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
                 ),
                 onChanged: (_) => setState(() {}),
               )
-            : const Text('Аннотации'),
+            : const Text('Отметки'),
         actions: [
           PopupMenuButton<AnnotationExportFormat>(
             tooltip: 'Экспортировать аннотации',
@@ -273,6 +274,9 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
   }
 }
 
+String _place(Map<String, String>? titles, String bookId, int chapterIndex) =>
+    [?titles?[bookId], 'глава ${chapterIndex + 1}'].join(' · ');
+
 class _BookmarkList extends ConsumerWidget {
   final List<Bookmark> bookmarks;
   final String? bookId;
@@ -292,6 +296,7 @@ class _BookmarkList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final titles = ref.watch(bookTitlesProvider).value;
     final filteredBookmarks = bookmarks
         .where((bookmark) => _matchesQuery(query, bookmark.selectedText, bookmark.note))
         .toList(growable: false);
@@ -361,9 +366,11 @@ class _BookmarkList extends ConsumerWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   )
-                : Text('Стр. ${bookmark.chapterIndex + 1}'),
+                : Text('Глава ${bookmark.chapterIndex + 1}, абзац ${bookmark.paragraphIndex + 1}'),
             subtitle: Text(
-              'Абзац ${bookmark.paragraphIndex + 1}',
+              bookmark.selectedText != null
+                  ? _place(titles, bookmark.bookId, bookmark.chapterIndex)
+                  : titles?[bookmark.bookId] ?? '',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             onTap: () => _openReaderAtPosition(
@@ -402,6 +409,7 @@ class _NoteList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final titles = ref.watch(bookTitlesProvider).value;
     final filteredNotes = notes
         .where(
           (note) =>
@@ -480,7 +488,7 @@ class _NoteList extends ConsumerWidget {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              'Стр. ${note.chapterIndex + 1}, абзац ${note.paragraphIndex + 1}',
+              _place(titles, note.bookId, note.chapterIndex),
               style: Theme.of(context).textTheme.bodySmall,
             ),
             onTap: () => _openReaderAtPosition(
@@ -517,6 +525,7 @@ class _QuoteList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final titles = ref.watch(bookTitlesProvider).value;
     final filteredQuotes = quotes
         .where(
           (quote) => _matchesQuery(
@@ -601,7 +610,7 @@ class _QuoteList extends ConsumerWidget {
               children: [
                 const SizedBox(height: 4),
                 Text(
-                  'Стр. ${quote.chapterIndex + 1}',
+                  _place(titles, quote.bookId, quote.chapterIndex),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (quote.note != null && quote.note!.isNotEmpty) ...[

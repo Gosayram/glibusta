@@ -774,8 +774,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       warmth: warmth,
       eink: eink,
       backgroundStyle: backgroundStyle,
-      uiTheme: uiTheme,
-      theme: themeSetting,
+      uiTheme: uiTheme == null ? null : _resolveTheme(uiTheme),
+      theme: _resolveTheme(themeSetting, preset: _resolveCustomColors(settings)),
       mode: mode,
       fontSize: fontSize,
       font: font,
@@ -926,7 +926,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             if (_ctrl.popLinkPosition()) return;
             _exitReader();
           },
-          onSettings: () => _showQuickSettings(context),
+          onSettings: () => _showQuickSettings(),
           onClosePanel: _goBack,
           onScrollToTop: _ctrl.scrollToTop,
           child: _buildReaderLayout(context, readerState, effectiveSettings),
@@ -958,9 +958,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         if (_isRelayouting)
           Positioned.fill(
             child: ColoredBox(
-              color: ReaderColors.forTheme(
-                settings.effectiveUiTheme,
-              ).scaffold.withValues(alpha: 0.5),
+              color: _pageColors(settings).scaffold.withValues(alpha: 0.5),
               child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
             ),
           ),
@@ -1033,6 +1031,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     duration: dur,
                     child: ReaderTopBar(
                       settings: settings,
+                      colors: _chromeColors(settings),
                       bookTitle: readerState.metadata?.title ?? '',
                       bookAuthor: readerState.metadata?.authors.join(', '),
                       coverUrl: readerState.metadata?.coverUrl,
@@ -1044,22 +1043,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       onBack: _goBack,
                       onLinkForward: _ctrl.forwardLinkPosition,
                       onSearch: _ctrl.toggleSearch,
-                      onToc: readerState.metadata != null
-                          ? () {
-                              _ctrl.saveCheckpoint();
-                              TableOfContentsSheet.show(
-                                context,
-                                metadata: readerState.metadata!,
-                                currentChapterIndex: readerState.currentPosition.chapterIndex,
-                                currentChapterProgress: readerState.scrollProgress,
-                                onJumpToPosition: _ctrl.jumpToPosition,
-                                loadedChapters: readerState.loadedChapters,
-                                isDynamicallyLoading: readerState.isDynamicallyLoading,
-                              );
-                            }
+                      onAutoScroll: settings.mode == ReaderMode.continuous
+                          ? _ctrl.startAutoScroll
                           : null,
                       onBookmark: () => _ctrl.addBookmark(),
-                      onMore: () => _showQuickSettings(context),
                       onBookInfo: () => _showBookStats(context, readerState),
                       onKaraoke: () {
                         final chapter =
@@ -1087,7 +1074,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           ReaderTheme.bedtime,
                           ReaderTheme.paper,
                         ];
-                        final idx = cycle.indexOf(settings.theme);
+                        final idx = cycle.indexOf(ref.read(readerSettingsProvider).theme);
                         final next = cycle[(idx + 1) % cycle.length];
                         ref.read(readerSettingsProvider.notifier).updateTheme(next);
                       },
@@ -1116,6 +1103,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     duration: dur,
                     child: ReaderBottomBar(
                       settings: settings,
+                      colors: _chromeColors(settings),
                       currentChapterIndex: readerState.currentPosition.chapterIndex,
                       totalChapters: readerState.chapterCount,
                       scrollProgress: readerState.scrollProgress,
@@ -1125,6 +1113,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         readerState.currentPosition.chapterIndex,
                       ),
                       chapterTitleAt: readerState.chapterTitle,
+                      onToc: readerState.metadata != null
+                          ? () {
+                              _ctrl.saveCheckpoint();
+                              _showToc(readerState);
+                            }
+                          : null,
+                      onAppearance: () => _showQuickSettings(),
+                      onPrevPage: isFocusMode ? null : _goToPreviousPage,
+                      onNextPage: isFocusMode ? null : _goToNextPage,
                       onJumpToProgress: _ctrl.jumpToProgress,
                       onModeChanged: (mode) {
                         _ctrl.stopAutoScroll();
@@ -1156,7 +1153,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           ),
         if (settings.mode == ReaderMode.continuous)
           Positioned(
-            bottom: readerState.uiVisible ? 72 : 16,
+            bottom: readerState.uiVisible ? 200 : 16,
             right: 16,
             child: ValueListenableBuilder<bool>(
               valueListenable: _ctrl.autoScrollEnabled,
@@ -1164,17 +1161,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 return ValueListenableBuilder<double>(
                   valueListenable: _ctrl.autoScrollSpeed,
                   builder: (context, speed, _) {
-                    if (!enabled) {
-                      return Semantics(
-                        button: true,
-                        label: 'Автопрокрутка',
-                        child: FloatingActionButton.small(
-                          heroTag: 'auto-scroll-toggle',
-                          onPressed: _ctrl.startAutoScroll,
-                          child: const Icon(Icons.play_arrow, size: 20),
-                        ),
-                      );
-                    }
+                    if (!enabled) return const SizedBox.shrink();
                     return Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -1220,43 +1207,24 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               },
             ),
           ),
-        // MD-20.1: floating progress dot when bars hidden
-        if (!isFocusMode &&
-            !readerState.uiVisible &&
-            settings.progressBarPosition != ProgressBarPosition.hidden)
-          Positioned(
-            bottom: 12,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ReaderColors.progressColor(
-                    settings.effectiveUiTheme,
-                  ).withValues(alpha: 0.5),
-                ),
-              ),
-            ),
-          ),
-        // MD-24.5: one-handed prev/next buttons when chrome hidden
-        if (!isFocusMode && !readerState.uiVisible)
+        // Screen readers have no tap zones, so they get real page buttons.
+        if (!isFocusMode && !readerState.uiVisible && MediaQuery.accessibleNavigationOf(context))
           Positioned(
             bottom: 40,
             left: 16,
             child: _ReaderNavButton(
               icon: Icons.chevron_left,
+              label: 'Предыдущая страница',
               onTap: _goToPreviousPage,
             ),
           ),
-        if (!isFocusMode && !readerState.uiVisible)
+        if (!isFocusMode && !readerState.uiVisible && MediaQuery.accessibleNavigationOf(context))
           Positioned(
             bottom: 40,
             right: 16,
             child: _ReaderNavButton(
               icon: Icons.chevron_right,
+              label: 'Следующая страница',
               onTap: _goToNextPage,
             ),
           ),
@@ -1269,33 +1237,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             child: Center(
               child: GestureDetector(
                 // MD-15.2: tap breadcrumb → open TOC
-                onTap: () {
-                  TableOfContentsSheet.show(
-                    context,
-                    metadata: readerState.metadata!,
-                    currentChapterIndex: readerState.currentPosition.chapterIndex,
-                    currentChapterProgress: readerState.scrollProgress,
-                    onJumpToPosition: _ctrl.jumpToPosition,
-                    loadedChapters: readerState.loadedChapters,
-                    isDynamicallyLoading: readerState.isDynamicallyLoading,
-                  );
-                },
+                onTap: () => _showToc(readerState),
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 360),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: ReaderColors.forTheme(
-                      settings.effectiveUiTheme,
-                    ).scaffold,
+                    color: _pageColors(settings).scaffold,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     // MD-15.1: breadcrumb path "Book › Chapter"
                     '${readerState.metadata!.title}  ›  ${readerState.chapterTitle(readerState.currentPosition.chapterIndex)}',
                     style: TextStyle(
-                      color: ReaderColors.forTheme(
-                        settings.effectiveUiTheme,
-                      ).text.withValues(alpha: 0.6),
+                      color: _pageColors(settings).text.withValues(alpha: 0.6),
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                     ),
@@ -1567,7 +1521,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       controller: breakReminder,
       onReminderDue: () => _showReadingBreakReminder(context, breakReminder),
       child: Scaffold(
-        backgroundColor: _getThemeData(settings).scaffoldBackgroundColor,
+        backgroundColor: _pageColors(settings).scaffold,
         body: _buildReaderContentStack(
           context,
           readerState,
@@ -1611,10 +1565,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   ThemeData _getThemeData(ReaderSettings settings) {
     final base = Theme.of(context);
-    final chromeColors = ReaderColors.forTheme(settings.effectiveUiTheme);
+    final pageColors = _pageColors(settings);
     return base.copyWith(
-      scaffoldBackgroundColor: chromeColors.scaffold,
-      textTheme: base.textTheme.apply(bodyColor: chromeColors.text),
+      scaffoldBackgroundColor: pageColors.scaffold,
+      textTheme: base.textTheme.apply(bodyColor: pageColors.text),
     );
   }
 
@@ -1651,7 +1605,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     required _ReadingInfoPosition position,
   }) {
     final infoConfig = ref.watch(readingInfoProvider);
-    final colors = _resolveCustomColors(settings) ?? ReaderColors.forTheme(settings.theme);
+    final colors = _pageColors(settings);
     final stats = ref
         .watch(readingStatsProvider)
         .maybeWhen(
@@ -1703,7 +1657,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final bar = Container(
       padding: EdgeInsets.symmetric(horizontal: infoConfig.margin, vertical: 2),
       decoration: BoxDecoration(
-        color: colors.scaffold.withValues(alpha: 0.85),
+        color: colors.scaffold,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1751,7 +1705,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     ref.read(readerSettingsProvider.notifier).updateActiveColorPresetId(presets[nextIndex].id);
   }
 
-  void _showQuickSettings(BuildContext context) {
+  void _showToc(ReaderState readerState) {
+    TableOfContentsSheet.show(
+      context,
+      metadata: readerState.metadata!,
+      currentChapterIndex: readerState.currentPosition.chapterIndex,
+      currentChapterProgress: readerState.scrollProgress,
+      onJumpToPosition: _ctrl.jumpToPosition,
+      loadedChapters: readerState.loadedChapters,
+      isDynamicallyLoading: readerState.isDynamicallyLoading,
+    );
+  }
+
+  void _showQuickSettings() {
     _ctrl.saveCheckpoint();
     _ctrl.onBottomSheetOpen();
     _gestureCoordinator.onBottomSheetOpened();
@@ -1977,7 +1943,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Widget _buildVerticalGestureFeedback(ReaderSettings settings) {
     final feedback = _verticalGestureFeedback;
     if (feedback == null) return const SizedBox.shrink();
-    final colors = ReaderColors.forTheme(settings.effectiveUiTheme);
+    final colors = _chromeColors(settings);
     return Positioned(
       top: MediaQuery.paddingOf(context).top + 56,
       left: 24,
@@ -2015,7 +1981,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   // ponytail: subtle fade gradient on top/bottom edges for immersion
   Widget _buildEdgeFadeOverlay(ReaderSettings settings) {
-    final scaffoldColor = ReaderColors.forTheme(settings.effectiveUiTheme).scaffold;
+    final scaffoldColor = _pageColors(settings).scaffold;
     return Positioned.fill(
       child: IgnorePointer(
         child: Column(
@@ -2071,6 +2037,24 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _lastHighlightsSource = highlights;
     _cachedHighlightsMap = result;
     return result;
+  }
+
+  /// The theme to draw with: "system" follows the app, and a colour preset counts
+  /// as light or dark by its background.
+  ReaderTheme _resolveTheme(ReaderTheme theme, {ReaderColors? preset}) {
+    if (preset == null && theme != ReaderTheme.system) return theme;
+    final brightness = preset == null
+        ? Theme.of(context).brightness
+        : ThemeData.estimateBrightnessForColor(preset.scaffold);
+    return brightness == Brightness.dark ? ReaderTheme.dark : ReaderTheme.light;
+  }
+
+  ReaderColors _pageColors(ReaderSettings settings) =>
+      _resolveCustomColors(settings) ?? ReaderColors.forTheme(settings.theme);
+
+  ReaderColors _chromeColors(ReaderSettings settings) {
+    final uiTheme = settings.uiTheme;
+    return uiTheme == null ? _pageColors(settings) : ReaderColors.forTheme(uiTheme);
   }
 
   ReaderColors? _resolveCustomColors(ReaderSettings settings) {
@@ -2133,10 +2117,12 @@ class _ScrollbarIndicator extends StatelessWidget {
 class _ReaderNavButton extends StatelessWidget {
   const _ReaderNavButton({
     required this.icon,
+    required this.label,
     required this.onTap,
   });
 
   final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
   @override
@@ -2152,7 +2138,12 @@ class _ReaderNavButton extends StatelessWidget {
           width: 56,
           height: 56,
           alignment: Alignment.center,
-          child: Icon(icon, color: theme.colorScheme.onSurface, size: 28),
+          child: Icon(
+            icon,
+            color: theme.colorScheme.onSurface,
+            size: 28,
+            semanticLabel: label,
+          ),
         ),
       ),
     );

@@ -98,16 +98,13 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (icon, color) = _statusStyle(status);
+    final scheme = theme.colorScheme;
+    final color = isSelected ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
 
     return Material(
-      color: isSelected ? color.withValues(alpha: 0.15) : theme.colorScheme.surfaceContainerHighest,
+      color: isSelected ? scheme.secondaryContainer : scheme.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: isSelected ? color : theme.colorScheme.outlineVariant,
-          width: isSelected ? 1.5 : 1,
-        ),
       ),
       child: InkWell(
         onTap: onTap,
@@ -118,16 +115,16 @@ class _StatusChip extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
-                icon,
+                _statusIcon(status),
                 size: 18,
-                color: isSelected ? color : theme.colorScheme.onSurfaceVariant,
+                color: color,
               ),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   status.label,
                   style: theme.textTheme.labelMedium?.copyWith(
-                    color: isSelected ? color : theme.colorScheme.onSurfaceVariant,
+                    color: color,
                     fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -140,16 +137,10 @@ class _StatusChip extends StatelessWidget {
     );
   }
 
-  (IconData, Color) _statusStyle(ReadingStatus status) {
-    switch (status) {
-      case ReadingStatus.wantToRead:
-        return (Icons.bookmark_border, Colors.blue);
-      case ReadingStatus.reading:
-        return (Icons.auto_stories, Colors.green);
-      case ReadingStatus.finished:
-        return (Icons.check_circle_outline, Colors.purple);
-      default:
-        return (Icons.remove_circle_outline, Colors.grey);
-    }
-  }
+  IconData _statusIcon(ReadingStatus status) => switch (status) {
+    ReadingStatus.wantToRead => Icons.bookmark_border,
+    ReadingStatus.reading => Icons.auto_stories,
+    ReadingStatus.finished => Icons.check_circle_outline,
+    _ => Icons.remove_circle_outline,
+  };
 }

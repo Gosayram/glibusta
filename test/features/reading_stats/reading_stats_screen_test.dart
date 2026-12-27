@@ -71,7 +71,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('Серия'), findsOneWidget);
+      expect(find.text('За неделю'), findsOneWidget);
       expect(find.text('Сегодня'), findsOneWidget);
       expect(find.text('За месяц'), findsOneWidget);
     });

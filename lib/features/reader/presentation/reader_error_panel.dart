@@ -35,7 +35,7 @@ class ReaderErrorSummary extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(kind.icon, size: 48, color: Colors.orange),
+          Icon(kind.icon, size: 48, color: Theme.of(context).colorScheme.error),
           const SizedBox(height: 12),
           Text(
             kind.defaultTitle,
@@ -45,7 +45,7 @@ class ReaderErrorSummary extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 14, color: Colors.grey),
+            style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -120,7 +120,10 @@ class ReaderErrorPanel extends StatelessWidget {
                             const SizedBox(height: 4),
                             Text(
                               'Файл: ${_displayFileName(readerState.errorFilePath!)}',
-                              style: const TextStyle(fontSize: 11, color: Colors.grey),
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -160,19 +163,25 @@ class ReaderErrorPanel extends StatelessWidget {
                         if (showDeleteButton)
                           OutlinedButton.icon(
                             onPressed: onDeleteFile,
-                            icon: const Icon(Icons.delete_outline, color: Colors.red),
-                            label: const Text(
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            label: Text(
                               'Удалить файл',
-                              style: TextStyle(color: Colors.red),
+                              style: TextStyle(color: Theme.of(context).colorScheme.error),
                             ),
                           ),
                         if (showDeleteButton)
                           OutlinedButton.icon(
                             onPressed: onDeleteFromLibrary,
-                            icon: const Icon(Icons.library_books_outlined, color: Colors.red),
-                            label: const Text(
+                            icon: Icon(
+                              Icons.library_books_outlined,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            label: Text(
                               'Удалить из библиотеки',
-                              style: TextStyle(color: Colors.red),
+                              style: TextStyle(color: Theme.of(context).colorScheme.error),
                             ),
                           ),
                         if (readerState.errorFilePath != null)

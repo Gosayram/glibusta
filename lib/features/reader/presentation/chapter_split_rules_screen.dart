@@ -44,7 +44,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AdaptiveAppBar(
-        title: const Text('Chapter Split Rules'),
+        title: const Text('Деление на главы'),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
@@ -57,7 +57,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const _SectionHeader(title: 'Test Pattern'),
+                const _SectionHeader(title: 'Проверка правила'),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -67,9 +67,8 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
                         TextField(
                           controller: _testController,
                           decoration: const InputDecoration(
-                            labelText: 'Paste sample text',
-                            border: OutlineInputBorder(),
-                            hintText: 'Chapter 1: The Beginning\nChapter 2: The End',
+                            labelText: 'Вставьте кусок текста',
+                            hintText: 'Глава 1. Начало\nГлава 2. Конец',
                           ),
                           maxLines: 5,
                         ),
@@ -78,13 +77,13 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
                           children: [
                             FilledButton(
                               onPressed: _testPattern,
-                              child: const Text('Test'),
+                              child: const Text('Проверить'),
                             ),
                             if (_testResult != null) ...[
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  'Matched: ${_testResult!.name}',
+                                  'Подошло: ${_testResult!.name}',
                                   style: TextStyle(
                                     color: Theme.of(context).colorScheme.primary,
                                     fontWeight: FontWeight.w500,
@@ -99,7 +98,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
                   ),
                 ),
                 const SizedBox(height: 24),
-                const _SectionHeader(title: 'Presets'),
+                const _SectionHeader(title: 'Готовые правила'),
                 ...ChapterSplitRule.presets.map(
                   (rule) => _RuleTile(
                     rule: rule,
@@ -107,7 +106,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
                   ),
                 ),
                 const SizedBox(height: 24),
-                const _SectionHeader(title: 'Custom Rules'),
+                const _SectionHeader(title: 'Свои правила'),
                 ..._service.rules
                     .where((r) => !r.isPreset)
                     .map(
@@ -138,7 +137,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
     setState(() {
       _testResult = rule;
     });
-    unawaited(SmartDialog.showToast('Pattern "${rule.name}" matches ${matches.length} lines'));
+    unawaited(SmartDialog.showToast('«${rule.name}»: найдено строк ${matches.length}'));
   }
 
   void _showAddRuleDialog(BuildContext context) {
@@ -147,23 +146,21 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add Custom Rule'),
+        title: const Text('Новое правило'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameController,
               decoration: const InputDecoration(
-                labelText: 'Name',
-                border: OutlineInputBorder(),
+                labelText: 'Название',
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: patternController,
               decoration: const InputDecoration(
-                labelText: 'Pattern (regex)',
-                border: OutlineInputBorder(),
+                labelText: 'Шаблон (регулярное выражение)',
                 hintText: r'^Chapter\s+\d+',
               ),
             ),
@@ -172,7 +169,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: const Text('Отмена'),
           ),
           FilledButton(
             onPressed: () {
@@ -190,12 +187,12 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
                   setState(() {});
                 } on FormatException {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Pattern is not a valid regular expression')),
+                    const SnackBar(content: Text('Это не регулярное выражение')),
                   );
                 }
               }
             },
-            child: const Text('Add'),
+            child: const Text('Добавить'),
           ),
         ],
       ),
@@ -208,23 +205,21 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Edit Rule'),
+        title: const Text('Изменить правило'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameController,
               decoration: const InputDecoration(
-                labelText: 'Name',
-                border: OutlineInputBorder(),
+                labelText: 'Название',
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: patternController,
               decoration: const InputDecoration(
-                labelText: 'Pattern (regex)',
-                border: OutlineInputBorder(),
+                labelText: 'Шаблон (регулярное выражение)',
               ),
             ),
           ],
@@ -232,7 +227,7 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: const Text('Отмена'),
           ),
           FilledButton(
             onPressed: () {
@@ -251,12 +246,12 @@ class _ChapterSplitRulesScreenState extends ConsumerState<ChapterSplitRulesScree
                   setState(() {});
                 } on FormatException {
                   ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(content: Text('Pattern is not a valid regular expression')),
+                    const SnackBar(content: Text('Это не регулярное выражение')),
                   );
                 }
               }
             },
-            child: const Text('Save'),
+            child: const Text('Сохранить'),
           ),
         ],
       ),
@@ -320,19 +315,19 @@ class _RuleTile extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.play_arrow, size: 20),
               onPressed: onTest,
-              tooltip: 'Test',
+              tooltip: 'Проверить',
             ),
             if (onEdit != null)
               IconButton(
                 icon: const Icon(Icons.edit, size: 20),
                 onPressed: onEdit,
-                tooltip: 'Edit',
+                tooltip: 'Изменить',
               ),
             if (onDelete != null)
               IconButton(
                 icon: const Icon(Icons.delete, size: 20),
                 onPressed: onDelete,
-                tooltip: 'Delete',
+                tooltip: 'Удалить',
               ),
           ],
         ),

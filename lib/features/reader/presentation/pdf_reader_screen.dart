@@ -567,7 +567,6 @@ class _SearchOverlayState extends State<_SearchOverlay> {
                             },
                           )
                         : null,
-                    border: const OutlineInputBorder(),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 8,

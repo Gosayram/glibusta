@@ -24,6 +24,7 @@ import '../features/series/presentation/series_detail_screen.dart';
 import '../features/series/presentation/series_screen.dart';
 import '../features/settings/presentation/diagnostics_screen.dart';
 import '../features/settings/presentation/font_download_screen.dart';
+import '../features/settings/presentation/more_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/settings/presentation/storage_management_screen.dart';
 import '../features/settings/presentation/tag_management_screen.dart';
@@ -43,7 +44,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder:
             (BuildContext context, GoRouterState state, StatefulNavigationShell navigationShell) {
-              return ShellWithNav(navigationShell: navigationShell);
+              // Back from another section goes to the library first, then out of the app.
+              return PopScope(
+                canPop: navigationShell.currentIndex == 0,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) navigationShell.goBranch(0);
+                },
+                child: ShellWithNav(navigationShell: navigationShell),
+              );
             },
         branches: <StatefulShellBranch>[
           // ── Library ──
@@ -56,26 +64,21 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          // ── Search ──
-          StatefulShellBranch(
-            routes: <RouteBase>[
-              GoRoute(
-                path: '/search',
-                name: 'search',
-                builder: (BuildContext context, GoRouterState state) {
-                  final category = state.uri.queryParameters['category'];
-                  return SearchScreen(initialCategory: category);
-                },
-              ),
-            ],
-          ),
-          // ── Catalog ──
+          // ── Find: catalogue with the search on top of it ──
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
                 path: '/catalog',
                 name: 'catalog',
                 builder: (BuildContext context, GoRouterState state) => const CatalogScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'search',
+                    name: 'search',
+                    builder: (BuildContext context, GoRouterState state) =>
+                        SearchScreen(initialCategory: state.uri.queryParameters['category']),
+                  ),
+                ],
               ),
             ],
           ),
@@ -89,17 +92,35 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
-          // ── Settings ──
+          // ── More: reading history and settings ──
           StatefulShellBranch(
             routes: <RouteBase>[
               GoRoute(
-                path: '/settings',
-                name: 'settings',
-                builder: (BuildContext context, GoRouterState state) => const SettingsScreen(),
+                path: '/more',
+                name: 'more',
+                builder: (BuildContext context, GoRouterState state) => const MoreScreen(),
+                routes: <RouteBase>[
+                  GoRoute(
+                    path: 'settings',
+                    name: 'settings',
+                    builder: (BuildContext context, GoRouterState state) => const SettingsScreen(),
+                  ),
+                ],
               ),
             ],
           ),
         ],
+      ),
+      // Short addresses used by shortcuts and the command palette
+      GoRoute(
+        path: '/search',
+        redirect: (_, state) => state.uri.replace(path: '/catalog/search').toString(),
+      ),
+      GoRoute(
+        path: '/settings',
+        redirect: (_, state) {
+          return state.uri.path == '/settings' ? '/more/settings' : null;
+        },
       ),
       // Redirect from root to library
       GoRoute(

@@ -1,31 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import '../../core/theme/app_radius.dart';
+
 /// Skeleton placeholder for a book card used in grids (catalog, popular, etc.).
 class BookCardSkeleton extends StatelessWidget {
   const BookCardSkeleton({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const Card(
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: Bone()),
-          Padding(
-            padding: EdgeInsets.all(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Bone(width: 120, height: 12),
-                SizedBox(height: 6),
-                Bone(width: 80, height: 12),
-              ],
-            ),
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Bone(
+            width: double.infinity,
+            borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
           ),
-        ],
-      ),
+        ),
+        SizedBox(height: 10),
+        Bone(width: 104, height: 12),
+        SizedBox(height: 6),
+        Bone(width: 72, height: 12),
+      ],
     );
   }
 }

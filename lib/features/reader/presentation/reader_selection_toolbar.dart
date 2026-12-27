@@ -446,7 +446,6 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                 maxLines: 3,
                 decoration: const InputDecoration(
                   hintText: 'Введите заметку...',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],
@@ -532,7 +531,6 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                 maxLines: 2,
                 decoration: const InputDecoration(
                   hintText: 'Комментарий (необязательно)...',
-                  border: OutlineInputBorder(),
                 ),
               ),
             ],

@@ -17,7 +17,7 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AdaptiveAppBar(
-        title: const Text('Reading Info Bar'),
+        title: const Text('Строки у края страницы'),
         actions: [
           IconButton(
             icon: const Icon(Icons.restore),
@@ -28,55 +28,55 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const _SectionHeader(title: 'Header'),
+          const _SectionHeader(title: 'Сверху'),
           _SlotPicker(
-            label: 'Left',
+            label: 'Слева',
             value: config.headerLeft,
             onChanged: (InfoSlotMode mode) => ref
                 .read<ReadingInfoNotifier>(readingInfoProvider.notifier)
                 .update((s) => s.copyWith(headerLeft: mode)),
           ),
           _SlotPicker(
-            label: 'Center',
+            label: 'По центру',
             value: config.headerCenter,
             onChanged: (InfoSlotMode mode) => ref
                 .read<ReadingInfoNotifier>(readingInfoProvider.notifier)
                 .update((s) => s.copyWith(headerCenter: mode)),
           ),
           _SlotPicker(
-            label: 'Right',
+            label: 'Справа',
             value: config.headerRight,
             onChanged: (InfoSlotMode mode) => ref
                 .read<ReadingInfoNotifier>(readingInfoProvider.notifier)
                 .update((s) => s.copyWith(headerRight: mode)),
           ),
           const SizedBox(height: 24),
-          const _SectionHeader(title: 'Footer'),
+          const _SectionHeader(title: 'Снизу'),
           _SlotPicker(
-            label: 'Left',
+            label: 'Слева',
             value: config.footerLeft,
             onChanged: (InfoSlotMode mode) => ref
                 .read<ReadingInfoNotifier>(readingInfoProvider.notifier)
                 .update((s) => s.copyWith(footerLeft: mode)),
           ),
           _SlotPicker(
-            label: 'Center',
+            label: 'По центру',
             value: config.footerCenter,
             onChanged: (InfoSlotMode mode) => ref
                 .read<ReadingInfoNotifier>(readingInfoProvider.notifier)
                 .update((s) => s.copyWith(footerCenter: mode)),
           ),
           _SlotPicker(
-            label: 'Right',
+            label: 'Справа',
             value: config.footerRight,
             onChanged: (InfoSlotMode mode) => ref
                 .read<ReadingInfoNotifier>(readingInfoProvider.notifier)
                 .update((s) => s.copyWith(footerRight: mode)),
           ),
           const SizedBox(height: 24),
-          const _SectionHeader(title: 'Appearance'),
+          const _SectionHeader(title: 'Вид'),
           ListTile(
-            title: const Text('Font Size'),
+            title: const Text('Размер шрифта'),
             subtitle: Slider(
               value: config.fontSize,
               min: 10,
@@ -88,7 +88,7 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
             ),
           ),
           ListTile(
-            title: const Text('Margin'),
+            title: const Text('Отступ'),
             subtitle: Slider(
               value: config.margin,
               min: 4,
@@ -100,7 +100,7 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 24),
-          const _SectionHeader(title: 'Preview'),
+          const _SectionHeader(title: 'Пример'),
           _PreviewWidget(config: config),
         ],
       ),
@@ -160,25 +160,25 @@ class _SlotPicker extends StatelessWidget {
   String _modeLabel(InfoSlotMode mode) {
     switch (mode) {
       case InfoSlotMode.none:
-        return 'None';
+        return 'Пусто';
       case InfoSlotMode.chapterTitle:
-        return 'Chapter Title';
+        return 'Название главы';
       case InfoSlotMode.chapterProgress:
-        return 'Chapter Progress';
+        return 'Прогресс главы';
       case InfoSlotMode.bookProgress:
-        return 'Book Progress';
+        return 'Прогресс книги';
       case InfoSlotMode.battery:
-        return 'Battery';
+        return 'Заряд';
       case InfoSlotMode.time:
-        return 'Time';
+        return 'Время';
       case InfoSlotMode.batteryAndTime:
-        return 'Battery + Time';
+        return 'Заряд и время';
       case InfoSlotMode.remainingChapter:
-        return 'Remaining Chapter';
+        return 'Осталось в главе';
       case InfoSlotMode.remainingBook:
-        return 'Remaining Book';
+        return 'Осталось в книге';
       case InfoSlotMode.wpm:
-        return 'WPM Speed';
+        return 'Скорость чтения';
       case InfoSlotMode.sessionTime:
         return 'Время за чтением';
       case InfoSlotMode.streak:
@@ -222,7 +222,7 @@ class _PreviewWidget extends StatelessWidget {
             height: 100,
             alignment: Alignment.center,
             child: Text(
-              'Book Content',
+              'Текст книги',
               style: theme.textTheme.bodyLarge,
             ),
           ),
@@ -244,7 +244,7 @@ class _PreviewWidget extends StatelessWidget {
       case InfoSlotMode.none:
         return const SizedBox.shrink();
       case InfoSlotMode.chapterTitle:
-        return Text('Chapter 1', style: style, textAlign: TextAlign.center);
+        return Text('Глава 1', style: style, textAlign: TextAlign.center);
       case InfoSlotMode.chapterProgress:
         return Text('42%', style: style, textAlign: TextAlign.center);
       case InfoSlotMode.bookProgress:

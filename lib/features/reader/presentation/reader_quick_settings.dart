@@ -50,22 +50,7 @@ class ReaderQuickSettingsSheet extends ConsumerStatefulWidget {
 }
 
 class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSheet> {
-  late final PageController _pageController;
-  int _currentPage = 0;
-
-  static const _pageLabels = ['Внешний вид', 'Режим', 'Жесты'];
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
+  static const _tabs = ['Вид', 'Текст', 'Режим', 'Жесты'];
 
   @override
   Widget build(BuildContext context) {
@@ -73,234 +58,230 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     final notifier = ref.read(readerSettingsProvider.notifier);
     final isEink = settings.eink;
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return Container(
       decoration: BoxDecoration(
-        color: isEink ? Colors.white : theme.colorScheme.surface,
-        borderRadius: isEink ? null : const BorderRadius.vertical(top: Radius.circular(16)),
+        color: isEink ? Colors.white : scheme.surfaceContainerLow,
+        borderRadius: isEink ? null : BorderRadius.circular(28),
         border: isEink ? const Border(top: BorderSide()) : null,
       ),
       padding: const EdgeInsets.only(top: 12),
       child: SafeArea(
         top: false,
         child: DefaultTextStyle(
-          style: TextStyle(
-            color: isEink ? Colors.black : theme.textTheme.bodyMedium?.color,
-            fontSize: theme.textTheme.bodyMedium?.fontSize,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
+          style: theme.textTheme.bodyMedium!.copyWith(color: isEink ? Colors.black : null),
+          child: DefaultTabController(
+            length: _tabs.length,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 32,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: isEink
-                        ? Colors.black54
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                    color: isEink ? Colors.black54 : scheme.onSurfaceVariant.withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(isEink ? 0 : 2),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              _buildPageIndicator(context, isEink: isEink),
-              const SizedBox(height: 8),
-              if (widget.bookId != null) ...[
-                _buildPerBookSection(context, ref, widget.bookId!, settings),
-                _buildPerBookTypographySection(context, ref, widget.bookId!, settings),
-              ],
-              SizedBox(
-                height: _estimatedPageHeight(context),
-                child: PageView(
-                  controller: _pageController,
-                  onPageChanged: (i) => setState(() => _currentPage = i),
-                  children: [
-                    _buildPage1(context, settings, notifier, isEink: isEink),
-                    _buildPage2(context, settings, notifier, isEink: isEink),
-                    _buildPage3(context, settings, notifier, isEink: isEink),
-                  ],
+                const SizedBox(height: 4),
+                TabBar(
+                  labelColor: isEink ? Colors.black : null,
+                  unselectedLabelColor: isEink ? Colors.black : null,
+                  indicatorColor: isEink ? Colors.black : null,
+                  tabs: [for (final tab in _tabs) Tab(text: tab)],
                 ),
-              ),
-              const SizedBox(height: 8),
-            ],
+                SizedBox(
+                  height: MediaQuery.sizeOf(context).height * 0.5,
+                  child: TabBarView(
+                    children: [
+                      _buildLookPage(context, settings, notifier, isEink: isEink),
+                      _buildTextPage(context, settings, notifier, isEink: isEink),
+                      _buildModePage(context, settings, notifier, isEink: isEink),
+                      _buildGesturesPage(settings, notifier, isEink: isEink),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  double _estimatedPageHeight(BuildContext context) {
-    final screenH = MediaQuery.sizeOf(context).height;
-    return screenH * 0.5;
-  }
+  Widget _page(List<Widget> children) => ListView.separated(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    itemCount: children.length,
+    separatorBuilder: (_, _) => const SizedBox(height: 16),
+    itemBuilder: (_, index) => children[index],
+  );
 
-  Widget _buildPageIndicator(BuildContext context, {bool isEink = false}) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(_pageLabels.length, (i) {
-        final isActive = i == _currentPage;
-        return GestureDetector(
-          onTap: () => _pageController.animateToPage(
-            i,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeInOut,
-          ),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: isEink
-                  ? (isActive ? Colors.black : Colors.white)
-                  : (isActive
-                        ? theme.colorScheme.primaryContainer
-                        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)),
-              borderRadius: BorderRadius.circular(isEink ? 0 : 16),
-              border: isEink ? Border.all() : null,
-            ),
-            child: Text(
-              _pageLabels[i],
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                color: isEink
-                    ? (isActive ? Colors.white : Colors.black)
-                    : (isActive
-                          ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.6)),
-              ),
-            ),
-          ),
-        );
-      }),
-    );
-  }
+  Widget _section(String title, Widget child) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [_SectionTitle(title), child],
+  );
 
-  // ── Page 1: Внешний вид (Display) ──
+  /// Settings changed rarely stay folded until asked for.
+  Widget _group(String title, List<Widget> children) => ExpansionTile(
+    key: PageStorageKey(title),
+    title: Text(title),
+    shape: const Border(),
+    collapsedShape: const Border(),
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 16),
+    children: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: children,
+      ),
+    ],
+  );
 
-  Widget _buildPage1(
+  // ── Вид: what is changed most often ──
+
+  Widget _buildLookPage(
     BuildContext context,
     ReaderSettings settings,
     ReaderSettingsNotifier notifier, {
-    bool isEink = false,
+    required bool isEink,
   }) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      children: [
-        Row(
-          children: [
-            const Expanded(child: _SectionTitle('Пресеты')),
-            IconButton(
-              key: const ValueKey('reset-typography-settings'),
-              icon: const Icon(Icons.restart_alt),
-              tooltip: 'Сбросить настройки типографики',
-              onPressed: notifier.resetTypography,
-            ),
-          ],
-        ),
-        _buildPresetRow(settings, notifier, isEink: isEink),
-        const SizedBox(height: 16),
-        const _SectionTitle('Тема контента'),
-        _buildThemeRow(context, settings, notifier, isEink: isEink),
-        const SizedBox(height: 8),
-        const _SectionTitle('Тема интерфейса'),
-        _buildUiThemeRow(context, settings, notifier, isEink: isEink),
-        const SizedBox(height: 8),
+    return _page([
+      _section('Размер шрифта', _buildFontSizeRow(settings, notifier)),
+      _section('Цвет страницы', _buildThemeRow(context, settings, notifier, isEink: isEink)),
+      _section('Яркость', _buildBrightnessRow(settings, notifier)),
+      _section('Тёплый фильтр', _buildWarmthRow(settings, notifier)),
+      _group('Свои цвета и фон', [
         _buildColorPresetRow(context, ref, settings, notifier, isEink: isEink),
-        const SizedBox(height: 12),
-        const _SectionTitle('Текстура фона'),
-        _buildBackgroundStyleRow(context, settings, notifier, isEink: isEink),
-        const SizedBox(height: 12),
+        _section(
+          'Текстура фона',
+          _buildBackgroundStyleRow(context, settings, notifier, isEink: isEink),
+        ),
         _buildToggleRow(
-          'E-ink режим',
-          Icons.auto_awesome,
+          'Режим для E-ink экрана',
+          Icons.contrast,
           settings.eink,
-          (v) => notifier.updateEink(v),
+          notifier.updateEink,
           isEink: isEink,
         ),
-        const SizedBox(height: 16),
-        const _SectionTitle('Шрифт'),
-        _buildFontRow(settings, notifier),
-        _buildCustomFontTile(context, ref, settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Размер шрифта'),
-        _buildFontSizeRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Размер шрифта заметок'),
-        _buildNoteFontSizeRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Толщина шрифта'),
-        _buildFontWeightRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Межстрочный'),
-        _buildLineHeightRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Выравнивание'),
-        _buildTextAlignRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Межбуквенный интервал'),
-        _buildSliderRow(
-          'Шаг',
-          (settings.letterSpacing + 0.5) / 1.0,
-          0.0,
-          1.0,
-          (v) => notifier.updateLetterSpacing(v * 1.0 - 0.5),
+      ]),
+      _group('Цвет панелей', [_buildUiThemeRow(context, settings, notifier, isEink: isEink)]),
+      _group('Смена темы по времени', [_buildAutoThemeRow(settings, notifier)]),
+    ]);
+  }
+
+  // ── Текст ──
+
+  Widget _buildTextPage(
+    BuildContext context,
+    ReaderSettings settings,
+    ReaderSettingsNotifier notifier, {
+    required bool isEink,
+  }) {
+    final bookId = widget.bookId;
+    return _page([
+      Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(child: _SectionTitle('Готовые наборы')),
+              IconButton(
+                key: const ValueKey('reset-typography-settings'),
+                icon: const Icon(Icons.restart_alt),
+                tooltip: 'Сбросить настройки типографики',
+                onPressed: notifier.resetTypography,
+              ),
+            ],
+          ),
+          _buildPresetRow(settings, notifier, isEink: isEink),
+        ],
+      ),
+      _section(
+        'Шрифт',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildFontRow(settings, notifier),
+            _buildCustomFontTile(context, ref, settings, notifier),
+          ],
         ),
-        const SizedBox(height: 12),
-        const _SectionTitle('Межсловный интервал'),
-        _buildSliderRow(
-          'Шаг',
-          (settings.wordSpacing + 2.0) / 4.0,
-          0.0,
-          1.0,
-          (v) => notifier.updateWordSpacing(v * 4.0 - 2.0),
-        ),
-        const SizedBox(height: 12),
-        const _SectionTitle('Отступ абзацев'),
-        _buildParagraphIndentModeRow(settings, notifier),
-        const SizedBox(height: 8),
-        if (settings.paragraphIndentMode != ParagraphIndentMode.emptyLine) ...[
+      ),
+      _section('Между строками', _buildLineHeightRow(settings, notifier)),
+      _section('Поля', _buildMarginRow(settings, notifier)),
+      _section('Выравнивание', _buildTextAlignRow(settings, notifier)),
+      if (bookId != null)
+        _group('Только для этой книги', [
+          _buildPerBookSection(context, ref, bookId, settings),
+          _buildPerBookTypographySection(context, ref, bookId, settings),
+        ]),
+      _group('Абзацы', [
+        _section('Начало абзаца', _buildParagraphIndentModeRow(settings, notifier)),
+        if (settings.paragraphIndentMode != ParagraphIndentMode.emptyLine)
           _buildSliderRow(
-            'Шаг',
+            'Отступ',
             settings.paragraphFirstLineIndent / 64.0,
             0.0,
             1.0,
             (v) => notifier.updateParagraphFirstLineIndent(v * 64.0),
           ),
-        ],
-        const SizedBox(height: 12),
-        const _SectionTitle('Интервал между абзацами'),
         _buildSliderRow(
-          'px',
+          'Между абзацами',
           settings.paragraphSpacing / 64.0,
           0.0,
           1.0,
           (v) => notifier.updateParagraphSpacing(v * 64.0),
         ),
-        const SizedBox(height: 12),
-        const _SectionTitle('Отступы'),
-        _buildMarginRow(settings, notifier),
-        const SizedBox(height: 16),
-        const _SectionTitle('Яркость'),
-        _buildBrightnessRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Тёплый фильтр'),
-        _buildWarmthRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Ширина читателя'),
-        _buildReaderWidthRow(settings, notifier),
-        const SizedBox(height: 16),
+        _section('Ширина текста', _buildReaderWidthRow(settings, notifier)),
+      ]),
+      _group('Буквы и слова', [
+        _section('Толщина шрифта', _buildFontWeightRow(settings, notifier)),
+        _section('Размер шрифта заметок', _buildNoteFontSizeRow(settings, notifier)),
+        _buildSliderRow(
+          'Между буквами',
+          settings.letterSpacing + 0.5,
+          0.0,
+          1.0,
+          (v) => notifier.updateLetterSpacing(v - 0.5),
+        ),
+        _buildSliderRow(
+          'Между словами',
+          (settings.wordSpacing + 2.0) / 4.0,
+          0.0,
+          1.0,
+          (v) => notifier.updateWordSpacing(v * 4.0 - 2.0),
+        ),
+        _buildToggleRow(
+          'Переносы слов',
+          Icons.wrap_text,
+          settings.hyphenation,
+          notifier.updateHyphenation,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Старинные цифры',
+          Icons.numbers,
+          settings.oldStyleFigures,
+          notifier.updateOldStyleFigures,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Капители',
+          Icons.text_fields,
+          settings.smallCaps,
+          notifier.updateSmallCaps,
+          isEink: isEink,
+        ),
+      ]),
+      _group('Изображения', [
         _buildToggleRow(
           'Показывать изображения',
-          Icons.image,
+          Icons.image_outlined,
           settings.showImages,
-          (v) => notifier.updateShowImages(v),
+          notifier.updateShowImages,
           isEink: isEink,
         ),
         if (settings.showImages) ...[
-          const SizedBox(height: 8),
           _buildSliderRow(
             'Скругление',
             settings.imageCornerRadius / 32,
@@ -308,35 +289,46 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             1.0,
             (v) => notifier.updateImageCornerRadius(v * 32),
           ),
-          _buildSliderRow(
-            'Ширина',
-            settings.imageWidth,
-            0.3,
-            1.0,
-            (v) => notifier.updateImageWidth(v),
-          ),
-          const _SectionTitle('Выравнивание'),
-          _buildImageAlignmentRow(settings, notifier),
-          const SizedBox(height: 8),
-          const _SectionTitle('Цветовой эффект'),
-          _buildImageColorEffectRow(settings, notifier),
+          _buildSliderRow('Ширина', settings.imageWidth, 0.3, 1.0, notifier.updateImageWidth),
+          _section('Положение', _buildImageAlignmentRow(settings, notifier)),
+          _section('Цветовой эффект', _buildImageColorEffectRow(settings, notifier)),
         ],
-      ],
-    );
+      ]),
+      _group('Кодировка и стили книги', [
+        _section('Кодировка', _buildEncodingRow(settings, notifier)),
+        _section('Направление текста', _buildTextDirectionRow(settings, notifier)),
+        // LW-10.3: Ignore book CSS overrides
+        _buildToggleRow(
+          'Игнорировать выравнивание книги',
+          Icons.format_align_left,
+          settings.ignoreBookAlignment,
+          notifier.updateIgnoreBookAlignment,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Игнорировать отступы книги',
+          Icons.format_indent_increase,
+          settings.ignoreBookIndent,
+          notifier.updateIgnoreBookIndent,
+          isEink: isEink,
+        ),
+        // LW-10.1: Custom CSS editor
+        ReaderCustomCssEditor(css: settings.customCss, onChanged: notifier.updateCustomCss),
+      ]),
+    ]);
   }
 
-  // ── Page 2: Режим (Mode) ──
+  // ── Режим ──
 
-  Widget _buildPage2(
+  Widget _buildModePage(
     BuildContext context,
     ReaderSettings settings,
     ReaderSettingsNotifier notifier, {
-    bool isEink = false,
+    required bool isEink,
   }) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      children: [
-        const _SectionTitle('Режим чтения'),
+    return _page([
+      _section(
+        'Режим чтения',
         _enumChoiceChips(
           current: settings.mode,
           labels: const {
@@ -345,94 +337,208 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             ReaderMode.focus: 'Фокус',
             ReaderMode.rsvp: 'RSVP',
           },
-          onChanged: (v) => notifier.updateMode(v),
+          onChanged: notifier.updateMode,
         ),
-        if (settings.mode == ReaderMode.paginated) ...[
-          const SizedBox(height: 12),
-          Builder(
-            builder: (context) {
-              final canTwoPage = context.canUseTwoPageMode;
-              if (!canTwoPage) return const SizedBox.shrink();
-              return _buildToggleRow(
-                'Две колонки',
-                Icons.view_column,
-                settings.twoPageEnabled,
-                (enabled) => unawaited(
-                  _updateTwoPagePreference(
-                    context: context,
-                    notifier: notifier,
-                    enabled: enabled,
-                  ),
-                ),
-                isEink: isEink,
-              );
-            },
+      ),
+      if (settings.mode == ReaderMode.paginated && context.canUseTwoPageMode)
+        _buildToggleRow(
+          'Две колонки',
+          Icons.view_column,
+          settings.twoPageEnabled,
+          (enabled) => unawaited(
+            _updateTwoPagePreference(context: context, notifier: notifier, enabled: enabled),
           ),
-        ],
-        if (settings.mode == ReaderMode.rsvp) ...[
-          const SizedBox(height: 12),
+          isEink: isEink,
+        ),
+      if (settings.mode == ReaderMode.rsvp)
+        _buildSliderRow(
+          'Скорость (слов/мин)',
+          (settings.rsvpWpm - 100) / 900,
+          0.0,
+          1.0,
+          (v) => notifier.updateRsvpWpm((v * 900 + 100).round()),
+        ),
+      if (settings.mode == ReaderMode.continuous)
+        _buildToggleRow(
+          'Привязка к границам глав',
+          Icons.swap_vert,
+          settings.scrollSnap,
+          notifier.updateScrollSnap,
+          isEink: isEink,
+        ),
+      _section('Анимация страниц', _buildPageTurnAnimationRow(settings, notifier)),
+      _buildToggleRow(
+        'Не выключать экран',
+        Icons.screen_lock_portrait,
+        settings.keepScreenAwake,
+        notifier.updateKeepScreenAwake,
+        isEink: isEink,
+      ),
+      _buildToggleRow(
+        'Восстанавливать позицию',
+        Icons.restore,
+        settings.restoreLastPosition,
+        notifier.updateRestoreLastPosition,
+        isEink: isEink,
+      ),
+      _group('Панели', [
+        _buildToggleRow(
+          'Информация сверху',
+          Icons.info_outline,
+          settings.showTopInfoBar,
+          notifier.updateShowTopInfoBar,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Панель инструментов',
+          Icons.tune,
+          settings.showTopToolbar,
+          notifier.updateShowTopToolbar,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Нижняя панель',
+          Icons.vertical_align_bottom,
+          settings.showBottomBar,
+          notifier.updateShowBottomBar,
+          isEink: isEink,
+        ),
+        _section('На нижней панели', _buildBottomBarContentRow(settings, notifier)),
+        _section('Полоса прогресса', _buildProgressBarPositionRow(settings, notifier)),
+        _section('Скрывать панели через, секунд', _buildAutoHideRow(settings, notifier)),
+        _buildToggleRow(
+          'Скрывать панели при прокрутке',
+          Icons.speed,
+          settings.hideBarsOnFastScroll,
+          notifier.updateHideBarsOnFastScroll,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Полоса прокрутки',
+          Icons.view_sidebar_outlined,
+          settings.scrollbarIndicator,
+          notifier.updateScrollbarIndicator,
+          isEink: isEink,
+        ),
+      ]),
+      _group('Экран', [
+        _section('Ориентация экрана', _buildOrientationLockRow(settings, notifier)),
+        _section('Полноэкранный режим', _buildFullScreenModeRow(settings, notifier)),
+      ]),
+      _group('Помощь глазам и вниманию', [
+        _buildReadingBreakReminderSettings(isEink: isEink),
+        _buildToggleRow(
+          'Bionic Reading',
+          Icons.format_bold,
+          settings.bionicReading,
+          notifier.updateBionicReading,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Расширитель восприятия',
+          Icons.view_sidebar_outlined,
+          settings.perceptionExpander,
+          notifier.updatePerceptionExpander,
+          isEink: isEink,
+        ),
+        _buildToggleRow(
+          'Горизонтальный лимитер',
+          Icons.center_focus_strong,
+          settings.horizontalLimiter,
+          notifier.updateHorizontalLimiter,
+          isEink: isEink,
+        ),
+        if (settings.horizontalLimiter) ...[
           _buildSliderRow(
-            'Скорость (слов/мин)',
-            (settings.rsvpWpm - 100) / 900,
+            'Высота зоны',
+            settings.horizontalLimiterHeight,
+            0.2,
+            0.9,
+            notifier.updateHorizontalLimiterHeight,
+          ),
+          _buildSliderRow(
+            'Смещение',
+            settings.horizontalLimiterOffset,
+            0.1,
+            0.9,
+            notifier.updateHorizontalLimiterOffset,
+          ),
+          _buildSliderRow(
+            'Затемнение',
+            settings.horizontalLimiterDimming,
             0.0,
-            1.0,
-            (v) => notifier.updateRsvpWpm((v * 900 + 100).round()),
+            0.5,
+            notifier.updateHorizontalLimiterDimming,
+          ),
+          _buildToggleRow(
+            'Линии-разделители',
+            Icons.horizontal_rule,
+            settings.horizontalLimiterLines,
+            notifier.updateHorizontalLimiterLines,
+            isEink: isEink,
           ),
         ],
-        const SizedBox(height: 16),
-        const _SectionTitle('Текст и переносы'),
-        _buildTextDirectionRow(settings, notifier),
-        const SizedBox(height: 12),
+      ]),
+    ]);
+  }
+
+  // ── Жесты ──
+
+  Widget _buildGesturesPage(
+    ReaderSettings settings,
+    ReaderSettingsNotifier notifier, {
+    required bool isEink,
+  }) {
+    return _page([
+      _section(
+        'Листание касанием',
+        _buildSliderRow(
+          'Ширина боковой зоны',
+          settings.tapZoneWidth,
+          0.1,
+          0.5,
+          notifier.updateTapZoneWidth,
+        ),
+      ),
+      _section('Двойной тап', _buildDoubleTapActionRow(settings, notifier)),
+      _section('Долгое нажатие', _buildLongPressActionRow(settings, notifier)),
+      _buildToggleRow(
+        'Кнопки громкости листают страницы',
+        Icons.volume_up,
+        settings.volumeButtonsEnabled,
+        notifier.updateVolumeButtonsEnabled,
+        isEink: isEink,
+      ),
+      _buildToggleRow(
+        'Вибрация при перелистывании',
+        Icons.vibration,
+        settings.pageTurnHaptic,
+        notifier.updatePageTurnHaptic,
+        isEink: isEink,
+      ),
+      _group('Свайпы', [
+        _section('Горизонтальный жест', _buildHorizontalGestureRow(settings, notifier)),
+        _section('Чувствительность', _buildHorizontalGestureScrollRow(settings, notifier)),
         _buildToggleRow(
-          'Переносы слов',
-          Icons.format_textdirection_l_to_r,
-          settings.hyphenation,
-          (v) => notifier.updateHyphenation(v),
+          'Вертикальный: яркость и теплота',
+          Icons.swipe_up,
+          settings.verticalSwipeBrightness,
+          notifier.updateVerticalSwipeBrightness,
           isEink: isEink,
         ),
-        const SizedBox(height: 8),
         _buildToggleRow(
-          'Старинные цифры',
-          Icons.numbers,
-          settings.oldStyleFigures,
-          (v) => notifier.updateOldStyleFigures(v),
+          'Два пальца: главы и назад',
+          Icons.swipe_vertical,
+          settings.twoFingerChapterNavigation,
+          notifier.updateTwoFingerChapterNavigation,
           isEink: isEink,
         ),
-        const SizedBox(height: 8),
-        _buildToggleRow(
-          'Капители',
-          Icons.text_fields,
-          settings.smallCaps,
-          (v) => notifier.updateSmallCaps(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 16),
-        const _SectionTitle('Анимация страниц'),
-        _buildPageTurnAnimationRow(settings, notifier),
-        const SizedBox(height: 16),
-        const _SectionTitle('Авто-тема'),
-        _buildAutoThemeRow(settings, notifier),
-        const SizedBox(height: 16),
-        _buildToggleRow(
-          'Не выключать экран',
-          Icons.screen_lock_portrait,
-          settings.keepScreenAwake,
-          (v) => notifier.updateKeepScreenAwake(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-        const _SectionTitle('Кодировка'),
-        _buildEncodingRow(settings, notifier),
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Восстанавливать позицию',
-          Icons.restore,
-          settings.restoreLastPosition,
-          (v) => notifier.updateRestoreLastPosition(v),
-          isEink: isEink,
-        ),
-      ],
-    );
+      ]),
+      _group('Углы экрана', [
+        _buildCornerTapMap(settings, notifier),
+        _buildCornerLongPressMap(settings, notifier),
+      ]),
+    ]);
   }
 
   Future<void> _updateTwoPagePreference({
@@ -464,223 +570,6 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         stackTrace: stackTrace,
       );
     }
-  }
-
-  // ── Page 3: Жесты (Gestures & behavior) ──
-
-  Widget _buildPage3(
-    BuildContext context,
-    ReaderSettings settings,
-    ReaderSettingsNotifier notifier, {
-    bool isEink = false,
-  }) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      children: [
-        const _SectionTitle('Панели чтения'),
-        _buildToggleRow(
-          'Информация сверху',
-          Icons.info_outline,
-          settings.showTopInfoBar,
-          (v) => notifier.updateShowTopInfoBar(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 8),
-        _buildToggleRow(
-          'Панель инструментов',
-          Icons.tune,
-          settings.showTopToolbar,
-          (v) => notifier.updateShowTopToolbar(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 8),
-        _buildToggleRow(
-          'Нижняя панель',
-          Icons.vertical_align_bottom,
-          settings.showBottomBar,
-          (v) => notifier.updateShowBottomBar(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 16),
-        const _SectionTitle('Горизонтальный жест'),
-        _buildHorizontalGestureRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Чувствительность свайпа'),
-        _buildHorizontalGestureScrollRow(settings, notifier),
-        const SizedBox(height: 16),
-        _buildToggleRow(
-          'Вертикальный свайп: яркость и теплота',
-          Icons.swipe_up,
-          settings.verticalSwipeBrightness,
-          (v) => notifier.updateVerticalSwipeBrightness(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Тактильный отклик при перелистывании',
-          Icons.vibration,
-          settings.pageTurnHaptic,
-          (v) => notifier.updatePageTurnHaptic(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Расширитель восприятия',
-          Icons.view_sidebar_outlined,
-          settings.perceptionExpander,
-          (v) => notifier.updatePerceptionExpander(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-
-        _buildToggleRow(
-          'Горизонтальный лимитер',
-          Icons.center_focus_strong,
-          settings.horizontalLimiter,
-          (v) => notifier.updateHorizontalLimiter(v),
-          isEink: isEink,
-        ),
-        if (settings.horizontalLimiter) ...[
-          const SizedBox(height: 8),
-          _buildSliderRow(
-            'Высота зоны',
-            settings.horizontalLimiterHeight,
-            0.2,
-            0.9,
-            (v) => notifier.updateHorizontalLimiterHeight(v),
-          ),
-          _buildSliderRow(
-            'Смещение',
-            settings.horizontalLimiterOffset,
-            0.1,
-            0.9,
-            (v) => notifier.updateHorizontalLimiterOffset(v),
-          ),
-          _buildSliderRow(
-            'Затемнение',
-            settings.horizontalLimiterDimming,
-            0.0,
-            0.5,
-            (v) => notifier.updateHorizontalLimiterDimming(v),
-          ),
-          _buildToggleRow(
-            'Линии-разделители',
-            Icons.horizontal_rule,
-            settings.horizontalLimiterLines,
-            (v) => notifier.updateHorizontalLimiterLines(v),
-            isEink: isEink,
-          ),
-        ],
-        const SizedBox(height: 12),
-
-        _buildToggleRow(
-          'Bionic Reading',
-          Icons.speed,
-          settings.bionicReading,
-          (v) => notifier.updateBionicReading(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Полоса прокрутки',
-          Icons.view_sidebar_outlined,
-          settings.scrollbarIndicator,
-          (v) => notifier.updateScrollbarIndicator(v),
-          isEink: isEink,
-        ),
-        if (settings.mode == ReaderMode.continuous) ...[
-          const SizedBox(height: 12),
-          _buildToggleRow(
-            'Привязка к границам глав',
-            Icons.swap_vert,
-            settings.scrollSnap,
-            (v) => notifier.updateScrollSnap(v),
-            isEink: isEink,
-          ),
-        ],
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Скрытие панелей при прокрутке',
-          Icons.speed,
-          settings.hideBarsOnFastScroll,
-          (v) => notifier.updateHideBarsOnFastScroll(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 16),
-        const _SectionTitle('Ориентация экрана'),
-        _buildOrientationLockRow(settings, notifier),
-        const SizedBox(height: 16),
-        const _SectionTitle('Зона тапа для листания'),
-        _buildSliderRow(
-          'Ширина боковой зоны',
-          settings.tapZoneWidth,
-          0.1,
-          0.5,
-          (v) => notifier.updateTapZoneWidth(v),
-        ),
-        const SizedBox(height: 16),
-        const _SectionTitle('Полноэкранный режим'),
-        _buildFullScreenModeRow(settings, notifier),
-        const SizedBox(height: 16),
-        const _SectionTitle('Двойной тап'),
-        _buildDoubleTapActionRow(settings, notifier),
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Два пальца: главы и назад',
-          Icons.swipe_vertical,
-          settings.twoFingerChapterNavigation,
-          (enabled) => notifier.updateTwoFingerChapterNavigation(enabled),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-        _buildToggleRow(
-          'Кнопки громкости: листание',
-          Icons.volume_up,
-          settings.volumeButtonsEnabled,
-          (enabled) => notifier.updateVolumeButtonsEnabled(enabled),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 12),
-        const _SectionTitle('Долгое нажатие'),
-        _buildLongPressActionRow(settings, notifier),
-        const SizedBox(height: 16),
-        _buildCornerTapMap(settings, notifier),
-        const SizedBox(height: 16),
-        _buildCornerLongPressMap(settings, notifier),
-        const SizedBox(height: 16),
-        const _SectionTitle('Скрытие UI (сек)'),
-        _buildAutoHideRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Позиция прогресса'),
-        _buildProgressBarPositionRow(settings, notifier),
-        const SizedBox(height: 12),
-        const _SectionTitle('Нижняя панель'),
-        _buildBottomBarContentRow(settings, notifier),
-        const SizedBox(height: 16),
-        const _SectionTitle('Забота о глазах'),
-        _buildReadingBreakReminderSettings(isEink: isEink),
-        const SizedBox(height: 16),
-        // LW-10.1: Custom CSS editor
-        ReaderCustomCssEditor(css: settings.customCss, onChanged: notifier.updateCustomCss),
-        const SizedBox(height: 12),
-        // LW-10.3: Ignore book CSS overrides
-        _buildToggleRow(
-          'Игнорировать выравнивание книги',
-          Icons.format_align_left,
-          settings.ignoreBookAlignment,
-          (v) => notifier.updateIgnoreBookAlignment(v),
-          isEink: isEink,
-        ),
-        const SizedBox(height: 8),
-        _buildToggleRow(
-          'Игнорировать отступы книги',
-          Icons.format_indent_increase,
-          settings.ignoreBookIndent,
-          (v) => notifier.updateIgnoreBookIndent(v),
-          isEink: isEink,
-        ),
-      ],
-    );
   }
 
   Widget _buildReadingBreakReminderSettings({bool isEink = false}) {
@@ -720,7 +609,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
 
   // ── Typography presets ──
 
-  static Widget _buildPresetRow(
+  Widget _buildPresetRow(
     ReaderSettings settings,
     ReaderSettingsNotifier notifier, {
     bool isEink = false,
@@ -772,6 +661,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
       ),
     ];
 
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: 72,
       child: ListView.separated(
@@ -802,17 +692,9 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               decoration: BoxDecoration(
                 color: isEink
                     ? (active ? Colors.black : Colors.white)
-                    : (active
-                          ? Colors.blue.withValues(alpha: 0.15)
-                          : Colors.white.withValues(alpha: 0.08)),
+                    : (active ? scheme.secondaryContainer : scheme.surfaceContainerHigh),
                 borderRadius: BorderRadius.circular(isEink ? 0 : 12),
-                border: Border.all(
-                  color: isEink
-                      ? Colors.black
-                      : (active
-                            ? Colors.blue.withValues(alpha: 0.5)
-                            : Colors.white.withValues(alpha: 0.15)),
-                ),
+                border: isEink ? Border.all() : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -825,7 +707,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                       fontWeight: FontWeight.w600,
                       color: isEink
                           ? (active ? Colors.white : Colors.black)
-                          : (active ? Colors.blue : Colors.white),
+                          : (active ? scheme.onSecondaryContainer : scheme.onSurface),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -836,7 +718,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                       fontFamily: p.font.fontFamily,
                       color: isEink
                           ? (active ? Colors.white70 : Colors.black54)
-                          : Colors.white.withValues(alpha: 0.6),
+                          : (active ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
                     ),
                   ),
                 ],
@@ -856,12 +738,12 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     ReaderSettingsNotifier notifier, {
     bool isEink = false,
   }) {
-    final brightness = MediaQuery.platformBrightnessOf(context);
+    final brightness = Theme.of(context).brightness;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: ReaderTheme.values.map((theme) {
-        final isSelected = settings.theme == theme;
+        final isSelected = settings.activeColorPresetId.isEmpty && settings.theme == theme;
         final colors = ReaderColors.forThemeWithContext(theme, brightness);
         final preview = colors.preview;
         return Semantics(
@@ -1007,7 +889,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     ReaderSettingsNotifier notifier, {
     bool isEink = false,
   }) {
-    final brightness = MediaQuery.platformBrightnessOf(context);
+    final brightness = Theme.of(context).brightness;
     final isSynced = settings.uiTheme == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1276,19 +1158,10 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               if (existing != null)
                 TextButton(
                   onPressed: () async {
-                    final presets =
-                        ref.read(colorPresetListProvider).value ?? const <ColorPreset>[];
-                    var fallbackId = 'blue_light';
-                    for (final p in presets) {
-                      if (p.id != existing.id) {
-                        fallbackId = p.id;
-                        break;
-                      }
-                    }
                     await ref.read(colorPresetListProvider.notifier).remove(existing.id);
                     final currentSettings = ref.read(readerSettingsProvider);
                     if (currentSettings.activeColorPresetId == existing.id) {
-                      notifier.updateActiveColorPresetId(fallbackId);
+                      notifier.updateActiveColorPresetId('');
                     }
                     if (ctx.mounted) Navigator.of(ctx).pop();
                   },
@@ -1755,7 +1628,6 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
   }) {
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
       children: labels.entries
           .map(
             (e) => ChoiceChip(
@@ -1822,7 +1694,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         children: [
           Expanded(
             flex: 3,
-            child: Text(label, style: const TextStyle(fontSize: 12)),
+            child: Text(label),
           ),
           Expanded(
             flex: 5,
@@ -2011,7 +1883,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
   ) => _enumChoiceChips(
     current: settings.doubleTapAction,
     labels: const {
-      DoubleTapAction.toggleUI: 'Скрыть/показать UI',
+      DoubleTapAction.toggleUI: 'Панели чтения',
       DoubleTapAction.addBookmark: 'Закладка',
       DoubleTapAction.searchInBook: 'Поиск',
       DoubleTapAction.disabled: 'Выкл',

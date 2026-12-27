@@ -33,7 +33,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get collectionsTitle => 'Коллекции';
 
   @override
-  String get annotationsTitle => 'Аннотации';
+  String get annotationsTitle => 'Отметки';
 
   @override
   String get statisticsTitle => 'Статистика';
@@ -63,7 +63,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get recentlyAdded => 'Недавно добавленные';
 
   @override
-  String get onlineCatalogs => 'Online Catalogs';
+  String get onlineCatalogs => 'Онлайн-каталоги';
 
   @override
   String get filterHint => 'Фильтр...';
@@ -247,7 +247,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsStorageModeNotSelected => 'Папка не выбрана';
 
   @override
-  String get settingsStorageManagement => 'Управление хранилищем';
+  String get settingsStorageManagement => 'Хранилище';
 
   @override
   String get settingsStorageManagementSub => 'Размер данных, очистка кеша';
@@ -320,7 +320,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsUnknown => 'Неизвестно';
 
   @override
-  String get storageTitle => 'Управление хранилищем';
+  String get storageTitle => 'Хранилище';
 
   @override
   String storageTotal(Object size) {
@@ -364,7 +364,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get storageCleanCacheSub => 'Файлы кеша старше 7 дней';
 
   @override
-  String get storageFindOrphans => 'Найти сиротские файлы';
+  String get storageFindOrphans => 'Найти лишние файлы';
 
   @override
   String get storageFindOrphansSub => 'Файлы книг без записи в БД';
@@ -392,11 +392,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String storageOrphansFound(Object count) {
-    return 'Найдено сиротских файлов: $count';
+    return 'Найдено лишних файлов: $count';
   }
 
   @override
-  String get storageNoOrphans => 'Сиротские файлы не найдены';
+  String get storageNoOrphans => 'Лишних файлов нет';
 
   @override
   String storageHeavyFound(Object count) {
@@ -432,4 +432,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String storageScanResult(Object imported, Object skipped) {
     return 'Импортировано: $imported, пропущено: $skipped';
   }
+
+  @override
+  String get findTitle => 'Найти';
+
+  @override
+  String get moreTitle => 'Ещё';
 }

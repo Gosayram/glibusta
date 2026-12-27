@@ -41,7 +41,7 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
                 if (!_showResults)
                   FilledButton(
                     onPressed: _answers.isEmpty ? null : () => setState(() => _showResults = true),
-                    child: const Text('Check'),
+                    child: const Text('Проверить'),
                   ),
                 if (_showResults)
                   TextButton(
@@ -49,7 +49,7 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
                       _answers.clear();
                       _showResults = false;
                     }),
-                    child: const Text('Reset'),
+                    child: const Text('Сбросить'),
                   ),
               ],
             ),
@@ -100,13 +100,12 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
     showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Fill in the blank'),
+        title: const Text('Заполните пропуск'),
         content: TextField(
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(
-            hintText: blank.expectedAnswer ?? 'Type your answer...',
-            border: const OutlineInputBorder(),
+            hintText: blank.expectedAnswer ?? 'Ваш ответ',
           ),
           onSubmitted: (value) {
             if (value.trim().isNotEmpty) {
@@ -118,7 +117,7 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+            child: const Text('Отмена'),
           ),
           FilledButton(
             onPressed: () {
@@ -127,7 +126,7 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
               }
               Navigator.of(ctx).pop();
             },
-            child: const Text('Submit'),
+            child: const Text('Готово'),
           ),
         ],
       ),
@@ -143,8 +142,12 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(
-              hasAnswer ? '✓ Answered' : '✗ Skipped',
-              style: TextStyle(color: hasAnswer ? Colors.green : Colors.orange),
+              hasAnswer ? '✓ Отвечено' : '✗ Пропущено',
+              style: TextStyle(
+                color: hasAnswer
+                    ? Theme.of(context).colorScheme.tertiary
+                    : Theme.of(context).colorScheme.error,
+              ),
             ),
           );
         }
@@ -156,10 +159,12 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
               Icon(
                 isCorrect ? Icons.check_circle : Icons.cancel,
                 size: 18,
-                color: isCorrect ? Colors.green : Colors.red,
+                color: isCorrect
+                    ? Theme.of(context).colorScheme.tertiary
+                    : Theme.of(context).colorScheme.error,
               ),
               const SizedBox(width: 8),
-              Text('Expected: ${blank.expectedAnswer}'),
+              Text('Правильно: ${blank.expectedAnswer}'),
             ],
           ),
         );

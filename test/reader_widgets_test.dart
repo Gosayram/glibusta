@@ -131,6 +131,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> openSettingsGroup(WidgetTester tester, String title) async {
+    final scrollable = find.byWidgetPredicate(
+      (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
+    );
+    await tester.scrollUntilVisible(find.text(title), 200, scrollable: scrollable.first);
+    await tester.ensureVisible(find.text(title));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> scrollSettingsUntilVisible(WidgetTester tester, Finder target) async {
     final scrollable = find.byWidgetPredicate(
       (widget) => widget is Scrollable && widget.axisDirection == AxisDirection.down,
@@ -180,10 +191,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Внешний вид'), findsOneWidget);
-      expect(find.text('Пресеты'), findsOneWidget);
-      expect(find.text('Тема контента'), findsOneWidget);
-      await scrollSettingsUntilVisible(tester, find.text('Шрифт'));
+      expect(find.text('Размер шрифта'), findsOneWidget);
+      expect(find.text('Цвет страницы'), findsOneWidget);
+      await openSettingsPage(tester, 'Текст');
+      expect(find.text('Готовые наборы'), findsOneWidget);
       expect(find.text('Шрифт'), findsOneWidget);
     });
 
@@ -193,13 +204,13 @@ void main() {
       await tester.pumpWidget(wrapInApp(const ReaderQuickSettingsSheet()));
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Сбросить настройки типографики'), findsOneWidget);
-      await scrollSettingsUntilVisible(tester, find.text('Размер шрифта'));
       final fontSizeSlider = tester.widget<Slider>(find.byType(Slider).first);
       expect(
         fontSizeSlider.semanticFormatterCallback?.call(18),
         'Размер шрифта 18 пунктов, от 10 до 40 пунктов',
       );
+      await openSettingsPage(tester, 'Текст');
+      expect(find.byTooltip('Сбросить настройки типографики'), findsOneWidget);
     });
 
     testWidgets('renders all 7 theme swatches', (tester) async {
@@ -208,8 +219,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Content themes and interface themes.
-      expect(find.text('Aa'), findsAtLeastNWidgets(2 * ReaderTheme.values.length));
+      expect(find.text('Aa'), findsAtLeastNWidgets(ReaderTheme.values.length));
+      await openSettingsGroup(tester, 'Цвет панелей');
+      expect(find.text('Aa'), findsAtLeastNWidgets(ReaderTheme.values.length));
     });
 
     testWidgets('renders all 2 font chips', (tester) async {
@@ -218,7 +230,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await scrollSettingsUntilVisible(tester, find.text('Literata'));
+      await openSettingsPage(tester, 'Текст');
       expect(find.text('Literata'), findsOneWidget);
       expect(find.text('Inter'), findsOneWidget);
     });
@@ -252,7 +264,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await openSettingsPage(tester, 'Жесты');
-      await scrollSettingsUntilVisible(tester, find.text('Тапы по углам'));
+      await openSettingsGroup(tester, 'Углы экрана');
+      await tester.ensureVisible(find.text('Тапы по углам'));
 
       final topLeft = find.byKey(const ValueKey('corner-tap-topLeft'));
       expect(
@@ -260,7 +273,9 @@ void main() {
         CornerTapAction.previousPage,
       );
 
-      await tester.tap(find.widgetWithText(TextButton, 'Сбросить'));
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'Сбросить').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Сбросить').first);
       await tester.pump();
 
       for (final corner in ReaderCorner.values) {
@@ -271,7 +286,7 @@ void main() {
         );
       }
       expect(
-        tester.widget<TextButton>(find.widgetWithText(TextButton, 'Сбросить')).onPressed,
+        tester.widget<TextButton>(find.widgetWithText(TextButton, 'Сбросить').first).onPressed,
         isNull,
       );
     });
@@ -291,7 +306,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await openSettingsPage(tester, 'Жесты');
-      await scrollSettingsUntilVisible(tester, find.text('Долгое нажатие по углам'));
+      await openSettingsGroup(tester, 'Углы экрана');
+      await tester.ensureVisible(find.text('Долгое нажатие по углам'));
 
       final topLeft = find.byKey(const ValueKey('corner-long-press-topLeft'));
       expect(
@@ -299,6 +315,8 @@ void main() {
         CornerLongPressAction.previousPage,
       );
 
+      await tester.ensureVisible(find.byKey(const ValueKey('reset-corner-long-press-actions')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('reset-corner-long-press-actions')));
       await tester.pump();
 
@@ -385,8 +403,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await openSettingsPage(tester, 'Режим');
-      await scrollSettingsUntilVisible(tester, find.text('День с: '));
+      await openSettingsGroup(tester, 'Смена темы по времени');
 
       expect(find.text('День с: '), findsOneWidget);
       expect(find.text('Ночь с: '), findsOneWidget);
@@ -401,8 +418,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await openSettingsPage(tester, 'Режим');
-      await scrollSettingsUntilVisible(tester, find.text('Авто-тема'));
+      await openSettingsGroup(tester, 'Смена темы по времени');
 
       expect(find.byType(DropdownButton<int>), findsNothing);
     });
@@ -486,21 +502,6 @@ void main() {
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
     });
 
-    testWidgets('displays settings icon', (tester) async {
-      await tester.pumpWidget(
-        wrapInApp(
-          const ReaderTopBar(
-            settings: ReaderSettings(),
-            bookTitle: 'Book',
-            onBack: SizedBox.new,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.byIcon(Icons.settings), findsOneWidget);
-    });
-
     testWidgets('keeps book metadata available to screen readers on compact widths', (
       tester,
     ) async {
@@ -521,7 +522,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Компактная книга'), findsNothing);
+      expect(find.text('Компактная книга'), findsOneWidget);
       expect(
         find.bySemanticsLabel('Книга: Компактная книга. Автор: Автор'),
         findsOneWidget,
@@ -531,6 +532,28 @@ void main() {
   });
 
   group('ReaderBottomBar', () {
+    testWidgets('opens contents and appearance', (tester) async {
+      final opened = <String>[];
+      await tester.pumpWidget(
+        wrapInApp(
+          ReaderBottomBar(
+            settings: const ReaderSettings(),
+            currentChapterIndex: 0,
+            totalChapters: 1,
+            scrollProgress: 0,
+            estimatedMinutesLeft: 0,
+            chapterTitle: '',
+            onToc: () => opened.add('toc'),
+            onAppearance: () => opened.add('appearance'),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Содержание'));
+      await tester.tap(find.text('Оформление'));
+      expect(opened, ['toc', 'appearance']);
+    });
+
     testWidgets('displays chapter info', (tester) async {
       await tester.pumpWidget(
         wrapInApp(
@@ -753,8 +776,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(Icons.chevron_left), findsNothing);
-      expect(find.byIcon(Icons.chevron_right), findsNothing);
+      // Opening a book applies its saved settings, so the mode is set after that.
+      ProviderScope.containerOf(
+        tester.element(find.byType(ReaderScreen)),
+      ).read(readerSettingsProvider.notifier).updateMode(ReaderMode.focus);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Предыдущая страница'), findsNothing);
+      expect(find.byTooltip('Следующая страница'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

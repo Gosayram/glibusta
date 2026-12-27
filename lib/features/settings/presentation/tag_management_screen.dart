@@ -100,7 +100,6 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
                 controller: nameController,
                 decoration: const InputDecoration(
                   labelText: 'Название',
-                  border: OutlineInputBorder(),
                 ),
                 autofocus: true,
               ),
@@ -150,7 +149,6 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
                 controller: nameController,
                 decoration: const InputDecoration(
                   labelText: 'Название',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 16),

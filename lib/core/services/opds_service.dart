@@ -1,189 +1,264 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xml/xml.dart';
 
-class OpdsCatalog {
-  const OpdsCatalog({
-    required this.id,
-    required this.name,
-    required this.url,
-    this.username,
-    this.password,
-    this.isBuiltIn = false,
-  });
+import '../../shared/models/book.dart';
+import '../config/app_settings.dart';
 
-  final String id;
+/// A library from the environment: an OPDS catalogue or a site for the browser.
+class LibraryLink {
+  const LibraryLink({required this.name, required this.url, this.searchTemplate});
+
   final String name;
   final String url;
-  final String? username;
-  final String? password;
-  final bool isBuiltIn;
 
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'url': url,
-    'username': username,
-    'password': password,
-    'isBuiltIn': isBuiltIn,
-  };
+  /// Search address with `{searchTerms}`, for catalogues that do not announce one.
+  final String? searchTemplate;
 
-  factory OpdsCatalog.fromJson(Map<String, dynamic> json) => OpdsCatalog(
-    id: json['id'] as String,
-    name: json['name'] as String,
-    url: json['url'] as String,
-    username: json['username'] as String?,
-    password: json['password'] as String?,
-    isBuiltIn: json['isBuiltIn'] as bool? ?? false,
-  );
+  String get host => Uri.parse(url).host.replaceFirst('www.', '');
+}
+
+/// Parses `Name|url|search template,Name|url`; broken items are skipped.
+List<LibraryLink> parseLibraryLinks(String raw) {
+  final links = <LibraryLink>[];
+  for (final item in raw.split(',')) {
+    final parts = item.split('|').map((part) => part.trim()).toList();
+    if (parts.length < 2) continue;
+    final uri = Uri.tryParse(parts[1]);
+    if (uri == null || !(uri.isScheme('https') || uri.isScheme('http')) || uri.host.isEmpty) {
+      continue;
+    }
+    links.add(
+      LibraryLink(
+        name: parts[0].isEmpty ? uri.host : parts[0],
+        url: parts[1],
+        searchTemplate: parts.length > 2 && parts[2].isNotEmpty ? parts[2] : null,
+      ),
+    );
+  }
+  return links;
 }
 
 class OpdsEntry {
   const OpdsEntry({
     required this.title,
-    required this.id,
     this.author,
-    this.summary,
     this.coverUrl,
-    this.downloadUrl,
-    this.contentType,
-    this.links = const [],
+    this.sectionUrl,
+    this.downloads = const {},
   });
 
   final String title;
-  final String id;
   final String? author;
-  final String? summary;
   final String? coverUrl;
-  final String? downloadUrl;
-  final String? contentType;
-  final List<OpdsLink> links;
+
+  /// Feed behind this entry, when it is a section and not a book.
+  final String? sectionUrl;
+  final Map<BookFormat, String> downloads;
 }
 
-class OpdsLink {
-  const OpdsLink({
-    required this.href,
-    required this.rel,
-    this.type,
-    this.title,
+class OpdsFeed {
+  const OpdsFeed({
+    required this.entries,
+    this.nextUrl,
+    this.searchTemplate,
+    this.searchDescriptionUrl,
   });
 
-  final String href;
-  final String rel;
-  final String? type;
-  final String? title;
+  final List<OpdsEntry> entries;
+  final String? nextUrl;
+  final String? searchTemplate;
+
+  /// OpenSearch document that holds the template when the feed itself does not.
+  final String? searchDescriptionUrl;
 }
+
+const _notFeed = FormatException('Это не OPDS-каталог');
+
+/// Parses an OPDS feed; addresses in it are resolved against [feedUrl].
+OpdsFeed parseOpdsFeed(String body, String feedUrl) {
+  // One catalogue prints server output after the feed, which breaks the parser.
+  const closing = '</feed>';
+  final end = body.lastIndexOf(closing);
+  final XmlElement root;
+  try {
+    root = XmlDocument.parse(end < 0 ? body : body.substring(0, end + closing.length)).rootElement;
+  } on Exception {
+    throw _notFeed;
+  }
+  if (root.name.local != 'feed') throw _notFeed;
+
+  String? nextUrl;
+  String? searchTemplate;
+  String? searchDescriptionUrl;
+  for (final link in root.findElements('link')) {
+    final href = link.getAttribute('href') ?? '';
+    switch (link.getAttribute('rel')) {
+      case 'next':
+        nextUrl = _resolve(feedUrl, href);
+      case 'search' when href.contains('{searchTerms}'):
+        searchTemplate ??= _resolveTemplate(feedUrl, href);
+      case 'search':
+        searchDescriptionUrl ??= _resolve(feedUrl, href);
+    }
+  }
+
+  return OpdsFeed(
+    entries: [for (final entry in root.findElements('entry')) _parseEntry(entry, feedUrl)],
+    nextUrl: nextUrl,
+    searchTemplate: searchTemplate,
+    searchDescriptionUrl: searchDescriptionUrl,
+  );
+}
+
+OpdsEntry _parseEntry(XmlElement entry, String feedUrl) {
+  String? cover;
+  String? thumbnail;
+  String? sectionUrl;
+  final downloads = <BookFormat, String>{};
+
+  for (final link in entry.findElements('link')) {
+    final rel = link.getAttribute('rel') ?? '';
+    final type = (link.getAttribute('type') ?? '').toLowerCase();
+    final url = _resolve(feedUrl, link.getAttribute('href') ?? '');
+    if (url == null) continue;
+
+    if (type.startsWith('image/')) {
+      if (rel.contains('thumbnail')) {
+        thumbnail ??= url;
+      } else {
+        cover ??= url;
+      }
+    } else if (type.contains('atom+xml')) {
+      if (!const {'related', 'self', 'alternate'}.contains(rel)) sectionUrl ??= url;
+    } else if (rel.isEmpty || rel.contains('acquisition')) {
+      // Buying, borrowing and samples do not give the book itself.
+      if (RegExp(r'/(buy|borrow|subscribe|sample)$').hasMatch(rel)) continue;
+      final format = _formatForMime(type);
+      if (format != null) downloads.putIfAbsent(format, () => url);
+    }
+  }
+
+  String? text(XmlElement? parent, String name) {
+    final value = parent?.getElement(name)?.innerText.trim() ?? '';
+    return value.isEmpty ? null : value;
+  }
+
+  return OpdsEntry(
+    title: text(entry, 'title') ?? 'Без названия',
+    author: text(entry.getElement('author'), 'name'),
+    coverUrl: thumbnail ?? cover,
+    sectionUrl: downloads.isEmpty ? sectionUrl : null,
+    downloads: downloads,
+  );
+}
+
+BookFormat? _formatForMime(String type) {
+  const formats = {
+    'fb2': BookFormat.fb2,
+    'fictionbook': BookFormat.fb2,
+    'epub': BookFormat.epub,
+    'mobi': BookFormat.mobi,
+    'azw3': BookFormat.azw3,
+    'pdf': BookFormat.pdf,
+    'djvu': BookFormat.djvu,
+    'rtf': BookFormat.rtf,
+    'text/plain': BookFormat.txt,
+    'wordprocessingml': BookFormat.docx,
+    'comicbook+zip': BookFormat.cbz,
+    'x-cbz': BookFormat.cbz,
+    'x-cbr': BookFormat.cbr,
+  };
+  for (final MapEntry(:key, :value) in formats.entries) {
+    if (type.contains(key)) return value;
+  }
+  return null;
+}
+
+/// Web address for [href], or null when it is not one (`data:`, `file:`).
+String? _resolve(String feedUrl, String href) {
+  if (href.trim().isEmpty) return null;
+  final base = Uri.parse(feedUrl);
+  final Uri uri;
+  try {
+    uri = base.resolve(href.trim());
+  } on FormatException {
+    return null;
+  }
+  if (uri.host.isEmpty) return null;
+  if (uri.isScheme('https')) return uri.toString();
+  if (!uri.isScheme('http')) return null;
+  // Some catalogues print http links on their https pages; Android blocks http.
+  return base.isScheme('https') && uri.host == base.host
+      ? uri.replace(scheme: 'https').toString()
+      : uri.toString();
+}
+
+/// Resolves a template without escaping its `{searchTerms}`.
+String? _resolveTemplate(String feedUrl, String href) => _resolve(
+  feedUrl,
+  href.replaceAll('{searchTerms}', 'SEARCHTERMS').replaceAll(RegExp(r'\{[^}]*\}'), ''),
+)?.replaceAll('SEARCHTERMS', '{searchTerms}');
+
+String searchUrl(String template, String query) =>
+    template.replaceAll('{searchTerms}', Uri.encodeQueryComponent(query));
 
 class OpdsService {
   OpdsService(this._dio);
 
   final Dio _dio;
 
-  Future<List<OpdsEntry>> fetchFeed(String url, {String? username, String? password}) async {
-    final response = await _dio.get<dynamic>(
-      url,
-      options: username != null
-          ? Options(
-              headers: {
-                'Authorization':
-                    'Basic ${base64Encode(utf8.encode('$username:${password ?? ''}'))}',
-              },
-            )
-          : null,
-    );
+  Future<OpdsFeed> fetchFeed(String url) async => parseOpdsFeed(await _get(url), url);
 
-    final data = response.data;
-    if (data == null || data.toString().isEmpty) {
-      throw StateError('Empty OPDS response from $url');
-    }
-    final xmlStr = data.toString();
-    final doc = XmlDocument.parse(xmlStr);
-    final entries = <OpdsEntry>[];
-
-    for (final entry in doc.findAllElements('entry')) {
-      final title = entry.findElements('title').firstOrNull?.innerText ?? '';
-      final id = entry.findElements('id').firstOrNull?.innerText ?? '';
-      final author = entry
-          .findElements('author')
-          .firstOrNull
-          ?.findElements('name')
-          .firstOrNull
-          ?.innerText;
-      final summary = entry.findElements('summary').firstOrNull?.innerText;
-      final content = entry.findElements('content').firstOrNull?.innerText;
-
-      String? coverUrl;
-      String? downloadUrl;
-      String? contentType;
-      final links = <OpdsLink>[];
-
-      for (final link in entry.findAllElements('link')) {
-        final href = link.getAttribute('href') ?? '';
-        final rel = link.getAttribute('rel') ?? '';
-        final type = link.getAttribute('type');
-        final title = link.getAttribute('title');
-
-        links.add(OpdsLink(href: href, rel: rel, type: type, title: title));
-
-        if (rel == 'http://opds-spec.org/image/thumbnail' || rel == 'http://opds-spec.org/cover') {
-          coverUrl = href;
-        }
-        if (rel == 'http://opds-spec.org/open-access' || rel.contains('download')) {
-          downloadUrl = href;
-          contentType = type;
+  /// The search address of [feed], or null when the catalogue has no search.
+  Future<String?> searchTemplate(OpdsFeed feed) async {
+    final description = feed.searchDescriptionUrl;
+    if (feed.searchTemplate != null || description == null) return feed.searchTemplate;
+    try {
+      final document = XmlDocument.parse(await _get(description));
+      for (final url in document.findAllElements('Url')) {
+        final template = url.getAttribute('template') ?? '';
+        if ((url.getAttribute('type') ?? '').contains('atom+xml') &&
+            template.contains('{searchTerms}')) {
+          return _resolveTemplate(description, template);
         }
       }
-
-      entries.add(
-        OpdsEntry(
-          title: title,
-          id: id,
-          author: author,
-          summary: summary ?? content,
-          coverUrl: coverUrl,
-          downloadUrl: downloadUrl,
-          contentType: contentType,
-          links: links,
-        ),
-      );
+    } on Exception {
+      // No usable description means no search; the catalogue itself still works.
     }
-
-    return entries;
+    return null;
   }
 
-  Future<List<OpdsEntry>> search(
-    String catalogUrl,
-    String query, {
-    String? username,
-    String? password,
-  }) async {
-    final separator = catalogUrl.contains('?') ? '&' : '?';
-    final searchUrl = '$catalogUrl${separator}search=${Uri.encodeComponent(query)}';
-    return fetchFeed(searchUrl, username: username, password: password);
+  Future<String> _get(String url) async {
+    final response = await _dio.get<List<int>>(
+      url,
+      options: Options(
+        responseType: ResponseType.bytes,
+        // One catalogue serves its feeds with 401; a page that is not a feed is
+        // rejected by the parser.
+        validateStatus: (status) => status != null && (status < 300 || status == 401),
+      ),
+    );
+    return utf8.decode(response.data ?? const [], allowMalformed: true);
   }
 }
 
-List<OpdsCatalog> builtInCatalogs(String baseUrl) {
-  final normalizedBaseUrl = baseUrl.endsWith('/')
-      ? baseUrl.substring(0, baseUrl.length - 1)
-      : baseUrl;
+/// The main source first, then `OPDS_CATALOGS` from the environment.
+final opdsCatalogsProvider = Provider<List<LibraryLink>>((ref) {
+  final baseUrl = ref.watch(appSettingsControllerProvider.select((s) => s.baseUrl));
   return [
-    OpdsCatalog(
-      id: 'flibusta_main',
-      name: 'Flibusta (Main)',
-      url: '$normalizedBaseUrl/opds',
-      isBuiltIn: true,
-    ),
-    OpdsCatalog(
-      id: 'flibusta_recent',
-      name: 'Flibusta (Recent)',
-      url: '$normalizedBaseUrl/opds/recent',
-      isBuiltIn: true,
-    ),
+    LibraryLink(name: 'Флибуста', url: Uri.parse(baseUrl).resolve('/opds').toString()),
+    ...parseLibraryLinks(dotenv.get('OPDS_CATALOGS', fallback: '')),
   ];
-}
+});
+
+/// Libraries without OPDS: `WEB_LIBRARIES` from the environment.
+final webLibrariesProvider = Provider<List<LibraryLink>>(
+  (ref) => parseLibraryLinks(dotenv.get('WEB_LIBRARIES', fallback: '')),
+);
 
 final opdsServiceProvider = Provider<OpdsService>((ref) {
   return OpdsService(

@@ -94,7 +94,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           decoration: const InputDecoration(
                             labelText: 'Имя пользователя',
                             prefixIcon: Icon(Icons.person),
-                            border: OutlineInputBorder(),
                           ),
                           textInputAction: TextInputAction.next,
                           validator: (value) {
@@ -114,7 +113,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           decoration: InputDecoration(
                             labelText: 'Пароль',
                             prefixIcon: const Icon(Icons.lock),
-                            border: const OutlineInputBorder(),
                             suffixIcon: IconButton(
                               icon: Icon(
                                 _obscurePassword ? Icons.visibility : Icons.visibility_off,
@@ -153,7 +151,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 24),
                   SizedBox(
                     height: 48,
-                    child: ElevatedButton(
+                    child: FilledButton(
                       onPressed: authAsync.isLoading ? null : _login,
                       child: authAsync.isLoading
                           ? const SizedBox(

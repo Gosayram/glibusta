@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
@@ -20,10 +19,13 @@ import '../../../core/platform/file_picker_service.dart';
 import '../../../core/services/background_task_provider.dart';
 import '../../../core/services/tag_service.dart';
 import '../../../core/services/task_queue_service.dart';
+import '../../../core/theme/app_radius.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/widgets/book_card.dart';
+import '../../../shared/widgets/book_card_skeleton.dart';
 import '../../../shared/widgets/book_cover_image.dart';
 import '../../../shared/widgets/book_drop_zone.dart';
+import '../../../shared/widgets/book_list_item.dart';
 import '../../../shared/widgets/error_state_widget.dart';
 import '../../../shared/widgets/restorable_scroll_view.dart';
 import '../../collections/presentation/user_collections_provider.dart';
@@ -42,6 +44,19 @@ import 'pinned_books_provider.dart';
 part 'library_screen.g.dart';
 
 const _pageSize = 50;
+
+const _gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+  maxCrossAxisExtent: 200,
+  mainAxisSpacing: 20,
+  crossAxisSpacing: 16,
+  childAspectRatio: 0.54,
+);
+const _compactGridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+  maxCrossAxisExtent: 130,
+  mainAxisSpacing: 16,
+  crossAxisSpacing: 12,
+  childAspectRatio: 0.48,
+);
 
 @riverpod
 Future<List<Book>> libraryBooks(Ref ref) async {
@@ -155,6 +170,54 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
+  /// Loaded books that pass the filters the database query does not apply.
+  List<Book> get _visibleBooks {
+    var books = _loadedBooks;
+    if (_selectedCollectionId != null) {
+      books = books.where((b) => _collectionBookIds.contains(b.id)).toList();
+    }
+    if (_statusFilter != null) {
+      books = books.where((b) => b.readingStatus == _statusFilter).toList();
+    }
+    return _sort == LibrarySort.author ? sortLibraryBooks(books, _sort) : books;
+  }
+
+  bool get _hasFilters =>
+      _selectedCollectionId != null ||
+      _statusFilter != null ||
+      _selectedFormat != null ||
+      _searchQuery.trim().isNotEmpty;
+
+  void _reload([VoidCallback? change]) {
+    setState(() {
+      change?.call();
+      _resetPagination();
+    });
+    unawaited(_loadNextPage());
+  }
+
+  void _clearFilters() => _reload(() {
+    _selectedCollectionId = null;
+    _selectedCollectionName = null;
+    _collectionBookIds = {};
+    _statusFilter = null;
+    _selectedFormat = null;
+    _isSearchOpen = false;
+    _searchQuery = '';
+    _searchController.clear();
+  });
+
+  Future<void> _openBook(String id) async {
+    if (_openingBookId == id) return;
+    _openingBookId = id;
+    try {
+      await context.push('/reader/$id');
+    } finally {
+      _openingBookId = null;
+      if (mounted) ref.invalidate(continueReadingProvider);
+    }
+  }
+
   void _invalidateAndReload(WidgetRef ref) {
     setState(() => _resetPagination());
     unawaited(_loadNextPage());
@@ -162,12 +225,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The list is loaded in pages, so a change made elsewhere has to reload it.
+    ref.listen(libraryBooksProvider, (previous, next) {
+      if ((previous?.hasValue ?? false) && next.hasValue && !next.isLoading) _reload();
+    });
     final hasRunningTasks = ref.watch(
       backgroundTaskProvider.select(
         (tasks) => tasks.any((t) => t.status == BackgroundTaskStatus.running),
       ),
     );
-    final selectedCollectionId = _selectedCollectionId;
 
     if (_loadedBooks.isEmpty && !_isLoadingMore && _paginationError == null) {
       unawaited(_loadNextPage());
@@ -175,6 +241,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
     return Scaffold(
       appBar: _selectionMode ? _buildSelectionAppBar(ref) : _buildNormalAppBar(ref),
+      floatingActionButton: _showTrash || _selectionMode
+          ? null
+          : FloatingActionButton(
+              // The default tag flies into buttons of other screens and leaves this one hidden.
+              heroTag: null,
+              tooltip: 'Добавить книги',
+              onPressed: () => _showImportSheet(context, ref),
+              child: const Icon(Icons.add),
+            ),
       body: Column(
         children: [
           if (hasRunningTasks)
@@ -188,47 +263,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
             ),
-          if (selectedCollectionId != null)
-            Material(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.collections_bookmark_outlined,
-                      size: 16,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _selectedCollectionName ?? 'Коллекция',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 16),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () {
-                        setState(() {
-                          _selectedCollectionId = null;
-                          _selectedCollectionName = null;
-                        });
-                        _resetPagination();
-                        unawaited(_loadNextPage());
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          if (!_showTrash) _buildFormatFilterBar(context),
+          if (!_showTrash) _buildFilterBar(context),
           Expanded(
             child: _showTrash
                 ? _buildTrashView(context, ref)
@@ -265,36 +300,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return Skeletonizer.zone(
         child: GridView.builder(
           padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 16,
-            crossAxisSpacing: 16,
-            childAspectRatio: 0.75,
-          ),
+          gridDelegate: _gridDelegate,
           itemCount: 6,
-          itemBuilder: (_, _) => const Card(
-            child: ListTile(
-              leading: Bone.circle(size: 48),
-              title: Bone(width: 120, height: 12),
-              subtitle: Bone(width: 80, height: 12),
-            ),
-          ),
+          itemBuilder: (_, _) => const BookCardSkeleton(),
         ),
       );
     }
 
-    var filtered = _loadedBooks;
-    if (_selectedCollectionId != null) {
-      filtered = filtered.where((b) => _collectionBookIds.contains(b.id)).toList();
-    }
-    if (_statusFilter != null) {
-      filtered = filtered.where((b) => b.readingStatus == _statusFilter).toList();
-    }
-    if (_sort == LibrarySort.author) {
-      filtered = sortLibraryBooks(filtered, _sort);
-    }
-
-    return _buildBooksGrid(context, ref, filtered);
+    return _buildBooksGrid(context, ref, _visibleBooks);
   }
 
   PreferredSizeWidget _buildNormalAppBar(WidgetRef ref) {
@@ -307,7 +320,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               focusNode: _searchFocusNode,
               autofocus: true,
               decoration: const InputDecoration(
-                hintText: 'Поиск в библиотеке...',
+                hintText: 'Название или автор',
+                filled: false,
                 border: InputBorder.none,
               ),
               onChanged: (value) {
@@ -350,52 +364,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               });
             },
           ),
-          IconButton(
-            icon: Icon(
-              _viewModeIcon(
-                switch (ref.watch(libraryViewModeProvider)) {
-                  AsyncData(:final value) => value,
-                  _ => LibraryViewMode.grid,
-                },
-              ),
-            ),
-            tooltip: 'Вид',
-            onPressed: () => ref.read(libraryViewModeProvider.notifier).cycle(),
-          ),
-          PopupMenuButton<LibrarySort>(
-            icon: const Icon(Icons.sort),
-            tooltip: 'Сортировка: ${_sort.label}',
-            initialValue: _sort,
-            onSelected: (sort) {
-              setState(() {
-                _sort = sort;
-                _resetPagination();
-              });
-              unawaited(_loadNextPage());
-            },
-            itemBuilder: (context) => [
-              for (final sort in LibrarySort.values)
-                CheckedPopupMenuItem(
-                  value: sort,
-                  checked: sort == _sort,
-                  child: Text(sort.label),
-                ),
-            ],
-          ),
-          IconButton(
-            icon: Icon(
-              _selectedCollectionId != null
-                  ? Icons.collections_bookmark
-                  : Icons.collections_bookmark_outlined,
-            ),
-            tooltip: 'Коллекция',
-            onPressed: () => _showCollectionFilterSheet(context, ref),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            tooltip: 'Корзина',
-            onPressed: () => setState(() => _showTrash = true),
-          ),
+          _buildViewMenu(),
         ],
         if (_showTrash)
           IconButton(
@@ -403,11 +372,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             tooltip: 'Очистить корзину',
             onPressed: () => _purgeTrash(context, ref),
           ),
-        IconButton(
-          icon: const Icon(Icons.add),
-          tooltip: 'Добавить книги',
-          onPressed: () => _showImportSheet(context, ref),
-        ),
       ],
     );
   }
@@ -440,112 +404,104 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  IconData _viewModeIcon(LibraryViewMode mode) {
-    switch (mode) {
-      case LibraryViewMode.grid:
-        return Icons.grid_view;
-      case LibraryViewMode.list:
-        return Icons.view_list;
-      case LibraryViewMode.compact:
-        return Icons.view_compact;
-    }
-  }
+  /// View, order and trash: things changed rarely share one menu.
+  Widget _buildViewMenu() {
+    final viewMode = ref.watch(libraryViewModeProvider).value ?? LibraryViewMode.grid;
 
-  Widget _buildFormatFilterBar(BuildContext context) {
-    final formats = [
-      (null, 'Все'),
-      ('epub', 'EPUB'),
-      ('fb2', 'FB2'),
-      ('pdf', 'PDF'),
-      ('mobi', 'MOBI'),
-      ('txt', 'TXT'),
-      ('djvu', 'DJVU'),
-      ('docx', 'DOCX'),
-      ('cbz', 'CBZ'),
-    ];
+    Widget item(String label, {required bool selected, required VoidCallback onPressed}) =>
+        MenuItemButton(
+          leadingIcon: Icon(selected ? Icons.check : null),
+          onPressed: onPressed,
+          child: Text(label),
+        );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 48,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            itemCount: formats.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (_, index) {
-              final (formatValue, label) = formats[index];
-              final isSelected = _selectedFormat == formatValue;
-              return FilterChip(
-                label: Text(label),
-                selected: isSelected,
-                onSelected: (_) {
-                  setState(() {
-                    _selectedFormat = formatValue;
-                    _resetPagination();
-                  });
-                  unawaited(_loadNextPage());
-                },
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              );
+    return MenuAnchor(
+      builder: (_, menu, _) => IconButton(
+        icon: const Icon(Icons.more_vert),
+        tooltip: 'Вид и порядок',
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+      menuChildren: [
+        for (final mode in LibraryViewMode.values)
+          item(
+            switch (mode) {
+              LibraryViewMode.grid => 'Крупные обложки',
+              LibraryViewMode.list => 'Список',
+              LibraryViewMode.compact => 'Мелкие обложки',
             },
+            selected: mode == viewMode,
+            onPressed: () => ref.read(libraryViewModeProvider.notifier).setMode(mode),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              FilterChip(
-                label: const Text('Непрочитано'),
-                selected: _statusFilter == ReadingStatus.none,
-                onSelected: (_) {
-                  setState(() {
-                    _statusFilter = _statusFilter == ReadingStatus.none ? null : ReadingStatus.none;
-                    _resetPagination();
-                  });
-                  unawaited(_loadNextPage());
-                },
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              FilterChip(
-                label: const Text('Читаю'),
-                selected: _statusFilter == ReadingStatus.reading,
-                onSelected: (_) {
-                  setState(() {
-                    _statusFilter = _statusFilter == ReadingStatus.reading
-                        ? null
-                        : ReadingStatus.reading;
-                    _resetPagination();
-                  });
-                  unawaited(_loadNextPage());
-                },
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              FilterChip(
-                label: const Text('Прочитано'),
-                selected: _statusFilter == ReadingStatus.finished,
-                onSelected: (_) {
-                  setState(() {
-                    _statusFilter = _statusFilter == ReadingStatus.finished
-                        ? null
-                        : ReadingStatus.finished;
-                    _resetPagination();
-                  });
-                  unawaited(_loadNextPage());
-                },
-                visualDensity: VisualDensity.compact,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ],
+        const Divider(),
+        for (final sort in LibrarySort.values)
+          item(
+            sort.label,
+            selected: sort == _sort,
+            onPressed: () => _reload(() => _sort = sort),
           ),
+        const Divider(),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.delete_outline),
+          onPressed: () => setState(() => _showTrash = true),
+          child: const Text('Корзина'),
         ),
       ],
+    );
+  }
+
+  Widget _buildFilterBar(BuildContext context) {
+    const statuses = [
+      (ReadingStatus.reading, 'Читаю'),
+      (ReadingStatus.none, 'Непрочитано'),
+      (ReadingStatus.finished, 'Прочитано'),
+    ];
+    const formats = ['epub', 'fb2', 'pdf', 'mobi', 'txt', 'djvu', 'docx', 'cbz'];
+
+    final chips = <Widget>[
+      if (_hasFilters)
+        ActionChip(
+          avatar: const Icon(Icons.close),
+          label: const Text('Сбросить'),
+          onPressed: _clearFilters,
+        ),
+      for (final (status, label) in statuses)
+        FilterChip(
+          label: Text(label),
+          selected: _statusFilter == status,
+          onSelected: (on) => _reload(() => _statusFilter = on ? status : null),
+        ),
+      MenuAnchor(
+        builder: (_, menu, _) => FilterChip(
+          label: Text(_selectedFormat?.toUpperCase() ?? 'Формат'),
+          deleteIcon: const Icon(Icons.arrow_drop_down),
+          deleteButtonTooltipMessage: 'Выбрать формат',
+          onDeleted: () => menu.isOpen ? menu.close() : menu.open(),
+          selected: _selectedFormat != null,
+          onSelected: (_) => menu.isOpen ? menu.close() : menu.open(),
+        ),
+        menuChildren: [
+          for (final format in [null, ...formats])
+            MenuItemButton(
+              leadingIcon: Icon(format == _selectedFormat ? Icons.check : null),
+              onPressed: () => _reload(() => _selectedFormat = format),
+              child: Text(format?.toUpperCase() ?? 'Любой'),
+            ),
+        ],
+      ),
+      FilterChip(
+        label: Text(_selectedCollectionName ?? 'Коллекция'),
+        deleteIcon: const Icon(Icons.arrow_drop_down),
+        deleteButtonTooltipMessage: 'Выбрать коллекцию',
+        onDeleted: () => _showCollectionFilterSheet(context, ref),
+        selected: _selectedCollectionId != null,
+        onSelected: (_) => _showCollectionFilterSheet(context, ref),
+      ),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Row(spacing: 8, children: chips),
     );
   }
 
@@ -570,7 +526,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Future<void> _selectCollection(String? collectionId, String? collectionName) async {
     if (collectionId == null) {
-      setState(() {
+      _reload(() {
         _selectedCollectionId = null;
         _selectedCollectionName = null;
         _collectionBookIds = {};
@@ -579,20 +535,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
     final db = ref.read(databaseProvider);
     final books = await db.collectionDao.getBooksInCollection(collectionId);
-    if (mounted) {
-      setState(() {
-        _selectedCollectionId = collectionId;
-        _selectedCollectionName = collectionName;
-        _collectionBookIds = books.map((b) => b.id).toSet();
-      });
-    }
+    if (!mounted) return;
+    _reload(() {
+      _selectedCollectionId = collectionId;
+      _selectedCollectionName = collectionName;
+      _collectionBookIds = books.map((b) => b.id).toSet();
+    });
   }
 
   void _selectAllBooks() {
     setState(() {
       _selectedBookIds
         ..clear()
-        ..addAll(_loadedBooks.map((Book b) => b.id));
+        ..addAll(_visibleBooks.map((b) => b.id));
     });
   }
 
@@ -1239,52 +1194,65 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _buildBooksGrid(BuildContext context, WidgetRef ref, List<Book> books) {
-    if (books.isEmpty && !_isLoadingMore) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.library_books_outlined,
-                size: 80,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+    if (books.isEmpty && !_isLoadingMore && !(_hasMore && _hasFilters)) {
+      final filtered = _hasFilters;
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    filtered ? Icons.filter_alt_off_outlined : Icons.auto_stories_outlined,
+                    size: 56,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    filtered ? 'Под эти условия книг нет' : 'Ваша библиотека пуста',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    filtered
+                        ? 'Измените фильтры или запрос'
+                        : 'Откройте файл с устройства или найдите книгу в каталоге',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  if (filtered)
+                    FilledButton.tonal(
+                      onPressed: _clearFilters,
+                      child: const Text('Сбросить фильтры'),
+                    )
+                  else ...[
+                    FilledButton.icon(
+                      onPressed: () => _importBook(context, ref),
+                      icon: const Icon(Icons.file_open_outlined),
+                      label: const Text('Импорт файла'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () {
+                        final shell = StatefulNavigationShell.of(context);
+                        shell.goBranch(1, initialLocation: true);
+                      },
+                      child: const Text('Перейти в каталог'),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Ваша библиотека пуста',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Добавьте книги через импорт или скачивание',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontSize: 14,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: () => _importBook(context, ref),
-                icon: const Icon(Icons.file_upload_outlined),
-                label: const Text('Импорт файла'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () {
-                  final shell = StatefulNavigationShell.of(context);
-                  shell.goBranch(2, initialLocation: true);
-                },
-                icon: const Icon(Icons.explore_outlined),
-                label: const Text('OPDS каталог'),
-              ),
-            ],
+            ),
           ),
-        ).animate().fadeIn(duration: 250.ms),
+        ),
       );
     }
 
@@ -1304,134 +1272,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return RestorableCustomScrollView(
       restorationId: 'library-books-scroll',
       slivers: [
-        if (continueBooks.isNotEmpty) ...[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            sliver: SliverToBoxAdapter(
-              child: Text(
-                'Продолжить чтение',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
+        if (continueBooks.isNotEmpty && !_hasFilters) ...[
+          _sectionTitle('Продолжить чтение'),
           SliverToBoxAdapter(
-            child: SizedBox(
-              height: 200,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: continueBooks.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
-                itemBuilder: (_, index) {
-                  final item = continueBooks[index];
-                  return _ContinueReadingCard(
-                    item: item,
-                    onTap: () {
-                      if (_openingBookId == item.book.id) return;
-                      _openingBookId = item.book.id;
-                      unawaited(
-                        context
-                            .push('/reader/${item.book.id}')
-                            .then((_) {
-                              if (mounted) _openingBookId = null;
-                            })
-                            .catchError((_) {
-                              if (mounted) _openingBookId = null;
-                            }),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 8)),
-        ],
-        if (pinnedBooksList.isNotEmpty) ...[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            sliver: SliverToBoxAdapter(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
+                spacing: 12,
                 children: [
-                  Icon(
-                    Icons.push_pin,
-                    size: 16,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Закреплённые',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
+                  for (final item in continueBooks)
+                    _ContinueReadingCard(item: item, onTap: () => _openBook(item.book.id)),
                 ],
               ),
             ),
           ),
+        ],
+        if (pinnedBooksList.isNotEmpty) ...[
+          _sectionTitle('Закреплённые'),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 180,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.62,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final book = pinnedBooksList[index];
-                  return _wrapWithSelection(
-                    context,
-                    ref,
-                    book,
-                    BookCard(
-                      key: ValueKey(book.id),
-                      book: book,
-                      onTap: _selectionMode
-                          ? () => _toggleSelection(book.id)
-                          : () {
-                              if (_openingBookId == book.id) return;
-                              _openingBookId = book.id;
-                              unawaited(
-                                context
-                                    .push('/reader/${book.id}')
-                                    .then((_) {
-                                      if (mounted) _openingBookId = null;
-                                    })
-                                    .catchError((_) {
-                                      if (mounted) _openingBookId = null;
-                                    }),
-                              );
-                            },
-                      onLongPress: _selectionMode ? null : () => _enterSelectionMode(book.id),
-                      onEditMetadata: () => _showEditMetadata(context, ref, book),
-                      onAddToCollection: () => _showCollectionPicker(context, ref, book),
-                    ),
-                  );
-                },
-                childCount: pinnedBooksList.length,
-              ),
-            ),
+            sliver: _buildBookSliver(context, ref, pinnedBooksList),
           ),
-          const SliverPadding(padding: EdgeInsets.only(bottom: 8)),
         ],
+        if ((continueBooks.isNotEmpty && !_hasFilters) || pinnedBooksList.isNotEmpty)
+          _sectionTitle('Все книги')
+        else
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-          sliver: SliverToBoxAdapter(
-            child: Text(
-              pinnedBooksList.isNotEmpty ? 'Все книги' : '',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          // Room for the button floating over the last row.
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
           sliver: _buildBookSliver(context, ref, unpinnedBooks),
         ),
         if (_hasMore)
@@ -1460,142 +1330,62 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  Widget _sectionTitle(String title) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+    sliver: SliverToBoxAdapter(
+      child: Semantics(
+        header: true,
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    ),
+  );
+
   Widget _buildBookSliver(BuildContext context, WidgetRef ref, List<Book> books) {
-    final viewMode = switch (ref.watch(libraryViewModeProvider)) {
-      AsyncData(:final value) => value,
-      _ => LibraryViewMode.grid,
-    };
-    switch (viewMode) {
-      case LibraryViewMode.grid:
-        return SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 180,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.62,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => _wrapWithSelection(
-              context,
-              ref,
-              books[index],
-              BookCard(
-                key: ValueKey(books[index].id),
-                book: books[index],
-                onTap: _selectionMode
-                    ? () => _toggleSelection(books[index].id)
-                    : () {
-                        if (_openingBookId == books[index].id) return;
-                        _openingBookId = books[index].id;
-                        unawaited(
-                          context
-                              .push('/reader/${books[index].id}')
-                              .then((_) {
-                                if (mounted) _openingBookId = null;
-                              })
-                              .catchError((_) {
-                                if (mounted) _openingBookId = null;
-                              }),
-                        );
-                      },
-                onLongPress: _selectionMode ? null : () => _enterSelectionMode(books[index].id),
-                onEditMetadata: () => _showEditMetadata(context, ref, books[index]),
-                onAddToCollection: () => _showCollectionPicker(context, ref, books[index]),
-              ),
+    final viewMode = ref.watch(libraryViewModeProvider).value ?? LibraryViewMode.grid;
+
+    void onTap(Book book) =>
+        _selectionMode ? _toggleSelection(book.id) : unawaited(_openBook(book.id));
+
+    if (viewMode == LibraryViewMode.list) {
+      return SliverList.builder(
+        itemCount: books.length,
+        itemBuilder: (context, index) {
+          final book = books[index];
+          return _wrapWithSelection(
+            context,
+            ref,
+            book,
+            BookListItem(
+              key: ValueKey(book.id),
+              book: book,
+              onTap: () => onTap(book),
+              onLongPress: _selectionMode ? null : () => _enterSelectionMode(book.id),
             ),
-            childCount: books.length,
-          ),
-        );
-      case LibraryViewMode.list:
-        return SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final book = books[index];
-              return _wrapWithSelection(
-                context,
-                ref,
-                book,
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: SizedBox(
-                      width: 48,
-                      height: 68,
-                      child: BookCoverImage(
-                        book: book,
-                        memCacheWidth: 96,
-                        memCacheHeight: 136,
-                      ),
-                    ),
-                    title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    subtitle: book.authorNames.isNotEmpty
-                        ? Text(book.authorNames.join(', '))
-                        : null,
-                    onTap: _selectionMode
-                        ? () => _toggleSelection(book.id)
-                        : () {
-                            if (_openingBookId == book.id) return;
-                            _openingBookId = book.id;
-                            unawaited(
-                              context
-                                  .push('/reader/${books[index].id}')
-                                  .then((_) {
-                                    if (mounted) _openingBookId = null;
-                                  })
-                                  .catchError((_) {
-                                    if (mounted) _openingBookId = null;
-                                  }),
-                            );
-                          },
-                    onLongPress: _selectionMode ? null : () => _enterSelectionMode(book.id),
-                  ),
-                ),
-              );
-            },
-            childCount: books.length,
-          ),
-        );
-      case LibraryViewMode.compact:
-        return SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 120,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.55,
-          ),
-          delegate: SliverChildBuilderDelegate(
-            (context, index) => _wrapWithSelection(
-              context,
-              ref,
-              books[index],
-              BookCard(
-                key: ValueKey(books[index].id),
-                book: books[index],
-                onTap: _selectionMode
-                    ? () => _toggleSelection(books[index].id)
-                    : () {
-                        if (_openingBookId == books[index].id) return;
-                        _openingBookId = books[index].id;
-                        unawaited(
-                          context
-                              .push('/reader/${books[index].id}')
-                              .then((_) {
-                                if (mounted) _openingBookId = null;
-                              })
-                              .catchError((_) {
-                                if (mounted) _openingBookId = null;
-                              }),
-                        );
-                      },
-                onLongPress: _selectionMode ? null : () => _enterSelectionMode(books[index].id),
-                onEditMetadata: () => _showEditMetadata(context, ref, books[index]),
-                onAddToCollection: () => _showCollectionPicker(context, ref, books[index]),
-              ),
-            ),
-            childCount: books.length,
-          ),
-        );
+          );
+        },
+      );
     }
+
+    return SliverGrid.builder(
+      gridDelegate: viewMode == LibraryViewMode.compact ? _compactGridDelegate : _gridDelegate,
+      itemCount: books.length,
+      itemBuilder: (context, index) {
+        final book = books[index];
+        return _wrapWithSelection(
+          context,
+          ref,
+          book,
+          BookCard(
+            key: ValueKey(book.id),
+            book: book,
+            onTap: () => onTap(book),
+            onLongPress: _selectionMode ? null : () => _enterSelectionMode(book.id),
+            onEditMetadata: () => _showEditMetadata(context, ref, book),
+            onAddToCollection: () => _showCollectionPicker(context, ref, book),
+          ),
+        );
+      },
+    );
   }
 
   Widget _wrapWithSelection(
@@ -1705,7 +1495,7 @@ class _TagPickerSheetState extends ConsumerState<_TagPickerSheet> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.label_off, size: 48, color: Colors.grey),
+                          const Icon(Icons.label_off, size: 48),
                           const SizedBox(height: 16),
                           const Text('Нет тегов'),
                           const SizedBox(height: 8),
@@ -1849,7 +1639,6 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
                   controller: _titleController,
                   decoration: const InputDecoration(
                     labelText: 'Название',
-                    border: OutlineInputBorder(),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
@@ -1864,7 +1653,6 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
                   decoration: const InputDecoration(
                     labelText: 'Автор',
                     hintText: 'Иванов, Петров',
-                    border: OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1872,7 +1660,6 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
                   controller: _descriptionController,
                   decoration: const InputDecoration(
                     labelText: 'Описание',
-                    border: OutlineInputBorder(),
                   ),
                   maxLines: 3,
                 ),
@@ -2091,7 +1878,6 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
                           const Icon(
                             Icons.collections_bookmark_outlined,
                             size: 48,
-                            color: Colors.grey,
                           ),
                           const SizedBox(height: 16),
                           const Text('Нет коллекций'),
@@ -2177,7 +1963,6 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
             hintText: 'Название коллекции',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -2234,40 +2019,69 @@ class _ContinueReadingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: SizedBox(
-        width: 120,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: BookCoverImage(
-                  book: item.book,
-                  memCacheWidth: 240,
-                  memCacheHeight: 360,
+    final book = item.book;
+    final percent = '${(item.progress * 100).round()}%';
+
+    return SizedBox(
+      width: 300,
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: theme.colorScheme.surfaceContainer,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  // The same cover is in the grid below: two heroes would clash.
+                  child: SizedBox(
+                    width: 72,
+                    height: 108,
+                    child: BookCoverImage(book: book, memCacheWidth: 216, useHero: false),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        book.title.isNotEmpty ? book.title : 'Без названия',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      if (book.displayAuthor.isNotEmpty)
+                        Text(
+                          book.displayAuthor,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      Row(
+                        spacing: 12,
+                        children: [
+                          Expanded(
+                            child: LinearProgressIndicator(
+                              value: item.progress,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          Text(percent, style: theme.textTheme.labelMedium),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            LinearProgressIndicator(
-              value: item.progress,
-              minHeight: 3,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(2),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              item.book.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

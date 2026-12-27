@@ -1,9 +1,7 @@
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/format_utils.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/error_state_widget.dart';
@@ -42,41 +40,35 @@ class DownloadsScreen extends ConsumerWidget {
       body: downloadsAsync.when(
         data: (List<DownloadTask> downloads) {
           if (downloads.isEmpty) {
+            final theme = Theme.of(context);
             return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.download_done,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Нет загрузок',
-                    style: TextStyle(
-                      fontSize: 18,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.download_outlined, size: 56, color: theme.colorScheme.primary),
+                    const SizedBox(height: 16),
+                    Text('Загрузок пока нет', style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Здесь появятся книги, которые вы скачаете из каталога',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Скачайте книги из каталога',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontSize: 13,
+                    const SizedBox(height: 24),
+                    FilledButton.tonal(
+                      onPressed: () {
+                        final shell = StatefulNavigationShell.of(context);
+                        shell.goBranch(1, initialLocation: true);
+                      },
+                      child: const Text('Перейти в каталог'),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton.tonal(
-                    onPressed: () {
-                      final shell = StatefulNavigationShell.of(context);
-                      shell.goBranch(2, initialLocation: true);
-                    },
-                    child: const Text('Перейти в каталог'),
-                  ),
-                ],
-              ).animate().fadeIn(duration: 250.ms),
+                  ],
+                ),
+              ),
             );
           }
 
@@ -108,108 +100,96 @@ class DownloadTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final queue = ref.read(downloadQueueProvider);
+    final title = task.bookTitle ?? '';
+    final total = task.totalBytes ?? 0;
+    final inProgress =
+        task.status == DownloadStatus.running || task.status == DownloadStatus.paused;
+    final failed = task.status == DownloadStatus.failed;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: task.status == DownloadStatus.completed && task.bookId.isNotEmpty
-            ? () => context.push('/reader/${task.bookId}')
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    _statusIcon(task.status),
-                    size: 20,
-                    color: _statusColor(context, task.status),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      task.bookTitle ?? task.sourceUrl.split('/').last,
-                      style: theme.textTheme.bodyMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    task.format.name.toUpperCase(),
-                    style: theme.textTheme.labelSmall,
-                  ),
-                ],
-              ),
-              if (task.status == DownloadStatus.running ||
-                  task.status == DownloadStatus.paused) ...[
-                const SizedBox(height: 8),
-                LinearProgressIndicator(
-                  value: task.totalBytes != null && task.totalBytes! > 0
-                      ? (task.downloadedBytes ?? 0) / task.totalBytes!
-                      : null,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${formatBytes(task.downloadedBytes ?? 0)} / ${formatBytes(task.totalBytes ?? 0)}',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (task.status == DownloadStatus.running)
-                    IconButton(
-                      icon: const Icon(Icons.pause, size: 20),
-                      onPressed: () => queue.pause(task.id),
-                    ),
-                  if (task.status == DownloadStatus.paused)
-                    IconButton(
-                      icon: const Icon(Icons.play_arrow, size: 20),
-                      onPressed: () => queue.resume(task.id),
-                    ),
-                  if (task.status != DownloadStatus.canceled &&
-                      task.status != DownloadStatus.completed)
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      onPressed: () => queue.cancel(task.id),
-                    ),
-                  IconButton(
-                    icon: const Icon(Icons.delete, size: 20),
-                    onPressed: () => queue.remove(task.id),
-                  ),
-                ],
-              ),
-            ],
+    return ListTile(
+      onTap: task.status == DownloadStatus.completed && task.bookId.isNotEmpty
+          ? () => context.push('/reader/${task.bookId}')
+          : null,
+      leading: CircleAvatar(
+        backgroundColor: failed ? scheme.errorContainer : scheme.secondaryContainer,
+        foregroundColor: failed ? scheme.onErrorContainer : scheme.onSecondaryContainer,
+        child: Icon(_statusIcon(task.status), size: 20),
+      ),
+      title: Text(
+        title.isNotEmpty ? title : Uri.decodeComponent(task.sourceUrl.split('/').last),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              task.format.name.toUpperCase(),
+              _statusLabel(task.status),
+              if (inProgress && total > 0)
+                '${formatBytes(task.downloadedBytes ?? 0)} из ${formatBytes(total)}',
+            ].join(' · '),
+            style: TextStyle(color: failed ? scheme.error : null),
           ),
-        ),
+          if (inProgress)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(
+                value: total > 0 ? (task.downloadedBytes ?? 0) / total : null,
+              ),
+            ),
+        ],
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (task.status == DownloadStatus.running)
+            IconButton(
+              icon: const Icon(Icons.pause),
+              tooltip: 'Приостановить',
+              onPressed: () => queue.pause(task.id),
+            ),
+          if (task.status == DownloadStatus.paused)
+            IconButton(
+              icon: const Icon(Icons.play_arrow),
+              tooltip: 'Продолжить',
+              onPressed: () => queue.resume(task.id),
+            ),
+          if (inProgress || task.status == DownloadStatus.queued)
+            IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Отменить',
+              onPressed: () => queue.cancel(task.id),
+            )
+          else
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Убрать из списка',
+              onPressed: () => queue.remove(task.id),
+            ),
+        ],
       ),
     );
   }
 
-  IconData _statusIcon(DownloadStatus status) {
-    return switch (status) {
-      DownloadStatus.queued => Icons.hourglass_empty,
-      DownloadStatus.running => Icons.download,
-      DownloadStatus.paused => Icons.pause,
-      DownloadStatus.completed => Icons.check_circle,
-      DownloadStatus.failed => Icons.error,
-      DownloadStatus.canceled => Icons.cancel,
-    };
-  }
+  IconData _statusIcon(DownloadStatus status) => switch (status) {
+    DownloadStatus.queued => Icons.schedule,
+    DownloadStatus.running => Icons.download,
+    DownloadStatus.paused => Icons.pause,
+    DownloadStatus.completed => Icons.check,
+    DownloadStatus.failed => Icons.error_outline,
+    DownloadStatus.canceled => Icons.block,
+  };
 
-  Color _statusColor(BuildContext context, DownloadStatus status) {
-    return switch (status) {
-      DownloadStatus.queued => AppColors.warning,
-      DownloadStatus.running => AppColors.info,
-      DownloadStatus.paused => AppColors.warning,
-      DownloadStatus.completed => AppColors.success,
-      DownloadStatus.failed => AppColors.error,
-      DownloadStatus.canceled => Theme.of(context).colorScheme.outline,
-    };
-  }
+  String _statusLabel(DownloadStatus status) => switch (status) {
+    DownloadStatus.queued => 'в очереди',
+    DownloadStatus.running => 'скачивается',
+    DownloadStatus.paused => 'на паузе',
+    DownloadStatus.completed => 'готово',
+    DownloadStatus.failed => 'не удалось скачать',
+    DownloadStatus.canceled => 'отменено',
+  };
 }

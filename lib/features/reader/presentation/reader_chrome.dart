@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/theme/app_radius.dart';
+
 import '../data/reader_colors.dart';
 import '../data/reading_info_formatter.dart';
 import '../domain/reader.dart';
@@ -69,14 +71,14 @@ class ReaderTopBar extends StatelessWidget {
   const ReaderTopBar({
     super.key,
     required this.settings,
+    this.colors,
     required this.bookTitle,
     required this.onBack,
     this.bookAuthor,
     this.coverUrl,
     this.onSearch,
-    this.onToc,
+    this.onAutoScroll,
     this.onBookmark,
-    this.onMore,
     this.isBookmarked = false,
     this.hasLinkBack = false,
     this.hasLinkForward = false,
@@ -89,14 +91,16 @@ class ReaderTopBar extends StatelessWidget {
   });
 
   final ReaderSettings settings;
+
+  /// Colours of the page, when they come from a preset and not from the theme.
+  final ReaderColors? colors;
   final String bookTitle;
   final VoidCallback onBack;
   final String? bookAuthor;
   final String? coverUrl;
   final VoidCallback? onSearch;
-  final VoidCallback? onToc;
+  final VoidCallback? onAutoScroll;
   final VoidCallback? onBookmark;
-  final VoidCallback? onMore;
   final bool isBookmarked;
   final bool hasLinkBack;
   final bool hasLinkForward;
@@ -109,14 +113,14 @@ class ReaderTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = ReaderColors.forTheme(settings.theme);
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final showTitle = screenWidth > 400; // ponytail: hide title on small screens
+    final colors = this.colors ?? ReaderColors.forTheme(settings.effectiveUiTheme);
     final bookLabel = bookAuthor?.isNotEmpty == true
         ? 'Книга: $bookTitle. Автор: $bookAuthor'
         : 'Книга: $bookTitle';
     // Phones have no room for all buttons: these move to a menu there.
     final secondaryActions = [
+      if (onAutoScroll case final onPressed?)
+        (icon: Icons.play_arrow, label: 'Автопрокрутка', onPressed: onPressed),
       if (onBookInfo case final onPressed?)
         (icon: Icons.info_outline, label: 'О книге', onPressed: onPressed),
       if (onKaraoke case final onPressed?)
@@ -136,10 +140,8 @@ class ReaderTopBar extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: colors.scaffold.withValues(alpha: 0.97),
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        color: _barColor(colors),
         child: Row(
           children: [
             // HG-22.3: link back history indicator
@@ -175,28 +177,32 @@ class ReaderTopBar extends StatelessWidget {
               child: Semantics(
                 label: bookLabel,
                 child: ExcludeSemantics(
-                  child: showTitle
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              bookTitle,
-                              style: TextStyle(color: colors.text, fontSize: 14),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            if (bookAuthor != null && bookAuthor!.isNotEmpty)
-                              Text(
-                                bookAuthor!,
-                                style: TextStyle(
-                                  color: colors.text.withValues(alpha: 0.6),
-                                  fontSize: 11,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                          ],
-                        )
-                      : const SizedBox.shrink(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bookTitle,
+                        style: TextStyle(
+                          color: colors.text,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (bookAuthor != null && bookAuthor!.isNotEmpty)
+                        Text(
+                          bookAuthor!,
+                          style: TextStyle(
+                            color: colors.text.withValues(alpha: 0.7),
+                            fontSize: 12,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -211,17 +217,6 @@ class ReaderTopBar extends StatelessWidget {
                   onPressed: onSearch,
                 ),
               ),
-            if (onToc != null)
-              Semantics(
-                button: true,
-                label: 'Содержание',
-                child: IconButton(
-                  icon: const Icon(Icons.list),
-                  color: colors.text,
-                  tooltip: 'Содержание',
-                  onPressed: onToc,
-                ),
-              ),
             if (onBookmark != null)
               Semantics(
                 button: true,
@@ -229,7 +224,7 @@ class ReaderTopBar extends StatelessWidget {
                 child: IconButton(
                   icon: Icon(
                     isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                    color: isBookmarked ? Colors.amber : colors.text,
+                    color: colors.text,
                   ),
                   tooltip: isBookmarked ? 'Убрать закладку' : 'Добавить закладку',
                   onPressed: onBookmark,
@@ -256,16 +251,6 @@ class ReaderTopBar extends StatelessWidget {
                     ),
                 ],
               ),
-            Semantics(
-              button: true,
-              label: 'Настройки',
-              child: IconButton(
-                icon: const Icon(Icons.settings),
-                color: colors.text,
-                tooltip: 'Настройки',
-                onPressed: onMore,
-              ),
-            ),
           ],
         ),
       ),
@@ -285,10 +270,15 @@ class ReaderTopBar extends StatelessWidget {
   }
 }
 
+/// Bars stand out from the page by tone, in any reader theme.
+Color _barColor(ReaderColors colors) =>
+    Color.alphaBlend(colors.text.withValues(alpha: 0.07), colors.scaffold);
+
 class ReaderBottomBar extends StatelessWidget {
   const ReaderBottomBar({
     super.key,
     required this.settings,
+    this.colors,
     required this.currentChapterIndex,
     required this.totalChapters,
     required this.scrollProgress,
@@ -303,9 +293,16 @@ class ReaderBottomBar extends StatelessWidget {
     this.onCheckpointBack,
     this.onPrevChapter,
     this.onNextChapter,
+    this.onPrevPage,
+    this.onNextPage,
+    this.onToc,
+    this.onAppearance,
   });
 
   final ReaderSettings settings;
+
+  /// Colours of the page, when they come from a preset and not from the theme.
+  final ReaderColors? colors;
   final int currentChapterIndex;
   final int totalChapters;
   final double scrollProgress;
@@ -320,10 +317,14 @@ class ReaderBottomBar extends StatelessWidget {
   final VoidCallback? onCheckpointBack;
   final VoidCallback? onPrevChapter;
   final VoidCallback? onNextChapter;
+  final VoidCallback? onPrevPage;
+  final VoidCallback? onNextPage;
+  final VoidCallback? onToc;
+  final VoidCallback? onAppearance;
 
   @override
   Widget build(BuildContext context) {
-    final colors = ReaderColors.forTheme(settings.theme);
+    final colors = this.colors ?? ReaderColors.forTheme(settings.effectiveUiTheme);
     if (settings.bottomBarContent == BottomBarContent.none) {
       return const SizedBox.shrink();
     }
@@ -332,106 +333,101 @@ class ReaderBottomBar extends StatelessWidget {
     final safeTotalChapters = totalChapters > 0 ? totalChapters : 1;
     final currentChapter = currentChapterIndex.clamp(0, safeTotalChapters - 1) + 1;
     final chapterPosition = 'Глава $currentChapter из $safeTotalChapters';
+    final detailStyle = TextStyle(color: colors.text.withValues(alpha: 0.75), fontSize: 12);
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: colors.scaffold.withValues(alpha: 0.97),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (chapterTitle.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Semantics(
-                  header: true,
-                  label: 'Текущая глава: $chapterTitle',
-                  child: ExcludeSemantics(
-                    child: Text(
-                      chapterTitle,
-                      style: TextStyle(
-                        color: colors.text.withValues(alpha: 0.8),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+    Widget chapterButton(IconData icon, String label, VoidCallback? onPressed) => onPressed == null
+        ? const SizedBox(width: 48)
+        : IconButton(
+            icon: Icon(icon),
+            color: colors.text,
+            tooltip: label,
+            onPressed: onPressed,
+          );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _barColor(colors),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  chapterButton(Icons.skip_previous, 'Предыдущая глава', onPrevChapter),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (chapterTitle.isNotEmpty)
+                          Semantics(
+                            header: true,
+                            label: 'Текущая глава: $chapterTitle',
+                            child: ExcludeSemantics(
+                              child: Text(
+                                chapterTitle,
+                                style: TextStyle(
+                                  color: colors.text,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 12,
+                          children: [
+                            Semantics(
+                              label: 'Позиция чтения: $chapterPosition',
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  _leftLabel(settings, chapterPosition, percent),
+                                  style: detailStyle,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              _rightLabel(
+                                settings,
+                                chapterPosition,
+                                percent,
+                                estimatedMinutesLeft,
+                              ),
+                              style: detailStyle,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                ),
+                  chapterButton(Icons.skip_next, 'Следующая глава', onNextChapter),
+                ],
               ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                if (onPrevChapter != null)
-                  Semantics(
-                    button: true,
-                    label: 'Предыдущая глава',
-                    child: IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 18,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                      icon: const Icon(Icons.skip_previous),
-                      color: colors.text.withValues(alpha: 0.7),
-                      tooltip: 'Предыдущая глава',
-                      onPressed: onPrevChapter,
-                    ),
-                  )
-                else
-                  const SizedBox(width: 32),
-                Semantics(
-                  label: 'Позиция чтения: $chapterPosition',
-                  child: ExcludeSemantics(
-                    child: Text(
-                      _leftLabel(settings, chapterPosition, percent),
-                      style: TextStyle(color: colors.text, fontSize: 12),
-                    ),
-                  ),
+              if (onJumpToProgress != null) ...[
+                const SizedBox(height: 4),
+                _SliderWithPreview(
+                  value: scrollProgress,
+                  totalChapters: totalChapters,
+                  currentChapterIndex: currentChapterIndex,
+                  settings: settings,
+                  colors: colors,
+                  onChanged: onJumpToProgress!,
+                  chapterTitleAt: chapterTitleAt,
+                  checkpoints: checkpoints,
+                  onCheckpointBack: onCheckpointBack,
+                  onCheckpointForward: onCheckpointForward,
                 ),
-                Text(
-                  _rightLabel(settings, chapterPosition, percent, estimatedMinutesLeft),
-                  style: TextStyle(color: colors.text, fontSize: 12),
-                ),
-                if (onNextChapter != null)
-                  Semantics(
-                    button: true,
-                    label: 'Следующая глава',
-                    child: IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 18,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                      icon: const Icon(Icons.skip_next),
-                      color: colors.text.withValues(alpha: 0.7),
-                      tooltip: 'Следующая глава',
-                      onPressed: onNextChapter,
-                    ),
-                  )
-                else
-                  const SizedBox(width: 32),
               ],
-            ),
-            if (onJumpToProgress != null) ...[
-              const SizedBox(height: 4),
-              _SliderWithPreview(
-                value: scrollProgress,
-                totalChapters: totalChapters,
-                currentChapterIndex: currentChapterIndex,
-                settings: settings,
-                colors: colors,
-                onChanged: onJumpToProgress!,
-                chapterTitleAt: chapterTitleAt,
-                checkpoints: checkpoints,
-                onCheckpointBack: onCheckpointBack,
-                onCheckpointForward: onCheckpointForward,
-              ),
+              _buildActions(colors),
             ],
-            if (onModeChanged != null) _buildModeSwitcher(colors),
-          ],
+          ),
         ),
       ),
     );
@@ -475,7 +471,7 @@ class ReaderBottomBar extends StatelessWidget {
     }
   }
 
-  Widget _buildModeSwitcher(ReaderColors colors) {
+  Widget _buildActions(ReaderColors colors) {
     const modes = <ReaderMode, String>{
       ReaderMode.paginated: 'Страницы',
       ReaderMode.continuous: 'Прокрутка',
@@ -483,58 +479,66 @@ class ReaderBottomBar extends StatelessWidget {
       ReaderMode.rsvp: 'RSVP',
     };
 
+    Widget page(IconData icon, String label, VoidCallback onPressed) => IconButton(
+      icon: Icon(icon),
+      color: colors.text,
+      tooltip: label,
+      onPressed: onPressed,
+    );
+    Widget action(IconData icon, String label, VoidCallback onPressed) => Expanded(
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: colors.text,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+        ),
+        onPressed: onPressed,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Icon(icon, size: 24),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: modes.entries.map((entry) {
-        final isSelected = settings.mode == entry.key;
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Semantics(
-            button: true,
-            label: entry.value,
-            selected: isSelected,
-            child: FocusableActionDetector(
-              shortcuts: const {
-                SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-                SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-              },
-              actions: {
-                ActivateIntent: CallbackAction<ActivateIntent>(
-                  onInvoke: (_) {
-                    onModeChanged?.call(entry.key);
-                    return null;
-                  },
-                ),
-              },
-              child: GestureDetector(
-                onTap: () => onModeChanged?.call(entry.key),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? colors.text.withValues(alpha: 0.15)
-                        : colors.text.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected
-                          ? colors.text.withValues(alpha: 0.3)
-                          : colors.text.withValues(alpha: 0.1),
-                    ),
+      children: [
+        if (onPrevPage case final onPressed?)
+          page(Icons.chevron_left, 'Предыдущая страница', onPressed),
+        if (onToc case final onPressed?) action(Icons.list, 'Содержание', onPressed),
+        if (onModeChanged case final onChanged?)
+          Expanded(
+            child: MenuAnchor(
+              builder: (_, menu, _) => Row(
+                children: [
+                  action(
+                    Icons.chrome_reader_mode_outlined,
+                    modes[settings.mode]!,
+                    () => menu.isOpen ? menu.close() : menu.open(),
                   ),
-                  child: Text(
-                    entry.value,
-                    style: TextStyle(
-                      color: isSelected ? colors.text : colors.text.withValues(alpha: 0.6),
-                      fontSize: 12,
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                  ),
-                ),
+                ],
               ),
+              menuChildren: [
+                for (final MapEntry(key: mode, value: label) in modes.entries)
+                  MenuItemButton(
+                    leadingIcon: Icon(mode == settings.mode ? Icons.check : null),
+                    onPressed: () => onChanged(mode),
+                    child: Text(label),
+                  ),
+              ],
             ),
           ),
-        );
-      }).toList(),
+        if (onAppearance case final onPressed?) action(Icons.text_format, 'Оформление', onPressed),
+        if (onNextPage case final onPressed?)
+          page(Icons.chevron_right, 'Следующая страница', onPressed),
+      ],
     );
   }
 }
@@ -588,15 +592,26 @@ class _CheckpointMarkerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Chapter boundary markers — thin dots
-    if (totalChapters > 1) {
+    // The slider insets its track by the overlay radius.
+    const inset = 12.0;
+    final track = size.width - inset * 2;
+    void mark(double at, double height, Paint paint) {
+      final x = inset + at.clamp(0.0, 1.0) * track;
+      canvas.drawLine(
+        Offset(x, (size.height - height) / 2),
+        Offset(x, (size.height + height) / 2),
+        paint,
+      );
+    }
+
+    // More marks than this merge into a solid stripe.
+    if (totalChapters > 1 && totalChapters <= 40) {
       final dotPaint = Paint()
         ..color = color.withValues(alpha: 0.2)
         ..strokeWidth = 1
         ..strokeCap = StrokeCap.round;
       for (var i = 1; i < totalChapters; i++) {
-        final x = (i / totalChapters).clamp(0.0, 1.0) * size.width;
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), dotPaint);
+        mark(i / totalChapters, 10, dotPaint);
       }
     }
 
@@ -607,8 +622,7 @@ class _CheckpointMarkerPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     for (final cp in checkpoints) {
-      final x = cp.clamp(0.0, 1.0) * size.width;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), cpPaint);
+      mark(cp, 16, cpPaint);
     }
   }
 
@@ -744,27 +758,34 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
                 color: widget.colors.text.withValues(alpha: 0.6),
               ),
             Expanded(
-              child: SliderTheme(
-                data: SliderThemeData(
-                  activeTrackColor: widget.colors.text.withValues(alpha: 0.4),
-                  inactiveTrackColor: widget.colors.text.withValues(alpha: 0.15),
-                  thumbColor: widget.colors.text.withValues(alpha: 0.7),
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                  trackHeight: 2,
-                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+              child: CustomPaint(
+                painter: _CheckpointMarkerPainter(
+                  checkpoints: widget.checkpoints,
+                  color: widget.colors.text,
+                  totalChapters: widget.totalChapters,
                 ),
-                child: Slider(
-                  value: value.clamp(0.0, 1.0),
-                  onChangeStart: (v) => setState(() {
-                    _dragging = true;
-                    _dragValue = v;
-                    _preDragValue = widget.value;
-                  }),
-                  onChanged: (v) => setState(() => _dragValue = v),
-                  onChangeEnd: (v) {
-                    setState(() => _dragging = false);
-                    widget.onChanged(v);
-                  },
+                child: SliderTheme(
+                  data: SliderThemeData(
+                    activeTrackColor: widget.colors.text.withValues(alpha: 0.7),
+                    inactiveTrackColor: widget.colors.text.withValues(alpha: 0.15),
+                    thumbColor: widget.colors.text,
+                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                    trackHeight: 4,
+                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                  ),
+                  child: Slider(
+                    value: value.clamp(0.0, 1.0),
+                    onChangeStart: (v) => setState(() {
+                      _dragging = true;
+                      _dragValue = v;
+                      _preDragValue = widget.value;
+                    }),
+                    onChanged: (v) => setState(() => _dragValue = v),
+                    onChangeEnd: (v) {
+                      setState(() => _dragging = false);
+                      widget.onChanged(v);
+                    },
+                  ),
                 ),
               ),
             ),
@@ -788,18 +809,6 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
               ),
           ],
         ),
-        if (widget.totalChapters > 1 || widget.checkpoints.isNotEmpty)
-          SizedBox(
-            height: 6,
-            child: CustomPaint(
-              size: Size.infinite,
-              painter: _CheckpointMarkerPainter(
-                checkpoints: widget.checkpoints,
-                color: widget.colors.text,
-                totalChapters: widget.totalChapters,
-              ),
-            ),
-          ),
       ],
     );
   }

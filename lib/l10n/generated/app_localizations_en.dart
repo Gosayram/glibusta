@@ -241,7 +241,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsStorageModeNotSelected => 'No folder selected';
 
   @override
-  String get settingsStorageManagement => 'Storage Management';
+  String get settingsStorageManagement => 'Storage';
 
   @override
   String get settingsStorageManagementSub => 'Data size, cache cleanup';
@@ -425,4 +425,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String storageScanResult(Object imported, Object skipped) {
     return 'Imported: $imported, skipped: $skipped';
   }
+
+  @override
+  String get findTitle => 'Find';
+
+  @override
+  String get moreTitle => 'More';
 }

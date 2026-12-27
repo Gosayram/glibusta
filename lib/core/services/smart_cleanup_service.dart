@@ -174,8 +174,6 @@ class SmartCleanupService {
 
 // --- Riverpod providers ---
 
-final smartCleanupServiceProvider = Provider<SmartCleanupService>((ref) {
-  throw StateError(
-    'smartCleanupServiceProvider must be overridden at startup with a configured SmartCleanupService instance.',
-  );
-});
+final smartCleanupServiceProvider = Provider<SmartCleanupService>(
+  (ref) => SmartCleanupService(ref.watch(databaseProvider), AppLogger()),
+);

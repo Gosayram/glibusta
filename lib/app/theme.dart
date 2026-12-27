@@ -1,228 +1,97 @@
-import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flex_color_scheme/flex_color_scheme.dart';
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/theme/app_colors.dart';
 import '../core/theme/app_radius.dart';
 
 part 'theme.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 class ThemeModeNotifier extends _$ThemeModeNotifier {
-  @override
-  ThemeMode build() => ThemeMode.system;
+  static const _key = 'theme_mode';
+  bool _changed = false;
 
-  void setMode(ThemeMode mode) => state = mode;
+  @override
+  ThemeMode build() {
+    unawaited(_load());
+    return ThemeMode.system;
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = ThemeMode.values.asNameMap()[prefs.getString(_key)];
+    if (saved != null && ref.mounted && !_changed) state = saved;
+  }
+
+  void setMode(ThemeMode mode) {
+    _changed = true;
+    state = mode;
+    unawaited(SharedPreferences.getInstance().then((prefs) => prefs.setString(_key, mode.name)));
+  }
 }
 
 class AppTheme {
   AppTheme._();
 
-  static const FlexScheme _scheme = FlexScheme.deepPurple;
+  /// Used where the system offers no palette: Android 11 and older, macOS.
+  static const _fallbackSeed = Color(0xFF2B5C6B);
 
-  static const _subThemesData = FlexSubThemesData(
-    blendOnLevel: 10,
-    useMaterial3Typography: true,
-    useM2StyleDividerInM3: true,
-    interactionEffects: true,
-    tintedDisabledControls: true,
-    adaptiveRemoveElevationTint: FlexAdaptive.all(),
-    defaultRadius: AppRadius.md,
-    thickBorderWidth: 2,
-    thinBorderWidth: 1,
-    inputDecoratorRadius: AppRadius.sm,
-    inputDecoratorSchemeColor: SchemeColor.primary,
-    inputDecoratorBorderType: FlexInputBorderType.outline,
-    navigationBarIndicatorSchemeColor: SchemeColor.primary,
-    navigationBarIndicatorOpacity: 0.15,
-    navigationBarIndicatorRadius: AppRadius.sm,
-    cardRadius: AppRadius.md,
-    cardBackgroundSchemeColor: SchemeColor.surfaceContainerLow,
-    cardBorderSchemeColor: SchemeColor.outlineVariant,
-    cardBorderWidth: 1,
-    dialogRadius: AppRadius.lg,
-    dialogBackgroundSchemeColor: SchemeColor.surfaceContainerHigh,
-    bottomSheetRadius: AppRadius.xl,
-    bottomSheetClipBehavior: Clip.antiAlias,
-    bottomSheetBackgroundColor: SchemeColor.surfaceContainerLow,
-    snackBarRadius: AppRadius.sm,
-    snackBarElevation: 6,
-    snackBarBackgroundSchemeColor: SchemeColor.inverseSurface,
-    snackBarActionSchemeColor: SchemeColor.inversePrimary,
-    tooltipRadius: AppRadius.xs,
-    tooltipWaitDuration: Duration(milliseconds: 400),
-    tooltipShowDuration: Duration(milliseconds: 2000),
-    tooltipSchemeColor: SchemeColor.inverseSurface,
-    tooltipOpacity: 0.9,
-    chipRadius: AppRadius.xs,
-    chipSchemeColor: SchemeColor.secondary,
-    chipSelectedSchemeColor: SchemeColor.primary,
-    searchBarRadius: AppRadius.lg,
-    searchViewRadius: AppRadius.lg,
-    searchUseGlobalShape: true,
-    progressIndicatorBaseSchemeColor: SchemeColor.primary,
-    progressIndicatorStrokeWidth: 3,
-    progressIndicatorStrokeCap: StrokeCap.round,
-    sliderBaseSchemeColor: SchemeColor.primary,
-    sliderYear2023: true,
-    switchAdaptiveCupertinoLike: FlexAdaptive.all(),
-    fabRadius: AppRadius.lg,
-    fabSchemeColor: SchemeColor.primaryContainer,
-    fabForegroundSchemeColor: SchemeColor.onPrimaryContainer,
-    listTileTileSchemeColor: SchemeColor.surface,
-    listTileSelectedTileSchemeColor: SchemeColor.primaryContainer,
-  );
+  static ThemeData buildLightTheme({ColorScheme? dynamicScheme}) =>
+      _build(Brightness.light, dynamicScheme);
 
-  static final _darkSubThemesData = _subThemesData.copyWith(
-    blendOnLevel: 20,
-  );
+  static ThemeData buildDarkTheme({ColorScheme? dynamicScheme}) =>
+      _build(Brightness.dark, dynamicScheme);
 
-  static final readerDayTheme =
-      FlexThemeData.light(
-        scheme: _scheme,
-        surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-        blendLevel: 7,
-        subThemesData: _subThemesData,
-        visualDensity: FlexColorScheme.comfortablePlatformDensity,
-        swapLegacyOnMaterial3: true,
-        fontFamily: 'Inter',
-      ).copyWith(
-        scaffoldBackgroundColor: AppColors.readerDay,
-      );
+  static ThemeData _build(Brightness brightness, ColorScheme? dynamicScheme) {
+    // The system scheme lacks the surfaceContainer roles, so only its key
+    // colour is used and the rest is generated.
+    final scheme = ColorScheme.fromSeed(
+      seedColor: dynamicScheme?.primary ?? _fallbackSeed,
+      brightness: brightness,
+    );
+    final base = ThemeData(colorScheme: scheme, fontFamily: 'Inter');
+    final text = base.textTheme;
 
-  static final readerNightTheme =
-      FlexThemeData.dark(
-        scheme: _scheme,
-        surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-        blendLevel: 13,
-        subThemesData: _darkSubThemesData,
-        visualDensity: FlexColorScheme.comfortablePlatformDensity,
-        swapLegacyOnMaterial3: true,
-        fontFamily: 'Inter',
-      ).copyWith(
-        scaffoldBackgroundColor: AppColors.readerNight,
-      );
-
-  static final readerSepiaTheme =
-      FlexThemeData.light(
-        scheme: FlexScheme.gold,
-        surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-        blendLevel: 7,
-        subThemesData: _subThemesData,
-        visualDensity: FlexColorScheme.comfortablePlatformDensity,
-        swapLegacyOnMaterial3: true,
-        fontFamily: 'Inter',
-      ).copyWith(
-        scaffoldBackgroundColor: AppColors.readerSepia,
-      );
-
-  static final readerOledBlackTheme =
-      FlexThemeData.dark(
-        scheme: _scheme,
-        surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-        subThemesData: const FlexSubThemesData(
-          blendOnLevel: 0,
-          useMaterial3Typography: true,
-          interactionEffects: true,
-          tintedDisabledControls: true,
-          adaptiveRemoveElevationTint: FlexAdaptive.all(),
-          defaultRadius: AppRadius.md,
-          cardRadius: AppRadius.md,
-          dialogRadius: AppRadius.lg,
-          bottomSheetRadius: AppRadius.xl,
-          snackBarRadius: AppRadius.sm,
-          tooltipRadius: AppRadius.xs,
-          chipRadius: AppRadius.xs,
+    return base.copyWith(
+      textTheme: text.copyWith(
+        headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+        titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        titleSmall: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: scheme.surface,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 24,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
         ),
-        visualDensity: FlexColorScheme.comfortablePlatformDensity,
-        swapLegacyOnMaterial3: true,
-        fontFamily: 'Inter',
-      ).copyWith(
-        scaffoldBackgroundColor: AppColors.readerOledBlack,
-      );
-
-  static final readerPaperTheme =
-      FlexThemeData.light(
-        scheme: _scheme,
-        surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-        blendLevel: 7,
-        subThemesData: _subThemesData,
-        visualDensity: FlexColorScheme.comfortablePlatformDensity,
-        swapLegacyOnMaterial3: true,
-        fontFamily: 'Inter',
-      ).copyWith(
-        scaffoldBackgroundColor: AppColors.readerPaper,
-      );
-
-  static ThemeData buildLightTheme({
-    required bool useDynamicScheme,
-    ColorScheme? dynamicScheme,
-  }) {
-    return FlexThemeData.light(
-      keyColors: const FlexKeyColors(
-        useSecondary: true,
-        useTertiary: true,
-        useError: true,
       ),
-      scheme: _scheme,
-      surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-      blendLevel: 7,
-      subThemesData: _subThemesData,
-      visualDensity: FlexColorScheme.comfortablePlatformDensity,
-      swapLegacyOnMaterial3: true,
-      fontFamily: 'Inter',
-      colorScheme: useDynamicScheme && dynamicScheme != null ? dynamicScheme.harmonized() : null,
-    );
-  }
-
-  static ThemeData buildDarkTheme({
-    required bool useDynamicScheme,
-    ColorScheme? dynamicScheme,
-  }) {
-    return FlexThemeData.dark(
-      keyColors: const FlexKeyColors(
-        useSecondary: true,
-        useTertiary: true,
-        useError: true,
+      cardTheme: CardThemeData(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
       ),
-      scheme: _scheme,
-      surfaceMode: FlexSurfaceMode.levelSurfacesLowScaffold,
-      blendLevel: 13,
-      subThemesData: _darkSubThemesData,
-      visualDensity: FlexColorScheme.comfortablePlatformDensity,
-      swapLegacyOnMaterial3: true,
-      fontFamily: 'Inter',
-      colorScheme: useDynamicScheme && dynamicScheme != null ? dynamicScheme.harmonized() : null,
+      chipTheme: const ChipThemeData(showCheckmark: false),
+      dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: scheme.surfaceContainerHighest,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderSide: BorderSide.none,
+        ),
+      ),
+      searchBarTheme: SearchBarThemeData(
+        elevation: const WidgetStatePropertyAll(0),
+        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+      ),
+      snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
     );
-  }
-
-  static ThemeMode getReaderThemeMode(String themeName) {
-    switch (themeName) {
-      case 'night':
-      case 'oledBlack':
-        return ThemeMode.dark;
-      case 'sepia':
-      case 'paper':
-      case 'day':
-      default:
-        return ThemeMode.light;
-    }
-  }
-
-  static ThemeData getReaderTheme(String themeName) {
-    switch (themeName) {
-      case 'night':
-        return readerNightTheme;
-      case 'sepia':
-        return readerSepiaTheme;
-      case 'oledBlack':
-        return readerOledBlackTheme;
-      case 'paper':
-        return readerPaperTheme;
-      case 'day':
-      default:
-        return readerDayTheme;
-    }
   }
 }

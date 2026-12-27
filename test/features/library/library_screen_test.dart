@@ -82,7 +82,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('OPDS каталог'), findsOneWidget);
+      expect(find.text('Перейти в каталог'), findsOneWidget);
       expect(find.text('Импорт файла'), findsOneWidget);
     });
 

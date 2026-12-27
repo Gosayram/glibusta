@@ -218,7 +218,7 @@ class BookmarkTile extends StatelessWidget {
             context: context,
             builder: (context) => AlertDialog(
               title: const Text('Удалить закладку?'),
-              content: const Text('Это действие можно отменить'),
+              content: const Text('Это действие нельзя отменить.'),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(false),
@@ -252,7 +252,7 @@ class BookmarkTile extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 )
-              : Text('Стр. ${bookmark.chapterIndex + 1}'),
+              : Text('Глава ${bookmark.chapterIndex + 1}'),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

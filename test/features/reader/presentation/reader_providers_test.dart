@@ -6,6 +6,21 @@ import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('choosing a theme drops the colour preset that would override it', () {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    addTearDown(container.listen(readerSettingsProvider, (_, _) {}).close);
+
+    container.read(readerSettingsProvider.notifier)
+      ..updateActiveColorPresetId('sepia')
+      ..updateTheme(ReaderTheme.dark);
+
+    final settings = container.read(readerSettingsProvider);
+    expect(settings.theme, ReaderTheme.dark);
+    expect(settings.activeColorPresetId, isEmpty);
+  });
+
   test('resetTypography restores readable defaults without changing reading preferences', () {
     SharedPreferences.setMockInitialValues({});
     final container = ProviderContainer();

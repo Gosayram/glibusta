@@ -47,7 +47,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('Аннотации'), findsOneWidget);
+      expect(find.text('Отметки'), findsOneWidget);
     });
 
     testWidgets('offers local export only from an explicit menu action', (tester) async {
