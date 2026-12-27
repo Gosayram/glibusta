@@ -14,6 +14,7 @@ use crate::api::models::{
     BlockType, BookFormat, MAX_COMPRESSION_RATIO, MAX_EXTRACTED_FILES, MAX_FILE_SIZE,
     MAX_IMAGE_SIZE, NormalizedBook, ReaderBlock, ReaderChapter,
 };
+use crate::book::encoding::decode_general_ref;
 
 const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff", "jxl", "avif",
@@ -220,15 +221,15 @@ fn cbz_content_id(path: &Path) -> Result<String> {
 }
 
 #[derive(Default)]
-struct ComicInfo {
-    title: Option<String>,
-    authors: Option<Vec<String>>,
-    series: Option<String>,
-    number: Option<String>,
+pub(crate) struct ComicInfo {
+    pub(crate) title: Option<String>,
+    pub(crate) authors: Option<Vec<String>>,
+    pub(crate) series: Option<String>,
+    pub(crate) number: Option<String>,
 }
 
 impl ComicInfo {
-    fn metadata(&self) -> Option<serde_json::Value> {
+    pub(crate) fn metadata(&self) -> Option<serde_json::Value> {
         let mut metadata = serde_json::Map::new();
         if let Some(series) = &self.series {
             metadata.insert(
@@ -246,34 +247,27 @@ impl ComicInfo {
     }
 }
 
-fn parse_comic_info(bytes: &[u8]) -> Option<ComicInfo> {
+pub(crate) fn parse_comic_info(bytes: &[u8]) -> Option<ComicInfo> {
     let text = decode_comic_info(bytes)?;
     let mut reader = Reader::from_str(&text);
-    reader.config_mut().trim_text(true);
     let mut info = ComicInfo::default();
-    let mut field = None;
+    let mut value = String::new();
 
     loop {
         match reader.read_event() {
             Ok(Event::Eof) => break,
-            Ok(Event::Start(element)) => {
-                field = match element.local_name().as_ref() {
-                    b"Title" => Some("title"),
-                    b"Writer" => Some("writer"),
-                    b"Series" => Some("series"),
-                    b"Number" => Some("number"),
-                    _ => None,
-                };
-            }
-            Ok(Event::Text(value)) => {
-                let value = value.xml10_content().ok()?.trim().to_owned();
-                if value.is_empty() {
+            Ok(Event::Start(_)) => value.clear(),
+            Ok(Event::Text(text)) => value.push_str(&text.xml10_content().ok()?),
+            Ok(Event::GeneralRef(reference)) => value.push_str(&decode_general_ref(&reference)),
+            Ok(Event::End(element)) => {
+                let text = std::mem::take(&mut value).trim().to_owned();
+                if text.is_empty() {
                     continue;
                 }
-                match field {
-                    Some("title") => info.title = Some(value),
-                    Some("writer") => {
-                        let authors = value
+                match element.local_name().as_ref() {
+                    b"Title" => info.title = Some(text),
+                    b"Writer" => {
+                        let authors = text
                             .split([',', ';'])
                             .map(str::trim)
                             .filter(|author| !author.is_empty())
@@ -283,12 +277,11 @@ fn parse_comic_info(bytes: &[u8]) -> Option<ComicInfo> {
                             info.authors = Some(authors);
                         }
                     }
-                    Some("series") => info.series = Some(value),
-                    Some("number") => info.number = Some(value),
+                    b"Series" => info.series = Some(text),
+                    b"Number" => info.number = Some(text),
                     _ => {}
                 }
             }
-            Ok(Event::End(_)) => field = None,
             Err(_) => return None,
             _ => {}
         }

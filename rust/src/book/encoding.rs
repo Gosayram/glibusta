@@ -1,6 +1,7 @@
 use bumpalo::Bump;
 use encoding_rs::Encoding;
 use quick_xml::XmlVersion;
+use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::BytesStart;
 
 pub(crate) fn get_xml_attr(e: &BytesStart<'_>, name: &[u8]) -> Option<String> {
@@ -17,6 +18,25 @@ pub(crate) fn get_normalized_xml_attr(e: &BytesStart<'_>, name: &[u8]) -> Option
         .normalized_value(XmlVersion::Implicit1_0)
         .ok()
         .map(|value| value.into_owned())
+}
+
+/// Resolve an entity that `quick-xml` reports as a separate `GeneralRef` event.
+/// Unknown entities stay literal so malformed input remains visible.
+pub(crate) fn decode_general_ref(reference: &[u8]) -> String {
+    let name = String::from_utf8_lossy(reference);
+    let decoded = if let Some(number) = name.strip_prefix('#') {
+        match number.strip_prefix(['x', 'X']) {
+            Some(hex) => u32::from_str_radix(hex, 16).ok(),
+            None => number.parse().ok(),
+        }
+        .and_then(char::from_u32)
+        .map(String::from)
+    } else if name.eq_ignore_ascii_case("nbsp") {
+        Some('\u{a0}'.to_string())
+    } else {
+        resolve_predefined_entity(&name).map(str::to_owned)
+    };
+    decoded.unwrap_or_else(|| format!("&{name};"))
 }
 
 /// Get an attribute value allocated in a Bump arena (no individual heap dealloc).

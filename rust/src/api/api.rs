@@ -1,10 +1,11 @@
 use crate::api::models::{
     BookAssetMeta, BookDiff, BookFormat, BookMeta, BookValidationResult, ChapterLanguage,
-    CoreError, FormatCapabilities, ImportReport, MAX_FILE_SIZE, MAX_IMAGE_SIZE, NormalizedBook,
-    ReaderBlock, ReaderChapter, TocEntry,
+    CoreError, FormatCapabilities, ImportReport, MAX_FILE_SIZE, MAX_IMAGE_SIZE,
+    NORMALIZED_BOOK_SCHEMA_VERSION, NormalizedBook, ReaderBlock, ReaderChapter, TocEntry,
 };
 use hyphenation::{Hyphenator, Language, Load, Standard};
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::ops::Deref;
@@ -72,7 +73,10 @@ fn cache_fingerprint(path: &str) -> Result<String, CoreError> {
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| CoreError::IoError(e.to_string()))?
         .as_nanos();
-    Ok(format!("{path}:{}:{modified_nanos}", metadata.len()))
+    Ok(format!(
+        "{path}:{}:{modified_nanos}:v{NORMALIZED_BOOK_SCHEMA_VERSION}",
+        metadata.len()
+    ))
 }
 
 fn disk_cache_key(fingerprint: &str) -> std::path::PathBuf {
@@ -718,9 +722,16 @@ pub fn hyphenate_word(word: String) -> Vec<usize> {
     // Map language to Language enum for dictionary lookup
     let lang = detect_hyphen_lang(&word);
 
-    if let Some(dict) = load_dictionary(lang) {
-        let h = dict.hyphenate(&word);
-        return h.breaks;
+    if let Ok(mut dictionaries) = HYPHENATORS.lock() {
+        let dictionary = match dictionaries.entry(lang) {
+            Entry::Occupied(entry) => Some(entry.into_mut()),
+            Entry::Vacant(entry) => Standard::from_embedded(lang)
+                .ok()
+                .map(|dictionary| entry.insert(dictionary)),
+        };
+        if let Some(dictionary) = dictionary {
+            return dictionary.hyphenate(&word).breaks;
+        }
     }
 
     // Fallback: every grapheme break except first and last
@@ -733,20 +744,6 @@ pub fn hyphenate_word(word: String) -> Vec<usize> {
         }
     }
     positions
-}
-
-fn load_dictionary(lang: Language) -> Option<Standard> {
-    let mut map = HYPHENATORS.lock().ok()?;
-    if let Some(dict) = map.get(&lang) {
-        return Some(dict.clone());
-    }
-    match Standard::from_embedded(lang) {
-        Ok(dict) => {
-            map.insert(lang, dict.clone());
-            Some(dict)
-        }
-        Err(_) => None,
-    }
 }
 
 fn detect_hyphen_lang(word: &str) -> Language {
@@ -769,19 +766,21 @@ pub fn search_in_book(
     limit: usize,
 ) -> anyhow::Result<Vec<crate::api::models::SearchMatch>> {
     use crate::api::models::SearchMatch;
-    if query.is_empty() {
+    let (needle, _) = fold_for_search(&query);
+    if needle.is_empty() {
         return Ok(Vec::new());
     }
     let book = parse_book(path)?;
-    let ac = aho_corasick::AhoCorasick::new([&query])
+    let ac = aho_corasick::AhoCorasick::new([&needle])
         .map_err(|e| anyhow::anyhow!("Search error: {}", e))?;
     let mut results = Vec::new();
     let max_results = if limit == 0 { 100 } else { limit };
     'outer: for chapter in &book.chapters {
         for block in &chapter.blocks {
-            for mat in ac.find_iter(&block.text) {
-                let start = mat.start();
-                let end = mat.end();
+            let (haystack, offsets) = fold_for_search(&block.text);
+            for mat in ac.find_iter(&haystack) {
+                let start = offsets[mat.start()];
+                let end = offsets[mat.end()];
                 let preview_len = 40usize;
                 let preview_start =
                     floor_char_boundary(&block.text, start.saturating_sub(preview_len));
@@ -791,7 +790,9 @@ pub fn search_in_book(
                 );
                 let preview = format!(
                     "...{}...",
-                    block.text[preview_start..preview_end].replace('\n', " ")
+                    block.text[preview_start..preview_end]
+                        .replace('\n', " ")
+                        .replace('\u{ad}', "")
                 );
                 results.push(SearchMatch {
                     chapter_index: chapter.index,
@@ -807,6 +808,19 @@ pub fn search_in_book(
         }
     }
     Ok(results)
+}
+
+/// Lowercase the text and drop soft hyphens. The offsets map each byte of the
+/// result, and its end, back to the original text.
+fn fold_for_search(text: &str) -> (String, Vec<usize>) {
+    let mut folded = String::with_capacity(text.len());
+    let mut offsets = Vec::with_capacity(text.len() + 1);
+    for (index, ch) in text.char_indices().filter(|(_, ch)| *ch != '\u{ad}') {
+        folded.extend(ch.to_lowercase());
+        offsets.resize(folded.len(), index);
+    }
+    offsets.push(text.len());
+    (folded, offsets)
 }
 
 fn floor_char_boundary(text: &str, mut index: usize) -> usize {
@@ -1184,7 +1198,7 @@ pub fn parse_book_legacy(
     format: String,
     forced_encoding: Option<String>,
 ) -> anyhow::Result<NormalizedBook> {
-    match format.as_str() {
+    let mut book = match format.as_str() {
         "fb2" => parse_fb2(bytes, forced_encoding),
         "epub" => parse_epub(bytes, forced_encoding),
         "txt" => parse_txt(bytes, forced_encoding),
@@ -1192,7 +1206,9 @@ pub fn parse_book_legacy(
         "rtf" => parse_rtf(bytes, forced_encoding),
         "mobi" | "azw3" | "prc" => parse_mobi(bytes, forced_encoding),
         _ => anyhow::bail!("Unsupported format: {}", format),
-    }
+    }?;
+    crate::book::postprocess_chapters(&mut book.chapters);
+    Ok(book)
 }
 
 #[cfg(test)]

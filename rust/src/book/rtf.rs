@@ -240,6 +240,10 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
     let mut pending_note_id: Option<String> = None;
 
     while i < bytes.len() {
+        // `\\bin` lengths and malformed hex escapes can stop inside a character.
+        while !body.is_char_boundary(i) {
+            i += 1;
+        }
         if pending_high_surrogate.is_some()
             && (bytes[i] != b'\\' || bytes.get(i + 1) != Some(&b'u'))
         {
@@ -546,7 +550,14 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                         }
                         continue;
                     }
-                    _ => {}
+                    "" => {}
+                    _ => {
+                        if bytes.get(i) == Some(&b'-')
+                            && bytes.get(i + 1).is_some_and(u8::is_ascii_digit)
+                        {
+                            i += 1;
+                        }
+                    }
                 }
 
                 while i < bytes.len() && bytes[i].is_ascii_digit() {
@@ -659,6 +670,9 @@ fn skip_unicode_fallback(body: &str, mut index: usize, count: usize) -> usize {
             && index.saturating_add(4) <= bytes.len()
         {
             index += 4;
+            while !body.is_char_boundary(index) {
+                index += 1;
+            }
         } else if let Some(ch) = body[index..].chars().next() {
             index += ch.len_utf8();
         } else {

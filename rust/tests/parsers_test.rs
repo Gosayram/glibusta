@@ -1542,7 +1542,7 @@ fn create_mobi_with_text(text: &[u8]) -> Vec<u8> {
     buf.extend_from_slice(&232u32.to_be_bytes()); // header_length
     buf.resize(mobi + 232, 0); // zero-fill rest of MOBI header
     // Set text_encoding = 1252 at mobi+12
-    buf[mobi + 12..mobi + 14].copy_from_slice(&1252u16.to_be_bytes());
+    buf[mobi + 12..mobi + 16].copy_from_slice(&1252u32.to_be_bytes());
 
     // Record 1: HTML text
     assert_eq!(buf.len(), record1_offset as usize);
@@ -1567,10 +1567,10 @@ fn create_mobi_header_record(
     record[10..12].copy_from_slice(&4096u16.to_be_bytes());
     record[16..20].copy_from_slice(b"MOBI");
     record[20..24].copy_from_slice(&232u32.to_be_bytes());
-    record[28..30].copy_from_slice(&1252u16.to_be_bytes());
+    record[28..32].copy_from_slice(&1252u32.to_be_bytes());
 
     if !exth_records.is_empty() {
-        record[16 + 128..16 + 132].copy_from_slice(&0x40u32.to_be_bytes());
+        record[128..132].copy_from_slice(&0x40u32.to_be_bytes());
         let exth_len = 12
             + exth_records
                 .iter()
@@ -1653,7 +1653,7 @@ fn create_mobi_with_inline_image(recindex: u32) -> Vec<u8> {
     let mut header = create_mobi_header_record(text.len() as u32, 1, &[]);
     // MOBI record indexes are absolute PalmDB record indexes. The first image
     // follows record 0 (header) and record 1 (text) in this fixture.
-    header[16 + 108..16 + 112].copy_from_slice(&2u32.to_be_bytes());
+    header[108..112].copy_from_slice(&2u32.to_be_bytes());
     create_palm_mobi(vec![
         header,
         text.into_bytes(),
@@ -1664,7 +1664,7 @@ fn create_mobi_with_inline_image(recindex: u32) -> Vec<u8> {
 
 fn create_mobi_with_extra_record_data() -> Vec<u8> {
     let mut header = create_mobi_header_record(4100, 2, &[]);
-    header[28..30].copy_from_slice(&65001u16.to_be_bytes());
+    header[28..32].copy_from_slice(&65001u32.to_be_bytes());
     // Extra Record Data Flags live at record-0 offset 0xf0 (MOBI header + 224).
     // Bit 0 carries UTF-8 overlap bytes; bit 1 carries a size-delimited index
     // entry that must be peeled first while walking backwards.
@@ -1900,7 +1900,7 @@ fn test_mobi_decodes_cp1252_text_title_and_exth_language() {
         1,
         &[(503, b"Le caf\xE9".to_vec()), (524, b"fr".to_vec())],
     );
-    header[28..30].copy_from_slice(&1252u16.to_be_bytes());
+    header[28..32].copy_from_slice(&1252u32.to_be_bytes());
 
     let book =
         glibusta_core::book::mobi::parse_mobi(&create_palm_mobi(vec![header, text.to_vec()]), None)
@@ -1917,9 +1917,8 @@ fn test_mobi_decodes_cp1252_text_title_and_exth_language() {
         full_name_mobi[80],
         full_name_mobi[81],
     ]) as usize;
-    let mobi_offset = record0_offset + 16;
-    full_name_mobi[mobi_offset + 84..mobi_offset + 88].copy_from_slice(&220u32.to_be_bytes());
-    full_name_mobi[mobi_offset + 88..mobi_offset + 92]
+    full_name_mobi[record0_offset + 84..record0_offset + 88].copy_from_slice(&220u32.to_be_bytes());
+    full_name_mobi[record0_offset + 88..record0_offset + 92]
         .copy_from_slice(&(b"Le caf\xE9".len() as u32).to_be_bytes());
     full_name_mobi[record0_offset + 220..record0_offset + 227].copy_from_slice(b"Le caf\xE9");
 
@@ -1934,9 +1933,9 @@ fn test_mobi_preserves_raw_locale_fields_without_inventing_a_bcp47_mapping() {
     let mut header = create_mobi_header_record(text.len() as u32, 1, &[(524, b"en-GB".to_vec())]);
     // MOBI header offsets are relative to its magic at record-0 offset 16:
     // 0x5c locale, 0x60 dictionary input locale, 0x64 dictionary output locale.
-    header[16 + 92..16 + 96].copy_from_slice(&2057u32.to_be_bytes());
-    header[16 + 96..16 + 100].copy_from_slice(&1033u32.to_be_bytes());
-    header[16 + 100..16 + 104].copy_from_slice(&1036u32.to_be_bytes());
+    header[92..96].copy_from_slice(&2057u32.to_be_bytes());
+    header[96..100].copy_from_slice(&1033u32.to_be_bytes());
+    header[100..104].copy_from_slice(&1036u32.to_be_bytes());
 
     let book =
         glibusta_core::book::mobi::parse_mobi(&create_palm_mobi(vec![header, text.to_vec()]), None)
@@ -1996,7 +1995,7 @@ fn test_mobi_decodes_utf8_and_falls_back_safely_for_unknown_code_pages() {
         1,
         &[(503, "Книга".as_bytes().to_vec()), (524, b"ru".to_vec())],
     );
-    utf8_header[28..30].copy_from_slice(&65001u16.to_be_bytes());
+    utf8_header[28..32].copy_from_slice(&65001u32.to_be_bytes());
 
     let utf8_book = glibusta_core::book::mobi::parse_mobi(
         &create_palm_mobi(vec![utf8_header, text.clone()]),
@@ -2012,7 +2011,7 @@ fn test_mobi_decodes_utf8_and_falls_back_safely_for_unknown_code_pages() {
         1,
         &[(503, "Запасной заголовок".as_bytes().to_vec())],
     );
-    unknown_encoding_header[28..30].copy_from_slice(&u16::MAX.to_be_bytes());
+    unknown_encoding_header[28..32].copy_from_slice(&u32::MAX.to_be_bytes());
     let fallback_book = glibusta_core::book::mobi::parse_mobi(
         &create_palm_mobi(vec![unknown_encoding_header, text]),
         None,
@@ -2030,7 +2029,7 @@ fn test_mobi_decodes_utf8_and_falls_back_safely_for_unknown_code_pages() {
     cp1252_title.push(0xE9);
     let mut cp1252_header =
         create_mobi_header_record(cp1252_text.len() as u32, 1, &[(503, cp1252_title)]);
-    cp1252_header[28..30].copy_from_slice(&u16::MAX.to_be_bytes());
+    cp1252_header[28..32].copy_from_slice(&u32::MAX.to_be_bytes());
     let cp1252_fallback = glibusta_core::book::mobi::parse_mobi(
         &create_palm_mobi(vec![cp1252_header, cp1252_text]),
         None,
@@ -2084,7 +2083,7 @@ fn test_mobi_decodes_utf16_text_and_exth_metadata() {
         let text = utf16("<p>Привет 😀</p>", little_endian, true);
         let title = utf16("Книга", little_endian, true);
         let mut header = create_mobi_header_record(text.len() as u32, 1, &[(503, title)]);
-        header[28..30].copy_from_slice(&65002u16.to_be_bytes());
+        header[28..32].copy_from_slice(&65002u32.to_be_bytes());
 
         let book =
             glibusta_core::book::mobi::parse_mobi(&create_palm_mobi(vec![header, text]), None)
@@ -2099,7 +2098,7 @@ fn test_mobi_decodes_utf16_text_and_exth_metadata() {
     let text = utf16("<p>Привет 😀</p>", true, false);
     let title = utf16("Книга 😀", true, false);
     let mut header = create_mobi_header_record(text.len() as u32, 1, &[(503, title)]);
-    header[28..30].copy_from_slice(&65002u16.to_be_bytes());
+    header[28..32].copy_from_slice(&65002u32.to_be_bytes());
 
     let book = glibusta_core::book::mobi::parse_mobi(&create_palm_mobi(vec![header, text]), None)
         .expect("BOM-less UTF-16LE MOBI text and EXTH metadata must decode");
@@ -2334,8 +2333,8 @@ fn test_mobi_honors_variable_header_length_before_reading_optional_fields() {
     // A 16-byte MOBI header contains text encoding, but not the optional Full
     // Name offsets. Values after that declared boundary must remain ignored.
     mobi[mobi_offset + 4..mobi_offset + 8].copy_from_slice(&16u32.to_be_bytes());
-    mobi[mobi_offset + 84..mobi_offset + 88].copy_from_slice(&200u32.to_be_bytes());
-    mobi[mobi_offset + 88..mobi_offset + 92].copy_from_slice(&14u32.to_be_bytes());
+    mobi[mobi_offset + 68..mobi_offset + 72].copy_from_slice(&200u32.to_be_bytes());
+    mobi[mobi_offset + 72..mobi_offset + 76].copy_from_slice(&14u32.to_be_bytes());
     mobi[record0_offset + 200..record0_offset + 214].copy_from_slice(b"Injected title");
 
     let book = glibusta_core::book::mobi::parse_mobi(&mobi, None)
@@ -2674,4 +2673,104 @@ fn test_taffy_layout() {
     for r in &rects {
         assert!((r.width - 400.0).abs() < 1.0, "width should be ~400");
     }
+}
+
+// ---------------------------------------------------------------------------
+// Entities, inline spacing and search found with real books
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_fb2_keeps_entities_and_spaces_around_inline_tags() {
+    let fb2 = r#"<?xml version="1.0" encoding="utf-8"?>
+<FictionBook><description><title-info>
+  <genre>sf</genre>
+  <author><first-name>Conan</first-name><last-name>O&apos;Brien</last-name></author>
+  <book-title>Война &amp; мир: проверка</book-title>
+  <annotation><p>Первый
+    абзац.</p><p>Второй &lt;абзац&gt;.</p></annotation>
+  <lang>ru</lang>
+</title-info></description>
+<body><section>
+  <title><p>Глава &laquo;1&raquo;</p></title>
+  <p>Он <strong>сказал</strong> <emphasis>привет</emphasis>
+     миру &amp; ушёл.</p>
+  <table><tr><td>A &amp; B</td><td>2</td></tr></table>
+</section></body></FictionBook>"#;
+    let path = std::env::temp_dir().join(format!("glibusta-{}.fb2", uuid::Uuid::new_v4()));
+    std::fs::write(&path, fb2).unwrap();
+    let book = glibusta_core::api::api::parse_book(path.to_string_lossy().into_owned());
+    std::fs::remove_file(&path).unwrap();
+    let book = book.unwrap();
+
+    assert_eq!(book.title, "Война & мир: проверка");
+    assert_eq!(book.authors, ["Conan O'Brien"]);
+    assert_eq!(book.language.as_deref(), Some("ru"));
+    assert_eq!(
+        book.description.as_deref(),
+        Some("Первый абзац.\nВторой <абзац>.")
+    );
+    let blocks = &book.chapters[0].blocks;
+    let spans = blocks[1].rich_spans.as_ref().unwrap();
+    assert_eq!(
+        spans.iter().map(|s| s.text.as_str()).collect::<String>(),
+        blocks[1].text,
+        "rendered spans and block text must share offsets"
+    );
+    assert_eq!(blocks[0].text.replace('\u{ad}', ""), "Глава «1»");
+    assert_eq!(
+        blocks[1].text.replace('\u{ad}', ""),
+        "Он сказал привет миру & ушёл."
+    );
+    assert_eq!(
+        blocks[2].table_rows,
+        Some(vec![vec!["A & B".to_string(), "2".to_string()]])
+    );
+}
+
+#[test]
+fn test_rtf_negative_control_word_parameter_is_not_text() {
+    let book =
+        glibusta_core::book::rtf::parse_rtf(br"{\rtf1\ansi\pard\fi-360\li720 Item\par}", None)
+            .unwrap();
+    assert_eq!(book.chapters[0].blocks[0].text, "Item");
+}
+
+#[test]
+fn test_rtf_bin_length_inside_multibyte_character_does_not_panic() {
+    let rtf = "{\\rtf1\\ansi{\\bin1 ёж}\\par}";
+    glibusta_core::book::rtf::parse_rtf(rtf.as_bytes(), Some("utf-8")).unwrap();
+}
+
+#[test]
+fn test_comic_info_title_keeps_entities() {
+    use std::io::Write;
+    let path = std::env::temp_dir().join(format!("glibusta-{}.cbz", uuid::Uuid::new_v4()));
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    zip.start_file("001.png", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"\x89PNG\r\n\x1a\npage").unwrap();
+    zip.start_file("ComicInfo.xml", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"<ComicInfo><Title>Tom &amp; Jerry</Title></ComicInfo>")
+        .unwrap();
+    zip.finish().unwrap();
+    let book = glibusta_core::api::api::parse_book(path.to_string_lossy().into_owned());
+    std::fs::remove_file(&path).unwrap();
+    let book = book.unwrap();
+
+    assert_eq!(book.title, "Tom & Jerry");
+    assert_eq!(book.chapters.len(), 1);
+}
+
+#[test]
+fn test_search_ignores_case_and_soft_hyphens() {
+    let path = std::env::temp_dir().join(format!("glibusta-{}.txt", uuid::Uuid::new_v4()));
+    std::fs::write(&path, "Старое Превращение началось внезапно.").unwrap();
+    let path_text = path.to_string_lossy().into_owned();
+    let found = glibusta_core::api::api::search_in_book(path_text, "превращение".into(), 10);
+    std::fs::remove_file(&path).unwrap();
+    let found = found.unwrap();
+
+    assert_eq!(found.len(), 1);
+    assert!(found[0].preview.contains("Старое Превращение началось"));
 }

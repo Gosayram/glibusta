@@ -242,12 +242,72 @@ pub(crate) fn collapse_whitespace(text: &str) -> String {
     }
 }
 
+/// Collapse source line wrapping and indentation across the spans of one
+/// paragraph, keeping the single space between neighbouring inline tags.
+pub(crate) fn collapse_span_whitespace(spans: &mut Vec<crate::api::models::RichSpan>) {
+    let mut after_space = true;
+    for span in spans.iter_mut() {
+        if span.line_break {
+            after_space = true;
+            continue;
+        }
+        span.text.retain(|ch| {
+            let is_space = ch.is_ascii_whitespace();
+            let keep = !(is_space && after_space);
+            after_space = is_space;
+            keep
+        });
+        span.text = span.text.replace(|ch: char| ch.is_ascii_whitespace(), " ");
+    }
+    while let Some(last) = spans.last_mut() {
+        last.text.truncate(last.text.trim_end_matches(' ').len());
+        if !last.text.is_empty() {
+            break;
+        }
+        spans.pop();
+    }
+    spans.retain(|span| !span.text.is_empty());
+}
+
+/// Add soft hyphens to the text the reader renders. Rich spans get the same
+/// ones, so that offsets in `text` and in the rendered spans stay equal.
+fn hyphenate_block(block: &mut crate::api::models::ReaderBlock) {
+    let hyphenated = add_soft_hyphens(&block.text);
+    if let Some(spans) = block.rich_spans.as_mut() {
+        if spans
+            .iter()
+            .flat_map(|s| s.text.chars())
+            .eq(block.text.chars())
+        {
+            let mut rest = hyphenated.chars().peekable();
+            for span in spans {
+                let mut left = span.text.chars().count();
+                let mut text = String::with_capacity(span.text.len() + 8);
+                while left > 0 || rest.peek() == Some(&'\u{ad}') {
+                    let Some(ch) = rest.next() else { break };
+                    if ch != '\u{ad}' {
+                        left -= 1;
+                    }
+                    text.push(ch);
+                }
+                span.text = text;
+            }
+        }
+    }
+    block.text = hyphenated;
+    for item in block.list_items.iter_mut().flatten() {
+        hyphenate_block(item);
+    }
+}
+
 /// Remove blocks with empty text (whitespace-only) that are not images/separators,
 /// and collapse whitespace in text content. Applied after parsing.
 pub(crate) fn postprocess_chapters(chapters: &mut [crate::api::models::ReaderChapter]) {
     for chapter in chapters.iter_mut() {
         chapter.blocks.retain(|b| {
             !b.text.trim().is_empty()
+                || b.table_rows.is_some()
+                || b.list_items.is_some()
                 || matches!(
                     b.block_type,
                     crate::api::models::BlockType::Image | crate::api::models::BlockType::Separator
@@ -256,14 +316,14 @@ pub(crate) fn postprocess_chapters(chapters: &mut [crate::api::models::ReaderCha
         for block in &mut chapter.blocks {
             if matches!(
                 block.block_type,
-                crate::api::models::BlockType::Image | crate::api::models::BlockType::Separator
+                crate::api::models::BlockType::Image
+                    | crate::api::models::BlockType::Separator
+                    | crate::api::models::BlockType::Preformatted
             ) {
                 continue;
             }
-            let cleaned = collapse_whitespace(&block.text);
-            if cleaned != block.text {
-                block.text = cleaned;
-            }
+            block.text = collapse_whitespace(&block.text);
+            hyphenate_block(block);
         }
     }
 }

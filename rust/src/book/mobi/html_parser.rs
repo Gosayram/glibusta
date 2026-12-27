@@ -1,9 +1,11 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
 
 use crate::api::models::{BlockType, ReaderBlock, RichSpan};
+
+use crate::book::encoding::decode_general_ref;
 
 use super::TAG_RE;
 
@@ -15,6 +17,12 @@ static HREF_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))"#).unwrap()
 });
 static IMG_TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<img\b[^>]*>").unwrap());
+static HEAD_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<head\b.*?</head\s*>").unwrap());
+static ENTITY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"&(#?[A-Za-z0-9]+);").unwrap());
+/// KF8 names the same image records in base 32: `kindle:embed:0001?mime=...`.
+static EMBED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)kindle:embed:([0-9a-v]+)").unwrap());
 static RECINDEX_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)\brecindex\s*=\s*(?:\"(\d+)\"|'(\d+)'|(\d+))"#).unwrap());
 static ALT_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -29,7 +37,6 @@ enum MobiHtmlChunk {
 pub(crate) struct MobiHtmlParser {
     block_elements: HashSet<&'static str>,
     void_elements: HashSet<&'static str>,
-    entity_map: HashMap<&'static str, &'static str>,
 }
 
 impl MobiHtmlParser {
@@ -71,23 +78,14 @@ impl MobiHtmlParser {
             void_elements.insert(name);
         }
 
-        let mut entity_map = HashMap::new();
-        entity_map.insert("amp", "&");
-        entity_map.insert("lt", "<");
-        entity_map.insert("gt", ">");
-        entity_map.insert("nbsp", " ");
-        entity_map.insert("quot", "\"");
-        entity_map.insert("apos", "'");
-
         Self {
             block_elements,
             void_elements,
-            entity_map,
         }
     }
 
     pub fn parse(&self, html: &str) -> Vec<ReaderBlock> {
-        let clean = self.strip_mbp_and_comments(html);
+        let clean = self.strip_mbp_and_comments(&HEAD_RE.replace_all(html, ""));
         let block_chunks = self.split_into_block_chunks(&clean);
         let mut blocks: Vec<ReaderBlock> = Vec::new();
         let mut idx = 0i32;
@@ -127,7 +125,8 @@ impl MobiHtmlParser {
 
                 let lower = trimmed.to_lowercase();
                 if self.is_heading(&lower) {
-                    let text = self.extract_text_from_chunk(trimmed);
+                    let spans = self.parse_inline(trimmed);
+                    let text = self.spans_to_text(&spans);
                     if !text.is_empty() {
                         let level = self.extract_heading_level(&lower);
                         blocks.push(ReaderBlock {
@@ -136,7 +135,7 @@ impl MobiHtmlParser {
                             block_type: BlockType::Heading,
                             image_url: None,
                             note_ref: None,
-                            rich_spans: Some(self.parse_inline(trimmed)),
+                            rich_spans: Some(spans),
                             heading_level: Some(level),
                             ordered: None,
                             list_items: None,
@@ -174,7 +173,8 @@ impl MobiHtmlParser {
                     });
                     idx += 1;
                 } else if self.is_blockquote(&lower) {
-                    let text = self.extract_text_from_chunk(trimmed);
+                    let spans = self.parse_inline(trimmed);
+                    let text = self.spans_to_text(&spans);
                     if !text.is_empty() {
                         blocks.push(ReaderBlock {
                             index: idx,
@@ -182,7 +182,7 @@ impl MobiHtmlParser {
                             block_type: BlockType::Quote,
                             image_url: None,
                             note_ref: None,
-                            rich_spans: Some(self.parse_inline(trimmed)),
+                            rich_spans: Some(spans),
                             heading_level: None,
                             ordered: None,
                             list_items: None,
@@ -271,6 +271,10 @@ impl MobiHtmlParser {
                     (1..=3)
                         .find_map(|index| captures.get(index))
                         .and_then(|value| value.as_str().parse::<u32>().ok())
+                })
+                .or_else(|| {
+                    let captures = EMBED_RE.captures(tag.as_str())?;
+                    u32::from_str_radix(&captures[1], 32).ok()
                 })
                 .filter(|index| *index > 0);
             if let Some(recindex) = recindex {
@@ -646,7 +650,7 @@ impl MobiHtmlParser {
                     continue;
                 }
 
-                buf.push_str(&tag);
+                // Other void tags carry no text.
                 i = tag_end + 1;
             } else {
                 let next_tag = chars[i..].iter().position(|&c| c == '<').map(|p| i + p);
@@ -665,6 +669,7 @@ impl MobiHtmlParser {
             superscript_depth > 0,
             &href,
         );
+        crate::book::collapse_span_whitespace(&mut spans);
         spans
     }
 
@@ -680,29 +685,19 @@ impl MobiHtmlParser {
         if buf.is_empty() {
             return;
         }
-        let normalized = buf.split_whitespace().collect::<Vec<_>>().join(" ");
-        let t = self.decode_entities(&normalized).trim().to_string();
-        if !t.is_empty() {
-            spans.push(RichSpan {
-                text: t,
-                bold,
-                italic,
-                superscript,
-                subscript: false,
-                strikethrough: false,
-                code: false,
-                style_name: None,
-                href: href.clone(),
-                line_break: false,
-            });
-        }
+        spans.push(RichSpan {
+            text: self.decode_entities(buf),
+            bold,
+            italic,
+            superscript,
+            subscript: false,
+            strikethrough: false,
+            code: false,
+            style_name: None,
+            href: href.clone(),
+            line_break: false,
+        });
         buf.clear();
-    }
-
-    fn extract_text_from_chunk(&self, chunk: &str) -> String {
-        let plain = TAG_RE.replace_all(chunk, " ");
-        let collapsed = plain.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.decode_entities(&collapsed)
     }
 
     fn strip_outer_block_tag(&self, chunk: &str) -> String {
@@ -727,61 +722,11 @@ impl MobiHtmlParser {
     }
 
     fn decode_entities(&self, input: &str) -> String {
-        let mut result = String::with_capacity(input.len());
-        let mut chars = input.char_indices().peekable();
-
-        while let Some((i, c)) = chars.next() {
-            if c == '&' {
-                // Find the semicolon
-                if let Some(semi_pos) = input[i + 1..].find(';') {
-                    let entity = &input[i + 1..i + 1 + semi_pos];
-                    if let Some(&replacement) = self.entity_map.get(entity) {
-                        result.push_str(replacement);
-                        // Skip past the entity + semicolon
-                        for _ in 0..=semi_pos {
-                            chars.next();
-                        }
-                        continue;
-                    } else if let Some(stripped) = entity.strip_prefix('#') {
-                        if let Some(hex_digits) = stripped.strip_prefix('x') {
-                            if let Ok(code) = u32::from_str_radix(hex_digits, 16) {
-                                if let Some(c) = char::from_u32(code) {
-                                    result.push(c);
-                                    for _ in 0..=semi_pos {
-                                        chars.next();
-                                    }
-                                    continue;
-                                }
-                            }
-                        } else {
-                            if let Ok(code) = stripped.parse::<u32>() {
-                                if let Some(c) = char::from_u32(code) {
-                                    result.push(c);
-                                    for _ in 0..=semi_pos {
-                                        chars.next();
-                                    }
-                                    continue;
-                                }
-                            }
-                        }
-                    }
-                    // Unknown entity — keep as-is
-                    let entity_end = i + 2 + semi_pos;
-                    let literal = &input[i..entity_end];
-                    result.push_str(literal);
-                    // `&` was consumed by the iterator; consume the remaining
-                    // characters of the literal entity without treating byte
-                    // offsets as character counts.
-                    for _ in literal['&'.len_utf8()..].chars() {
-                        chars.next();
-                    }
-                    continue;
-                }
-            }
-            result.push(c);
-        }
-
-        result
+        ENTITY_RE
+            .replace_all(input, |captures: &regex::Captures<'_>| {
+                decode_general_ref(captures[1].as_bytes())
+            })
+            .into_owned()
     }
 }
 
@@ -815,11 +760,26 @@ mod tests {
     }
 
     #[test]
+    fn keeps_spaces_and_drops_head_and_void_tags() {
+        let blocks = MobiHtmlParser::new().parse(concat!(
+            "<html><head><title>Hidden</title><link rel=\"icon\"/></head><body>",
+            "<h2>Tom <i>&amp;</i> Jerry&rsquo;s</h2>",
+            "<p>The eBook of <b>Alice</b> <i>Bob</i><img src=\"kindle:flow:0004\"/></p>",
+            "<img src=\"kindle:embed:000A?mime=image/jpg\"/></body></html>",
+        ));
+
+        assert_eq!(blocks[0].text, "Tom & Jerry’s");
+        assert_eq!(blocks[1].text, "The eBook of Alice Bob");
+        assert_eq!(blocks[2].image_url.as_deref(), Some("mobi-recindex:10"));
+        assert_eq!(blocks.len(), 3);
+    }
+
+    #[test]
     fn preserves_outer_formatting_after_a_nested_equivalent_tag_closes() {
         let blocks = MobiHtmlParser::new().parse("<p><b>Outer <strong>inner</strong> tail</b></p>");
         let spans = blocks[0].rich_spans.as_ref().expect("rich spans");
 
-        assert_eq!(spans[2].text, "tail");
+        assert_eq!(spans[2].text, " tail");
         assert!(spans[2].bold);
     }
 

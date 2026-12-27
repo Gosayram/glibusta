@@ -1,10 +1,10 @@
 use crate::api::models::{
     BlockType, BookFormat, NormalizedBook, ReaderBlock, ReaderChapter, RichSpan, TocEntry,
 };
-use crate::book::add_soft_hyphens;
 use crate::book::archive::{self, ZipFile};
 use crate::book::encoding::{
-    attr_eq, decode_bytes, get_class_attr_arena, get_normalized_xml_attr, get_xml_attr,
+    attr_eq, decode_bytes, decode_general_ref, get_class_attr_arena, get_normalized_xml_attr,
+    get_xml_attr,
 };
 use anyhow::{Context, Result, bail};
 use base64::Engine;
@@ -603,7 +603,7 @@ type OpfResult = (
 
 fn parse_opf(text: &str) -> Result<OpfResult> {
     let mut reader = Reader::from_str(text);
-    reader.config_mut().trim_text(true);
+    reader.config_mut().trim_text(false);
     reader.config_mut().allow_dangling_amp = true;
     let mut metadata: HashMap<String, String> = HashMap::new();
     let mut manifest_items: HashMap<String, ManifestItem> = HashMap::new();
@@ -752,7 +752,7 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
                 }
             }
             Ok(Event::GeneralRef(ref e)) => {
-                let text = e.xml10_content().unwrap_or_default();
+                let text = decode_general_ref(e);
                 if in_dc_tag {
                     current_text.push_str(&text);
                 }
@@ -938,7 +938,7 @@ struct ParsedTocEntry {
 /// can be resolved against the rendered spine.
 fn parse_ncx(text: &str) -> Vec<ParsedTocEntry> {
     let mut reader = Reader::from_str(text);
-    reader.config_mut().trim_text(true);
+    reader.config_mut().trim_text(false);
     let mut entries = Vec::new();
     let mut pending_entries: Vec<ParsedTocEntry> = Vec::new();
     let mut in_nav_label = false;
@@ -971,6 +971,11 @@ fn parse_ncx(text: &str) -> Vec<ParsedTocEntry> {
                     if let Some(entry) = pending_entries.last_mut() {
                         entry.title.push_str(&e.xml10_content().unwrap_or_default());
                     }
+                }
+            }
+            Ok(Event::GeneralRef(ref e)) if in_text => {
+                if let Some(entry) = pending_entries.last_mut() {
+                    entry.title.push_str(&decode_general_ref(e));
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -1041,6 +1046,11 @@ fn parse_nav_xhtml(text: &str) -> Vec<ParsedTocEntry> {
                     if let Some(entry) = pending_entries.last_mut() {
                         entry.title.push_str(&text);
                     }
+                }
+            }
+            Ok(Event::GeneralRef(ref e)) if in_a => {
+                if let Some(entry) = pending_entries.last_mut() {
+                    entry.title.push_str(&decode_general_ref(e));
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -2325,11 +2335,7 @@ fn parse_xhtml_to_blocks(
             }
             Ok(Event::GeneralRef(ref e)) => {
                 if in_body && hidden_depth == 0 {
-                    // `GeneralRef` is emitted for an entity that the XML reader
-                    // cannot resolve. Keep its source spelling rather than
-                    // silently dropping the delimiters from visible prose.
-                    let text = decode_xhtml_general_ref(e.as_ref())
-                        .unwrap_or_else(|| format!("&{};", String::from_utf8_lossy(e.as_ref())));
+                    let text = decode_general_ref(e);
                     if in_block || in_table || in_list {
                         span_text.push_str(&text);
                         if in_block {
@@ -2407,7 +2413,6 @@ fn parse_xhtml_to_blocks(
                             }
                         };
                         if !t.is_empty() || rich.is_some() {
-                            let t = add_soft_hyphens(&t);
                             let has_pb = pending_page_break_before;
                             pending_page_break_before = false;
                             let effective_type =
@@ -2536,7 +2541,7 @@ fn parse_xhtml_to_blocks(
                                     superscript,
                                     &href,
                                 );
-                                let t_text = add_soft_hyphens(current_text.trim());
+                                let t_text = current_text.trim().to_string();
                                 if !t_text.is_empty() {
                                     let has_pb = pending_page_break_before;
                                     pending_page_break_before = false;
@@ -2627,7 +2632,7 @@ fn parse_xhtml_to_blocks(
                             superscript,
                             &href,
                         );
-                        let t = add_soft_hyphens(current_text.trim());
+                        let t = current_text.trim().to_string();
                         if !t.is_empty() {
                             blocks.push(ReaderBlock {
                                 index: block_index,
@@ -2729,7 +2734,7 @@ fn parse_xhtml_to_blocks(
                                 .enumerate()
                                 .map(|(i, item)| ReaderBlock {
                                     index: block_index + i as i32,
-                                    text: add_soft_hyphens(item),
+                                    text: item.clone(),
                                     block_type: BlockType::Paragraph,
                                     image_url: None,
                                     note_ref: None,
@@ -2779,7 +2784,7 @@ fn parse_xhtml_to_blocks(
                                 .enumerate()
                                 .map(|(i, item)| ReaderBlock {
                                     index: block_index + i as i32,
-                                    text: add_soft_hyphens(item),
+                                    text: item.clone(),
                                     block_type: BlockType::Paragraph,
                                     image_url: None,
                                     note_ref: None,
@@ -3045,26 +3050,6 @@ fn parse_xhtml_to_blocks(
     (blocks, block_index, page_breaks)
 }
 
-/// Decode the numeric and non-breaking-space entity references emitted as
-/// `GeneralRef` by `quick-xml`. Other unresolved XHTML entities stay literal
-/// so malformed input remains visible to the reader.
-fn decode_xhtml_general_ref(reference: &[u8]) -> Option<String> {
-    let reference = std::str::from_utf8(reference).ok()?;
-    if reference.eq_ignore_ascii_case("nbsp") {
-        return Some('\u{a0}'.to_string());
-    }
-    let value = reference
-        .strip_prefix("#x")
-        .or_else(|| reference.strip_prefix("#X"))
-        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-        .or_else(|| {
-            reference
-                .strip_prefix('#')
-                .and_then(|decimal| decimal.parse::<u32>().ok())
-        })?;
-    char::from_u32(value).map(|character| character.to_string())
-}
-
 /// Collapse formatting whitespace in ordinary XHTML text nodes while retaining
 /// a single space at a text-node boundary. The latter matters for unresolved
 /// entities, which quick-xml reports as a separate `GeneralRef` event.
@@ -3187,7 +3172,6 @@ fn flush_block(
     note_id: Option<String>,
 ) {
     let trimmed = crate::book::normalize_typography(text.trim());
-    let trimmed = add_soft_hyphens(&trimmed);
     if !trimmed.is_empty() {
         let rich = if rich_spans.is_empty() {
             None
@@ -3222,7 +3206,7 @@ fn flush_block(
 
 fn extract_chapter_title(text: &str) -> String {
     let mut reader = Reader::from_str(text);
-    reader.config_mut().trim_text(true);
+    reader.config_mut().trim_text(false);
     reader.config_mut().allow_dangling_amp = true;
     let mut in_body = false;
     let mut in_title = false;
@@ -3281,9 +3265,9 @@ fn extract_chapter_title(text: &str) -> String {
             }
             Ok(Event::GeneralRef(ref e)) => {
                 if in_title {
-                    title.push_str(&e.xml10_content().unwrap_or_default());
+                    title.push_str(&decode_general_ref(e));
                 } else if in_heading {
-                    heading_title.push_str(&e.xml10_content().unwrap_or_default());
+                    heading_title.push_str(&decode_general_ref(e));
                 }
             }
             Ok(Event::End(ref e)) => {
@@ -3304,7 +3288,10 @@ fn extract_chapter_title(text: &str) -> String {
     } else {
         title
     };
-    let trimmed = result.trim().to_string();
+    let trimmed = result
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     // ponytail: 150-char sanity cap prevents paragraph text leaking as title
     if trimmed.chars().count() > 150 {
         let truncated: String = trimmed.chars().take(150).collect();

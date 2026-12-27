@@ -706,7 +706,7 @@ fn parse_document_xml_with_hyperlinks(
                 }
             }
             Ok(Event::GeneralRef(ref e)) => {
-                let text = e.xml10_content().unwrap_or_default();
+                let text = crate::book::encoding::decode_general_ref(e);
                 if in_run && in_paragraph {
                     current_span_text.push_str(&text);
                 } else if in_pstyle {

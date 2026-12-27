@@ -2,9 +2,8 @@ use crate::api::models::{
     BlockType, BookFormat, MAX_FILE_SIZE, MAX_IMAGE_SIZE, NormalizedBook, ReaderBlock,
     ReaderChapter, RichSpan,
 };
-use crate::book::add_soft_hyphens;
 use crate::book::archive;
-use crate::book::encoding::{attr_eq, get_xml_attr};
+use crate::book::encoding::{attr_eq, decode_general_ref, get_xml_attr};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -152,7 +151,6 @@ fn parse_fb2_xml(
     mut binary_media_types: std::collections::HashMap<String, String>,
 ) -> Result<NormalizedBook> {
     let mut reader = Reader::from_str(xml_text);
-    reader.config_mut().trim_text(true);
 
     let mut title = String::new();
     let mut authors: Vec<String> = Vec::new();
@@ -208,6 +206,7 @@ fn parse_fb2_xml(
     let mut current_note_ref: Option<String> = None;
 
     let mut current_text = String::new();
+    let mut current_name = String::new();
     let mut current_author_parts: Vec<String> = Vec::new();
     let mut in_translator = false;
     let mut current_translator_parts: Vec<String> = Vec::new();
@@ -282,7 +281,7 @@ fn parse_fb2_xml(
                 }
                 match e.name().as_ref() {
                     b"title-info" => in_title_info = true,
-                    b"book-title" if in_title_info => in_book_title = true,
+                    b"book-title" if in_title_info => in_book_title = title.is_empty(),
                     b"annotation" if in_title_info => in_annotation = true,
                     b"author" if in_title_info && !in_translator => {
                         in_author = true;
@@ -292,7 +291,10 @@ fn parse_fb2_xml(
                     b"middle-name" if in_author || in_translator => in_middle_name = true,
                     b"last-name" if in_author || in_translator => in_last_name = true,
                     b"nickname" if in_author || in_translator => in_nickname = true,
-                    b"genre" if in_title_info => in_genre = true,
+                    b"genre" if in_title_info => {
+                        in_genre = true;
+                        genres.push(String::new());
+                    }
                     b"lang" if in_title_info => in_lang = true,
                     b"src-lang" if in_title_info => {
                         in_src_lang = true;
@@ -434,7 +436,7 @@ fn parse_fb2_xml(
                         if !in_notes_body && !current_text.trim().is_empty() {
                             body_blocks.push(ReaderBlock {
                                 index: block_index,
-                                text: add_soft_hyphens(current_text.trim()),
+                                text: current_text.trim().to_string(),
                                 block_type: BlockType::Poem,
                                 ..default_block()
                             });
@@ -623,22 +625,25 @@ fn parse_fb2_xml(
                     _ => {}
                 }
             }
-            Ok(Event::Text(ref e)) => {
-                let text = e.xml10_content().unwrap_or_default();
+            Ok(ref event @ (Event::Text(_) | Event::CData(_) | Event::GeneralRef(_))) => {
+                let text = match event {
+                    Event::Text(e) => e.xml10_content().unwrap_or_default(),
+                    Event::CData(e) => e.xml10_content().unwrap_or_default(),
+                    Event::GeneralRef(e) => decode_general_ref(e).into(),
+                    _ => continue,
+                };
                 if in_notes_body && (in_p || in_poem) {
-                    current_note_text.push_str(&text);
-                } else if in_book_title && title.is_empty() {
-                    title = text.into_owned();
-                } else if in_translator
-                    && (in_first_name || in_middle_name || in_last_name || in_nickname)
-                {
-                    current_translator_parts.push(text.into_owned());
+                    push_unwrapped(&mut current_note_text, &text);
+                } else if in_book_title {
+                    title.push_str(&text);
                 } else if in_first_name || in_middle_name || in_last_name || in_nickname {
-                    current_author_parts.push(text.into_owned());
+                    current_name.push_str(&text);
                 } else if in_genre {
-                    genres.push(text.into_owned());
+                    if let Some(genre) = genres.last_mut() {
+                        genre.push_str(&text);
+                    }
                 } else if in_lang {
-                    language = Some(text.into_owned());
+                    language.get_or_insert_with(String::new).push_str(&text);
                 } else if in_src_lang {
                     current_src_lang.push_str(&text);
                 } else if in_keywords {
@@ -648,7 +653,7 @@ fn parse_fb2_xml(
                 } else if publish_field.is_some() {
                     current_publish_value.push_str(&text);
                 } else if in_annotation {
-                    description = Some(description.take().unwrap_or_default() + &text);
+                    push_unwrapped(description.get_or_insert_with(String::new), &text);
                 } else if in_binary {
                     append_binary_data(&mut current_text, &text)?;
                 } else if in_pre && in_body {
@@ -656,112 +661,7 @@ fn parse_fb2_xml(
                 } else if in_table_cell {
                     current_table_cell.push_str(&text);
                 } else if in_p && in_body {
-                    if let Some(last) = current_rich_spans.last_mut() {
-                        if last.text.is_empty() && last.href.is_some() {
-                            last.text = text.into_owned();
-                        } else {
-                            current_span_text.push_str(&text);
-                        }
-                    } else {
-                        current_span_text.push_str(&text);
-                    }
-                } else if in_body
-                    && ((in_subtitle || in_epigraph || in_text_author || in_poem)
-                        || (!in_section && !in_image && !in_empty_line))
-                {
-                    current_text.push_str(&text);
-                }
-            }
-            Ok(Event::GeneralRef(ref e)) => {
-                let text = e.xml10_content().unwrap_or_default();
-                if in_notes_body && (in_p || in_poem) {
-                    current_note_text.push_str(&text);
-                } else if in_book_title && title.is_empty() {
-                    title = text.into_owned();
-                } else if in_translator
-                    && (in_first_name || in_middle_name || in_last_name || in_nickname)
-                {
-                    current_translator_parts.push(text.into_owned());
-                } else if in_first_name || in_middle_name || in_last_name || in_nickname {
-                    current_author_parts.push(text.into_owned());
-                } else if in_genre {
-                    genres.push(text.into_owned());
-                } else if in_lang {
-                    language = Some(text.into_owned());
-                } else if in_src_lang {
-                    current_src_lang.push_str(&text);
-                } else if in_keywords {
-                    current_keywords.push_str(&text);
-                } else if in_date {
-                    current_date.push_str(&text);
-                } else if publish_field.is_some() {
-                    current_publish_value.push_str(&text);
-                } else if in_annotation {
-                    description = Some(description.take().unwrap_or_default() + &text);
-                } else if in_pre && in_body {
-                    current_text.push_str(&text);
-                } else if in_p && in_body {
-                    let owned = text.into_owned();
-                    if let Some(last) = current_rich_spans.last_mut() {
-                        if last.text.is_empty() && last.href.is_some() {
-                            last.text = owned;
-                        } else {
-                            current_span_text.push_str(&owned);
-                        }
-                    } else {
-                        current_span_text.push_str(&owned);
-                    }
-                } else if in_table_cell {
-                    current_table_cell.push_str(&text);
-                } else if in_body
-                    && ((in_subtitle || in_epigraph || in_text_author || in_poem)
-                        || (!in_section && !in_image && !in_empty_line))
-                {
-                    current_text.push_str(&text);
-                }
-            }
-            Ok(Event::CData(ref e)) => {
-                let text = e.xml10_content().unwrap_or_default();
-                if in_notes_body && (in_p || in_poem) {
-                    current_note_text.push_str(&text);
-                } else if in_book_title && title.is_empty() {
-                    title = text.into_owned();
-                } else if in_translator
-                    && (in_first_name || in_middle_name || in_last_name || in_nickname)
-                {
-                    current_translator_parts.push(text.into_owned());
-                } else if in_first_name || in_middle_name || in_last_name || in_nickname {
-                    current_author_parts.push(text.into_owned());
-                } else if in_genre {
-                    genres.push(text.into_owned());
-                } else if in_lang {
-                    language = Some(text.into_owned());
-                } else if in_src_lang {
-                    current_src_lang.push_str(&text);
-                } else if in_keywords {
-                    current_keywords.push_str(&text);
-                } else if in_date {
-                    current_date.push_str(&text);
-                } else if publish_field.is_some() {
-                    current_publish_value.push_str(&text);
-                } else if in_annotation {
-                    description = Some(description.take().unwrap_or_default() + &text);
-                } else if in_binary {
-                    append_binary_data(&mut current_text, &text)?;
-                } else if in_pre && in_body {
-                    current_text.push_str(&text);
-                } else if in_table_cell {
-                    current_table_cell.push_str(&text);
-                } else if in_p && in_body {
-                    if let Some(last) = current_rich_spans.last_mut() {
-                        if last.text.is_empty() && last.href.is_some() {
-                            last.text = text.into_owned();
-                        } else {
-                            current_span_text.push_str(&text);
-                        }
-                    } else {
-                        current_span_text.push_str(&text);
-                    }
+                    current_span_text.push_str(&text);
                 } else if in_body
                     && ((in_subtitle || in_epigraph || in_text_author || in_poem)
                         || (!in_section && !in_image && !in_empty_line))
@@ -779,16 +679,33 @@ fn parse_fb2_xml(
                 }
                 match e.name().as_ref() {
                     b"title-info" => in_title_info = false,
-                    b"book-title" => in_book_title = false,
+                    b"book-title" if in_book_title => {
+                        in_book_title = false;
+                        title = title.trim().to_string();
+                    }
                     b"annotation" if in_title_info => {
                         in_annotation = false;
-                        description =
-                            Some(description.take().unwrap_or_default().trim().to_string());
+                        description = Some(tidy_lines(&description.take().unwrap_or_default()));
                     }
-                    b"first-name" => in_first_name = false,
-                    b"middle-name" => in_middle_name = false,
-                    b"last-name" => in_last_name = false,
-                    b"nickname" => in_nickname = false,
+                    b"p" if in_annotation => {
+                        if let Some(description) = description.as_mut() {
+                            description.push('\n');
+                        }
+                    }
+                    b"first-name" | b"middle-name" | b"last-name" | b"nickname" => {
+                        let name = std::mem::take(&mut current_name).trim().to_string();
+                        if !name.is_empty() {
+                            if in_translator {
+                                current_translator_parts.push(name);
+                            } else if in_author {
+                                current_author_parts.push(name);
+                            }
+                        }
+                        in_first_name = false;
+                        in_middle_name = false;
+                        in_last_name = false;
+                        in_nickname = false;
+                    }
                     b"author" => {
                         if !current_author_parts.is_empty() {
                             authors.push(current_author_parts.join(" "));
@@ -796,8 +713,21 @@ fn parse_fb2_xml(
                         }
                         in_author = false;
                     }
-                    b"genre" => in_genre = false,
-                    b"lang" => in_lang = false,
+                    b"genre" if in_genre => {
+                        in_genre = false;
+                        if let Some(genre) = genres.pop() {
+                            let genre = genre.trim();
+                            if !genre.is_empty() {
+                                genres.push(genre.to_string());
+                            }
+                        }
+                    }
+                    b"lang" if in_lang => {
+                        in_lang = false;
+                        language = language
+                            .map(|value| value.trim().to_string())
+                            .filter(|value| !value.is_empty());
+                    }
                     b"src-lang" if in_src_lang => {
                         src_language = Some(current_src_lang.trim().to_string());
                         current_src_lang.clear();
@@ -918,7 +848,7 @@ fn parse_fb2_xml(
                             note_section_depth = note_section_depth.saturating_sub(1);
                             if note_section_depth == 0 {
                                 if let Some(ref id) = current_note_id {
-                                    let text = current_note_text.trim().to_string();
+                                    let text = tidy_lines(&current_note_text);
                                     if !text.is_empty() {
                                         footnotes.insert(id.clone(), text);
                                     }
@@ -960,6 +890,7 @@ fn parse_fb2_xml(
                                 &current_span_href,
                             );
                         }
+                        crate::book::collapse_span_whitespace(&mut current_rich_spans);
                         let text = if current_rich_spans.is_empty() {
                             let t = current_span_text.trim().to_string();
                             current_span_text.clear();
@@ -980,7 +911,6 @@ fn parse_fb2_xml(
                             } else {
                                 Some(std::mem::take(&mut current_rich_spans))
                             };
-                            let text = add_soft_hyphens(&text);
                             body_blocks.push(ReaderBlock {
                                 index: block_index,
                                 text,
@@ -1030,7 +960,7 @@ fn parse_fb2_xml(
                     }
                     b"title" if in_body => in_content_title = false,
                     b"subtitle" if in_body => {
-                        let text = add_soft_hyphens(current_text.trim());
+                        let text = current_text.trim().to_string();
                         current_text.clear();
                         if !text.is_empty() {
                             body_blocks.push(ReaderBlock {
@@ -1057,7 +987,7 @@ fn parse_fb2_xml(
                         in_subtitle = false;
                     }
                     b"epigraph" if in_body => {
-                        let text = add_soft_hyphens(current_text.trim());
+                        let text = current_text.trim().to_string();
                         current_text.clear();
                         if !text.is_empty() {
                             body_blocks.push(ReaderBlock {
@@ -1084,7 +1014,7 @@ fn parse_fb2_xml(
                         in_epigraph = false;
                     }
                     b"text-author" if in_body => {
-                        let text = add_soft_hyphens(current_text.trim());
+                        let text = current_text.trim().to_string();
                         current_text.clear();
                         if !text.is_empty() {
                             body_blocks.push(ReaderBlock {
@@ -1142,7 +1072,7 @@ fn parse_fb2_xml(
                         if !current_text.trim().is_empty() {
                             body_blocks.push(ReaderBlock {
                                 index: block_index,
-                                text: add_soft_hyphens(current_text.trim()),
+                                text: current_text.trim().to_string(),
                                 block_type: BlockType::Poem,
                                 ..default_block()
                             });
@@ -1833,6 +1763,23 @@ fn flush_rich_span(
     });
 }
 
+/// Append text with source line breaks turned into spaces, so that `\n` marks
+/// only the paragraph and verse ends added by the parser.
+fn push_unwrapped(output: &mut String, text: &str) {
+    output.extend(
+        text.chars()
+            .map(|ch| if ch.is_ascii_whitespace() { ' ' } else { ch }),
+    );
+}
+
+fn tidy_lines(text: &str) -> String {
+    text.lines()
+        .map(|line| line.split_ascii_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn flush_fb2_block(
     blocks: &mut Vec<ReaderBlock>,
     current_text: &mut String,
@@ -1854,7 +1801,6 @@ fn flush_fb2_block(
         &None,
     );
     let t = crate::book::normalize_typography(current_text.trim());
-    let t = add_soft_hyphens(&t);
     if !t.is_empty() {
         let rich = if current_rich_spans.is_empty() {
             None
@@ -2673,7 +2619,7 @@ mod tests {
             .as_ref()
             .expect("rich spans");
 
-        assert_eq!(spans[2].text, "tail");
+        assert_eq!(spans[2].text, " tail");
         assert!(spans[2].bold);
     }
 
@@ -2695,7 +2641,7 @@ mod tests {
                 .map(|span| span.text.as_str())
                 .collect::<Vec<_>>(),
             [
-                "plain", "bold", "both", "link", "strike", "sub", "mono", "up"
+                "plain ", "bold ", "both ", "link ", "strike ", "sub", " ", "mono", "up"
             ],
         );
         assert!(spans[1].bold);
@@ -2713,7 +2659,7 @@ mod tests {
                 .any(|span| span.text == "mono" && span.style_name.as_deref() == Some("code")),
             "{spans:#?}"
         );
-        assert!(spans[7].superscript);
+        assert!(spans[8].superscript);
     }
 
     #[test]

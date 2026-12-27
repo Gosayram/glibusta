@@ -5,8 +5,6 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use quick_xml::Reader;
-use quick_xml::events::Event;
 use sha2::{Digest, Sha256};
 use unrar_ng::Archive;
 use unrar_ng::error::{Code as UnrarErrorCode, UnrarError, When as UnrarErrorWhen};
@@ -15,6 +13,7 @@ use crate::api::models::{
     BlockType, BookFormat, MAX_COMPRESSION_RATIO, MAX_EXTRACTED_FILES, MAX_FILE_SIZE,
     MAX_IMAGE_SIZE, NormalizedBook, ReaderBlock, ReaderChapter,
 };
+use crate::book::cbz::{ComicInfo, parse_comic_info};
 
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff"];
 const MAX_COMIC_INFO_BYTES: u64 = 1024 * 1024;
@@ -234,106 +233,6 @@ fn first_image_cover(blocks: &[ReaderBlock]) -> Option<String> {
         .iter()
         .find(|block| block.block_type == BlockType::Image)
         .and_then(|block| block.image_url.clone())
-}
-
-#[derive(Default)]
-struct ComicInfo {
-    title: Option<String>,
-    authors: Option<Vec<String>>,
-    series: Option<String>,
-    number: Option<String>,
-}
-
-impl ComicInfo {
-    fn metadata(&self) -> Option<serde_json::Value> {
-        let mut metadata = serde_json::Map::new();
-        if let Some(series) = &self.series {
-            metadata.insert(
-                "series".to_owned(),
-                serde_json::Value::String(series.clone()),
-            );
-        }
-        if let Some(number) = &self.number {
-            metadata.insert(
-                "number".to_owned(),
-                serde_json::Value::String(number.clone()),
-            );
-        }
-        (!metadata.is_empty()).then_some(serde_json::Value::Object(metadata))
-    }
-}
-
-fn parse_comic_info(bytes: &[u8]) -> Option<ComicInfo> {
-    let text = decode_comic_info(bytes)?;
-    let mut reader = Reader::from_str(&text);
-    reader.config_mut().trim_text(true);
-    let mut info = ComicInfo::default();
-    let mut field = None;
-
-    loop {
-        match reader.read_event() {
-            Ok(Event::Eof) => break,
-            Ok(Event::Start(element)) => {
-                field = match element.local_name().as_ref() {
-                    b"Title" => Some("title"),
-                    b"Writer" => Some("writer"),
-                    b"Series" => Some("series"),
-                    b"Number" => Some("number"),
-                    _ => None,
-                };
-            }
-            Ok(Event::Text(value)) => {
-                let value = value.xml10_content().ok()?.trim().to_owned();
-                if value.is_empty() {
-                    continue;
-                }
-                match field {
-                    Some("title") => info.title = Some(value),
-                    Some("writer") => {
-                        let authors = value
-                            .split([',', ';'])
-                            .map(str::trim)
-                            .filter(|author| !author.is_empty())
-                            .map(str::to_owned)
-                            .collect::<Vec<_>>();
-                        if !authors.is_empty() {
-                            info.authors = Some(authors);
-                        }
-                    }
-                    Some("series") => info.series = Some(value),
-                    Some("number") => info.number = Some(value),
-                    _ => {}
-                }
-            }
-            Ok(Event::End(_)) => field = None,
-            Err(_) => return None,
-            _ => {}
-        }
-    }
-
-    Some(info)
-}
-
-fn decode_comic_info(bytes: &[u8]) -> Option<String> {
-    let (bytes, big_endian) = match bytes {
-        [0xFF, 0xFE, rest @ ..] => (rest, false),
-        [0xFE, 0xFF, rest @ ..] => (rest, true),
-        _ => return std::str::from_utf8(bytes).ok().map(str::to_owned),
-    };
-    if bytes.len() % 2 != 0 {
-        return None;
-    }
-    let code_units = bytes
-        .chunks_exact(2)
-        .map(|pair| {
-            if big_endian {
-                u16::from_be_bytes([pair[0], pair[1]])
-            } else {
-                u16::from_le_bytes([pair[0], pair[1]])
-            }
-        })
-        .collect::<Vec<_>>();
-    String::from_utf16(&code_units).ok()
 }
 
 fn image_media_type(path: &str) -> Option<&'static str> {

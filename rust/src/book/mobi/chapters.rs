@@ -14,6 +14,15 @@ static CHAPTER_PATTERN_RE: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+/// `CHAPTER IV.` or `Глава 3:` followed by the chapter name.
+static NUMBERED_CHAPTER_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^\s*(?:глава|часть|раздел|chapter|part|section)\s+(?:\d+|[ivxlcdm]+)\s*(?:[.:\n]|$)",
+    )
+    .unwrap()
+});
+const MAX_CHAPTER_TITLE_CHARS: usize = 120;
+
 struct ChapterChunk {
     title: String,
     blocks: Vec<ReaderBlock>,
@@ -96,7 +105,10 @@ impl MobiChapterSplitter {
                 BlockType::Paragraph => {
                     let text = &block.text;
                     let test = format!("\n{}\n", text);
-                    if CHAPTER_PATTERN_RE.is_match(&test) {
+                    if CHAPTER_PATTERN_RE.is_match(&test)
+                        || (text.chars().count() <= MAX_CHAPTER_TITLE_CHARS
+                            && NUMBERED_CHAPTER_RE.is_match(text))
+                    {
                         breaks.push(i);
                         titles.insert(i, text.clone());
                     }
@@ -187,15 +199,38 @@ impl MobiChapterSplitter {
 
     fn clean_title(&self, raw: &str) -> String {
         let stripped = TAG_RE.replace_all(raw, "");
-        let mut title = stripped.trim().to_string();
-        if title.len() > 80 {
-            title.truncate(80);
+        let mut title = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
+        if let Some((cut, _)) = title.char_indices().nth(80) {
+            title.truncate(cut);
             title.push('…');
         }
         if title.is_empty() {
             "Без названия".to_string()
         } else {
             title
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NUMBERED_CHAPTER_RE;
+
+    #[test]
+    fn recognizes_numbered_chapters_with_a_name() {
+        for title in [
+            "CHAPTER I.\nDown the Rabbit-Hole",
+            "Глава 3: Дорога",
+            "Часть II",
+        ] {
+            assert!(NUMBERED_CHAPTER_RE.is_match(title), "{title}");
+        }
+        for prose in [
+            "Часть 2 группы ушла домой",
+            "Part mixed. Or not",
+            "Глава семьи",
+        ] {
+            assert!(!NUMBERED_CHAPTER_RE.is_match(prose), "{prose}");
         }
     }
 }

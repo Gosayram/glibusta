@@ -31,8 +31,10 @@ impl PalmDocDecompressor {
                 }
                 let c2 = input[i];
                 i += 1;
-                let distance = (((c & 0x3F) as usize) << 8) | (c2 as usize);
-                let length = ((c2 >> 3) as usize) + 3;
+                // 2 tag bits, 11 distance bits, 3 length bits.
+                let pair = (usize::from(c) << 8) | usize::from(c2);
+                let distance = (pair >> 3) & 0x7FF;
+                let length = (pair & 0x07) + 3;
                 if distance == 0 || distance > out.len() {
                     bail!("Invalid PalmDOC back reference");
                 }
@@ -75,6 +77,16 @@ mod tests {
             .expect_err("zero-distance back reference must be rejected");
 
         assert!(error.to_string().contains("back reference"));
+    }
+
+    #[test]
+    fn expands_back_reference_from_distance_and_length_bits() {
+        // distance 3, length 6: 0x8000 | (3 << 3) | (6 - 3)
+        let output = PalmDocDecompressor
+            .decompress_limited(b"abc\x80\x1b", 4096)
+            .expect("valid back reference");
+
+        assert_eq!(output, b"abcabcabc");
     }
 
     #[test]

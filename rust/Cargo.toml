@@ -52,7 +52,7 @@ nom = { version = "8.0.0", features = ["std"] }
 pdfium-render = { version = "0.9", optional = true }
 
 # ─── XML / HTML парсинг ────────────────────────────────────────────────
-quick-xml = { version = "0.41", features = ["serialize"] }
+quick-xml = { version = "0.41", features = ["serialize", "escape-html"] }
 # ─── Параллелизм ───────────────────────────────────────────────────────
 # ─── Хранение / KV ─────────────────────────────────────────────────────
 

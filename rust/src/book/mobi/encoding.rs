@@ -22,7 +22,7 @@ fn decode_utf16_units(bytes: &[u8], from_bytes: fn([u8; 2]) -> u16) -> String {
 
 pub(crate) fn decode_text(
     bytes: &[u8],
-    text_encoding: u16,
+    text_encoding: u32,
     forced_encoding: Option<&str>,
 ) -> String {
     if let Some(decoded) = forced_encoding.and_then(|encoding| decode_forced(bytes, encoding)) {
