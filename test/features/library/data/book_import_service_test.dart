@@ -76,6 +76,55 @@ void main() {
     });
   });
 
+  group('book in the trash', () {
+    late File source;
+    late String bookId;
+    late File stored;
+
+    setUp(() async {
+      final storage = _TestAppFileStorage(tempDir);
+      service = BookImportService(
+        db,
+        storage,
+        CoverExtractionService(storage),
+        parsers: [_RecordingParser()],
+      );
+      source = File('${tempDir.path}/trashed.epub');
+      await source.writeAsBytes(List<int>.filled(200, 1));
+      expect((await service.importFile(source.path)).isSuccess, isTrue);
+      final book = (await db.bookDao.getAllBooks()).single;
+      bookId = book.id;
+      stored = File(book.filePath);
+      await db.bookDao.softDeleteBook(bookId);
+    });
+
+    test('a library scan keeps the file and leaves the book in the trash', () async {
+      final result = await service.importFile(stored.path, restoreTrashed: false);
+
+      expect(result.isDuplicate, isTrue);
+      expect(await stored.length(), 200);
+      expect((await db.bookDao.getDeletedBooks()).single.id, bookId);
+    });
+
+    test('an explicit import restores the book', () async {
+      final result = await service.importFile(source.path);
+
+      expect(result.isSuccess, isTrue);
+      expect(await stored.length(), 200);
+      expect((await db.bookDao.getAllBooks()).single.id, bookId);
+    });
+
+    test('a stored file without a library record is imported in place', () async {
+      await (db.delete(db.downloads)).go();
+      await (db.delete(db.savedBooks)).go();
+
+      final result = await service.importFile(stored.path, restoreTrashed: false);
+
+      expect(result.isSuccess, isTrue);
+      expect(await stored.length(), 200);
+    });
+  });
+
   group('concurrent imports', () {
     test('shares the first result for simultaneous imports of one file', () async {
       final file = File('${tempDir.path}/document.pdf');

@@ -54,21 +54,25 @@ class ReaderSelectionToolbar extends ConsumerStatefulWidget {
 }
 
 class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar> {
+  // Highlights are matched against the block text, so they keep the original
+  // widget.selectedText; everything the user sees or shares gets clean text.
   String? _selectedText;
+
+  static String _withoutSoftHyphens(String text) => text.replaceAll('\u00AD', '');
 
   TtsController get _ttsController => widget.ttsController ?? TtsController.instance;
 
   @override
   void initState() {
     super.initState();
-    _selectedText = widget.selectedText;
+    _selectedText = _withoutSoftHyphens(widget.selectedText);
   }
 
   @override
   void didUpdateWidget(covariant ReaderSelectionToolbar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selectedText != oldWidget.selectedText) {
-      _selectedText = widget.selectedText;
+      _selectedText = _withoutSoftHyphens(widget.selectedText);
     }
   }
 
@@ -600,8 +604,8 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
         chapterIndex: widget.chapterIndex,
         blockIndex: widget.paragraphIndex,
         startOffset: 0,
-        endOffset: _selectedText!.length,
-        selectedText: _selectedText!,
+        endOffset: widget.selectedText.length,
+        selectedText: widget.selectedText,
         color: color,
         decoration: decoration.toDbValue(),
       );

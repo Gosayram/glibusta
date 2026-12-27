@@ -180,10 +180,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Тема'), findsOneWidget);
-      expect(find.text('Шрифт'), findsOneWidget);
       expect(find.text('Внешний вид'), findsOneWidget);
       expect(find.text('Пресеты'), findsOneWidget);
+      expect(find.text('Тема контента'), findsOneWidget);
+      await scrollSettingsUntilVisible(tester, find.text('Шрифт'));
+      expect(find.text('Шрифт'), findsOneWidget);
     });
 
     testWidgets('exposes a typography reset action and the font-size value to semantics', (
@@ -207,7 +208,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Aa'), findsNWidgets(7));
+      // Content themes and interface themes.
+      expect(find.text('Aa'), findsAtLeastNWidgets(2 * ReaderTheme.values.length));
     });
 
     testWidgets('renders all 2 font chips', (tester) async {
@@ -216,6 +218,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await scrollSettingsUntilVisible(tester, find.text('Literata'));
       expect(find.text('Literata'), findsOneWidget);
       expect(find.text('Inter'), findsOneWidget);
     });
@@ -334,7 +337,7 @@ void main() {
       await scrollSettingsUntilVisible(tester, find.text('Размер шрифта'));
 
       final minusButton = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.remove),
+        find.widgetWithIcon(IconButton, Icons.remove).first,
       );
       expect(minusButton.onPressed, isNotNull);
     });
@@ -351,7 +354,7 @@ void main() {
       await scrollSettingsUntilVisible(tester, find.text('Размер шрифта'));
 
       final minusButton = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.remove),
+        find.widgetWithIcon(IconButton, Icons.remove).first,
       );
       expect(minusButton.onPressed, isNull);
     });
@@ -368,7 +371,7 @@ void main() {
       await scrollSettingsUntilVisible(tester, find.text('Размер шрифта'));
 
       final plusButton = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.add),
+        find.widgetWithIcon(IconButton, Icons.add).first,
       );
       expect(plusButton.onPressed, isNull);
     });
@@ -1312,11 +1315,15 @@ void main() {
     final image = tester.widget<Image>(find.byType(Image));
     final provider = image.image as MemoryImage;
     expect(provider.bytes, base64Decode(transparentWebp));
-    final codec = await ui.instantiateImageCodec(provider.bytes);
-    final frame = await codec.getNextFrame();
-    final rgba = await frame.image.toByteData();
-    codec.dispose();
-    frame.image.dispose();
+    // Image decoding is real async work, which never completes in fake time.
+    final rgba = await tester.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(provider.bytes);
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData();
+      codec.dispose();
+      frame.image.dispose();
+      return data;
+    });
 
     expect(rgba, isNotNull);
     expect(rgba!.getUint8(3), 0, reason: 'top-left pixel must remain transparent');
@@ -1714,7 +1721,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Second paragraph'), findsOneWidget);
+    expect(find.textContaining('Second paragraph'), findsOneWidget);
 
     await tester.fling(find.byType(PageView), const Offset(0, 300), 1000);
     await tester.pumpAndSettle();

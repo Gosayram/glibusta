@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 
 /// Unified file picker that delegates to the best native picker per platform.
@@ -24,12 +26,16 @@ class BookFilePicker {
     'cbr',
   ];
 
+  /// Android filters by MIME type and has none for FB2, MOBI, DJVU and others,
+  /// so these files would be greyed out. The importer checks the format itself.
+  static final bool _showAllFiles = Platform.isAndroid;
+
   /// Pick a single book file.
   /// Returns the file path or null if cancelled.
   Future<String?> pickBookFile() async {
     final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: _bookExtensions,
+      type: _showAllFiles ? FileType.any : FileType.custom,
+      allowedExtensions: _showAllFiles ? null : _bookExtensions,
     );
     return file?.path;
   }
@@ -38,8 +44,8 @@ class BookFilePicker {
   /// Returns list of file paths (empty if cancelled).
   Future<List<String>> pickBookFiles() async {
     final result = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: _bookExtensions,
+      type: _showAllFiles ? FileType.any : FileType.custom,
+      allowedExtensions: _showAllFiles ? null : _bookExtensions,
     );
     return result.where((f) => f.path != null).map((f) => f.path!).toList();
   }

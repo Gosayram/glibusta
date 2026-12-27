@@ -44,6 +44,10 @@ class _ReaderShortcutsState extends State<ReaderShortcuts> {
     _shortcuts = {
       const SingleActivator(LogicalKeyboardKey.arrowRight): const NextPageIntent(),
       const SingleActivator(LogicalKeyboardKey.arrowLeft): const PreviousPageIntent(),
+      const SingleActivator(LogicalKeyboardKey.arrowDown): const NextPageIntent(),
+      const SingleActivator(LogicalKeyboardKey.arrowUp): const PreviousPageIntent(),
+      const SingleActivator(LogicalKeyboardKey.pageDown): const NextPageIntent(),
+      const SingleActivator(LogicalKeyboardKey.pageUp): const PreviousPageIntent(),
       const SingleActivator(LogicalKeyboardKey.space): const NextPageIntent(),
       const SingleActivator(LogicalKeyboardKey.add): const IncreaseFontSizeIntent(),
       const SingleActivator(LogicalKeyboardKey.equal): const IncreaseFontSizeIntent(),
@@ -77,16 +81,16 @@ class _ReaderShortcutsState extends State<ReaderShortcuts> {
       shortcuts: _shortcuts,
       child: Actions(
         actions: <Type, Action<Intent>>{
-          NextPageIntent: CallbackAction<NextPageIntent>(
+          NextPageIntent: _PageKeyAction<NextPageIntent>(
             onInvoke: (_) => widget.onNextPage?.call(),
           ),
-          PreviousPageIntent: CallbackAction<PreviousPageIntent>(
+          PreviousPageIntent: _PageKeyAction<PreviousPageIntent>(
             onInvoke: (_) => widget.onPreviousPage?.call(),
           ),
-          IncreaseFontSizeIntent: CallbackAction<IncreaseFontSizeIntent>(
+          IncreaseFontSizeIntent: _PageKeyAction<IncreaseFontSizeIntent>(
             onInvoke: (_) => widget.onIncreaseFontSize?.call(),
           ),
-          DecreaseFontSizeIntent: CallbackAction<DecreaseFontSizeIntent>(
+          DecreaseFontSizeIntent: _PageKeyAction<DecreaseFontSizeIntent>(
             onInvoke: (_) => widget.onDecreaseFontSize?.call(),
           ),
           SearchIntent: CallbackAction<SearchIntent>(
@@ -104,7 +108,7 @@ class _ReaderShortcutsState extends State<ReaderShortcuts> {
           ClosePanelIntent: CallbackAction<ClosePanelIntent>(
             onInvoke: (_) => widget.onClosePanel?.call(),
           ),
-          ScrollToTopIntent: CallbackAction<ScrollToTopIntent>(
+          ScrollToTopIntent: _PageKeyAction<ScrollToTopIntent>(
             onInvoke: (_) => widget.onScrollToTop?.call(),
           ),
         },
@@ -116,6 +120,15 @@ class _ReaderShortcutsState extends State<ReaderShortcuts> {
       ),
     );
   }
+}
+
+/// Keys without a modifier belong to the text field while one is focused.
+class _PageKeyAction<T extends Intent> extends CallbackAction<T> {
+  _PageKeyAction({required super.onInvoke});
+
+  @override
+  bool isEnabled(T intent) =>
+      primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() == null;
 }
 
 class NextPageIntent extends Intent {

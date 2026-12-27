@@ -65,7 +65,7 @@ void main() {
         isA<StateError>().having(
           (error) => error.message,
           'message',
-          contains('declared 1 bytes but extracted 2 bytes'),
+          contains('during extraction'),
         ),
       ),
     );

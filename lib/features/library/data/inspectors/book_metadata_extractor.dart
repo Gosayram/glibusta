@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import '../../../../core/encoding/encoding_detection.dart';
+import '../../../../core/errors/failures.dart';
 import '../../../reader/data/parsers/book_parser.dart';
 import '../../../reader/data/parsers/format_detector.dart';
+import '../../../reader/data/parsers/normalized_book.dart';
 import '../../../reader/data/parsers/parser_lookup.dart';
 
 final class BookMetadataExtractor {
@@ -51,13 +53,23 @@ final class BookMetadataExtractor {
           encodingConfidence: detectedEncoding?.confidence,
         );
       }
-      final book = await parser
+      Future<NormalizedBook> parseWith(BookParser parser) => parser
           .parse(
             bytes,
             fileName: fileName,
             forcedEncoding: detectedEncoding?.encoding,
           )
           .timeout(_metadataTimeout);
+
+      NormalizedBook book;
+      try {
+        book = await parseWith(parser);
+      } on ParserFailure catch (_) {
+        // A plain .zip is either a packed FB2 or a comic, as in the importer.
+        final comicParser = lookupParserForFormat(BookFormat.cbz);
+        if (!fileName.toLowerCase().endsWith('.zip') || comicParser == null) rethrow;
+        book = await parseWith(comicParser);
+      }
       return BookMetadata(
         title: _fallbackTitle(book.title, fileName),
         authors: book.authors,
@@ -89,6 +101,8 @@ final class BookMetadataExtractor {
     if (format != BookFormat.fb2 && format != BookFormat.txt && format != BookFormat.rtf) {
       return null;
     }
+    // Archive bytes say nothing about the text inside; the parser detects it.
+    if (bytes.length > 1 && bytes[0] == 0x50 && bytes[1] == 0x4B) return null;
     return encodingDetector.detect(bytes, fileName: fileName).timeout(_metadataTimeout);
   }
 

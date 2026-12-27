@@ -74,7 +74,13 @@ final class CbzParser implements BookParser {
     String? forcedEncoding,
   }) async {
     try {
-      return await RustBookParser().parseFile(filePath);
+      final parser = RustBookParser();
+      return switch (detectBookFormat(filePath)) {
+        BookFormat.cbz => await parser.parseFile(filePath),
+        BookFormat.cbr => await parser.parseCbrFile(filePath),
+        // A comic in a plain .zip: parseFile() would take it for a packed FB2.
+        _ => await parser.parseCbzFile(filePath),
+      };
     } on Object catch (e) {
       throw ParserFailure('Rust CBZ parser failed: $e');
     }

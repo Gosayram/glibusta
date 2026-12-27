@@ -36,6 +36,17 @@ void main() {
         expect(results.first.chapterTitle, 'Chapter 0');
       });
 
+      test('finds words split by soft hyphens', () async {
+        final service = BookSearchService(
+          _makeBook([
+            ['Старое пре\u00ADвра\u00ADще\u00ADние началось'],
+          ]),
+          '/dummy',
+        );
+        final results = await service.search('превращение');
+        expect(results.single.matchText, 'Старое превращение началось');
+      });
+
       test('returns empty for empty query', () async {
         final book = _makeBook([
           ['Hello World'],

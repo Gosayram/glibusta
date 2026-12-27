@@ -26,6 +26,21 @@ void main() {
     expect(metadata.isCorrupted, isFalse);
     expect(parser.parseCalls, 0);
   });
+
+  test('does not guess a text encoding from ZIP archive bytes', () async {
+    final metadata =
+        await BookMetadataExtractor(
+          parser: _RecordingEpubParser(),
+        ).extract(
+          path: '/books/book.fb2.zip',
+          bytes: Uint8List.fromList([0x50, 0x4B, 3, 4, 0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2]),
+          format: BookFormat.fb2,
+          encodingDetector: BookEncodingDetector(),
+        );
+
+    expect(metadata.title, 'Parsed');
+    expect(metadata.encodingConfidence, isNull);
+  });
 }
 
 final class _RecordingEpubParser implements BookParser {

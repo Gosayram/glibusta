@@ -98,7 +98,10 @@ class BookImportService {
   }
 
   /// Import a file by path (runs full inspection + import).
-  Future<ImportResult> importFile(String filePath) async {
+  ///
+  /// A book that is in the trash is restored, unless [restoreTrashed] is false:
+  /// background scans must not bring back what the user deleted.
+  Future<ImportResult> importFile(String filePath, {bool restoreTrashed = true}) async {
     final ext = filePath.split('.').last.toLowerCase();
     if (!importableExtensions.contains(ext)) {
       return ImportResult.failure('Формат не поддерживается: .$ext');
@@ -125,9 +128,10 @@ class BookImportService {
             hash: '',
             fileSize: size,
           ),
+          restoreTrashed: restoreTrashed,
         );
       }
-      return _doImport(filePath);
+      return _doImport(filePath, restoreTrashed: restoreTrashed);
     });
   }
 
@@ -195,8 +199,16 @@ class BookImportService {
     return result;
   }
 
-  Future<ImportResult> _doImport(String filePath, {String? forcedEncoding}) async {
-    final ctx = _ImportCtx(filePath: filePath, forcedEncoding: forcedEncoding);
+  Future<ImportResult> _doImport(
+    String filePath, {
+    String? forcedEncoding,
+    bool restoreTrashed = true,
+  }) async {
+    final ctx = _ImportCtx(
+      filePath: filePath,
+      forcedEncoding: forcedEncoding,
+      restoreTrashed: restoreTrashed,
+    );
 
     final inspectResult = await _inspect(ctx);
     if (inspectResult != null) return inspectResult;
@@ -225,8 +237,15 @@ class BookImportService {
     return ImportResult.success(ctx.book!.title);
   }
 
-  Future<ImportResult> _doDocumentImport(BookFileInspectionResult inspection) async {
-    final ctx = _ImportCtx(filePath: inspection.path, inspection: inspection);
+  Future<ImportResult> _doDocumentImport(
+    BookFileInspectionResult inspection, {
+    bool restoreTrashed = true,
+  }) async {
+    final ctx = _ImportCtx(
+      filePath: inspection.path,
+      inspection: inspection,
+      restoreTrashed: restoreTrashed,
+    );
 
     final inspectResult = await _inspectDocument(ctx);
     if (inspectResult != null) return inspectResult;
@@ -307,6 +326,9 @@ class BookImportService {
   Future<ImportResult?> _deduplicate(_ImportCtx ctx) async {
     final existing = await _findByHash(ctx.contentHash);
     if (existing != null) {
+      if (existing.deletedAt != null && ctx.restoreTrashed) {
+        return _restoreFromTrash(existing);
+      }
       _logger.info(
         'Duplicate detected: ${existing.title} (${ctx.contentHash.substring(0, 8)})',
         name: 'Import',
@@ -318,6 +340,13 @@ class BookImportService {
       );
     }
     return null;
+  }
+
+  /// Returns null when the stored file is gone and a full import must follow.
+  Future<ImportResult?> _restoreFromTrash(SavedBook book) async {
+    await _database.bookDao.restoreBook(book.id);
+    if (!await File(book.filePath).exists()) return null;
+    return ImportResult.success(book.title);
   }
 
   Future<ImportResult?> _parseMetadata(_ImportCtx ctx) async {
@@ -358,6 +387,9 @@ class BookImportService {
 
   Future<void> _copyToStorage(_ImportCtx ctx) async {
     ctx.targetFile = await _storage.bookFile(ctx.bookId, ctx.format);
+    // A library scan finds files that already are in the storage; copying a file
+    // onto itself truncates it.
+    if (ctx.targetFile!.path == ctx.file.path) return;
     await ctx.targetFile!.parent.create(recursive: true);
     await Isolate.run(() {
       // ignore: avoid_slow_async_io
@@ -472,7 +504,7 @@ class BookImportService {
     try {
       if (ctx.targetFile != null) {
         final f = ctx.targetFile!;
-        if (await f.exists()) await f.delete();
+        if (f.path != ctx.file.path && await f.exists()) await f.delete();
       }
       await _deletePartialImportRows(ctx.bookId);
     } on Object catch (e) {
@@ -563,8 +595,13 @@ class BookImportService {
     try {
       final existing = await _findByHash(contentHash);
       if (existing != null) {
-        await _tryDelete(cacheFile.path);
-        return ImportResult.duplicate(existing.title, contentHash, existingBookId: existing.id);
+        final result = existing.deletedAt == null
+            ? ImportResult.duplicate(existing.title, contentHash, existingBookId: existing.id)
+            : await _restoreFromTrash(existing);
+        if (result != null) {
+          await _tryDelete(cacheFile.path);
+          return result;
+        }
       }
 
       if (resolvedFormat.isDocumentOnly) {
@@ -823,8 +860,9 @@ class BookImportService {
   Future<SavedBook?> _findByHash(String hash) async {
     final rows = await (_database.select(
       _database.savedBooks,
-    )..where((t) => t.contentHash.equals(hash) & t.deletedAt.isNull())).get();
-    return rows.isNotEmpty ? rows.first : null;
+    )..where((t) => t.contentHash.equals(hash))).get();
+    // Rows in the trash count too: their files share the same storage path.
+    return rows.where((row) => row.deletedAt == null).firstOrNull ?? rows.firstOrNull;
   }
 
   Future<void> _deletePartialImportRows(String bookId) async {
@@ -910,9 +948,11 @@ class _ImportCtx {
     required this.filePath,
     this.forcedEncoding,
     this.inspection,
+    this.restoreTrashed = true,
   });
 
   final String filePath;
+  final bool restoreTrashed;
   final String? forcedEncoding;
   final BookFileInspectionResult? inspection;
   String? sourceUrl;

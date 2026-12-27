@@ -88,7 +88,9 @@ class TtsController {
   Future<void> speak(String text, {String? lang, double? rate}) async {
     _ensureTts();
     if (!_ttsAvailable) return;
-    if (_isTtsInitialized) {
+    // Stopping would make the engine forget the position kept by pause().
+    final isResuming = _isPaused && text == _lastText;
+    if (!isResuming) {
       await _tts.stop();
     }
     _lastText = text;

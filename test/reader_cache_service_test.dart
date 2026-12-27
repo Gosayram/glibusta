@@ -237,7 +237,7 @@ void main() {
   test('rejects a chapter whose contents no longer match the manifest', () async {
     final root = await Directory.systemTemp.createTemp('reader_cache_');
     addTearDown(() => root.delete(recursive: true));
-    final service = ReaderCacheService(
+    ReaderCacheService makeService() => ReaderCacheService(
       fingerprintProvider: (_) async => const CacheSourceFingerprint(
         format: 'txt',
         fileSize: 1,
@@ -247,6 +247,7 @@ void main() {
       storage: _TestStorage(root),
       logger: AppLogger(),
     );
+    final service = makeService();
     const book = NormalizedBook(
       id: 'content-hash',
       title: 'Book',
@@ -260,13 +261,13 @@ void main() {
       jsonEncode(const ReaderChapter(index: 0, title: 'Tampered', blocks: []).toJson()),
     );
 
-    expect(await service.getChapter('book', 0), isNull);
+    expect(await makeService().getChapter('book', 0), isNull);
   });
 
   test('rejects a checksum-valid chapter stored under the wrong index', () async {
     final root = await Directory.systemTemp.createTemp('reader_cache_');
     addTearDown(() => root.delete(recursive: true));
-    final service = ReaderCacheService(
+    ReaderCacheService makeService() => ReaderCacheService(
       fingerprintProvider: (_) async => const CacheSourceFingerprint(
         format: 'txt',
         fileSize: 1,
@@ -276,6 +277,7 @@ void main() {
       storage: _TestStorage(root),
       logger: AppLogger(),
     );
+    final service = makeService();
     const book = NormalizedBook(
       id: 'content-hash',
       title: 'Book',
@@ -299,6 +301,6 @@ void main() {
     await manifestFile.writeAsString(jsonEncode(manifest));
 
     expect(await service.isCacheValid('book', metadata!), isTrue);
-    expect(await service.getChapter('book', 0), isNull);
+    expect(await makeService().getChapter('book', 0), isNull);
   });
 }

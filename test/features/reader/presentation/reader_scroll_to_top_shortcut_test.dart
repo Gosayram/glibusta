@@ -37,6 +37,28 @@ void main() {
     // No exception = pass
   });
 
+  testWidgets('page keys turn one page, but not while a text field is focused', (tester) async {
+    var turns = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ReaderShortcuts(
+          onNextPage: () => turns++,
+          child: const Scaffold(body: TextField()),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(turns, 2);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(turns, 2);
+  });
+
   test('ScrollToTopIntent exists', () {
     expect(const ScrollToTopIntent(), isA<ScrollToTopIntent>());
   });

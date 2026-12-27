@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../data/parsers/normalized_book.dart';
 
 class TocEntry {
@@ -146,67 +148,52 @@ List<TocEntry> buildTocFromHeadings(
   List<String> chapterTitles,
   Map<int, ReaderChapter> loadedChapters,
 ) {
-  final allHeadings = <({int chapterIndex, String title, int level})>[];
-  for (final entry in loadedChapters.entries) {
-    for (final block in entry.value.blocks) {
-      if (block.type == BlockType.heading && block.headingLevel != null) {
-        final text = block.text.trim();
-        if (text.isNotEmpty) {
-          allHeadings.add((
-            chapterIndex: entry.key,
-            title: text,
-            level: block.headingLevel!,
-          ));
-        }
-      }
+  final headings = <int, List<({String title, int level, int blockIndex})>>{};
+  for (final MapEntry(key: chapterIndex, value: chapter) in loadedChapters.entries) {
+    for (final (blockIndex, block) in chapter.blocks.indexed) {
+      final level = block.headingLevel;
+      if (block.type != BlockType.heading || level == null) continue;
+      final title = block.text.replaceAll('\u00AD', '').trim();
+      if (title.isEmpty) continue;
+      (headings[chapterIndex] ??= []).add((title: title, level: level, blockIndex: blockIndex));
     }
   }
-  if (allHeadings.isEmpty) return buildTocHierarchy(chapterTitles);
+  if (headings.isEmpty) return buildTocHierarchy(chapterTitles);
 
-  final minLevel = allHeadings.map((h) => h.level).reduce((a, b) => a < b ? a : b);
+  final minLevel = headings.values.expand((h) => h).map((h) => h.level).reduce(math.min);
+  final chapterCount = math.max(chapterTitles.length, headings.keys.reduce(math.max) + 1);
 
   final items = <TocEntry>[];
-  var currentChapter = -1;
-
-  for (var i = 0; i < allHeadings.length; i++) {
-    final h = allHeadings[i];
-    if (h.chapterIndex != currentChapter) {
-      currentChapter = h.chapterIndex;
-      final chTitle = _chapterFallbackTitle(chapterTitles, currentChapter);
+  // Chapters that are not loaded or have no headings still get their entry.
+  for (var chapter = 0; chapter < chapterCount; chapter++) {
+    final chapterTitle = _chapterFallbackTitle(chapterTitles, chapter);
+    final nested = headings[chapter] ?? const [];
+    // The chapter's own heading repeats the entry above it.
+    final shown =
+        nested.isNotEmpty && nested.first.title == chapterTitle.replaceAll('\u00AD', '').trim()
+        ? nested.skip(1)
+        : nested;
+    items.add(
+      TocEntry(
+        index: chapter,
+        title: chapterTitle,
+        depth: 0,
+        isGroup: nested.length > 1,
+        groupId: chapter,
+      ),
+    );
+    for (final heading in shown) {
       items.add(
         TocEntry(
-          index: currentChapter,
-          title: chTitle,
-          depth: 0,
-          isGroup: allHeadings.any((x) => x.chapterIndex == currentChapter && x != h),
-          groupId: currentChapter,
+          index: chapter,
+          title: _truncateTitle(heading.title),
+          depth: heading.level - minLevel + 1,
+          isGroup: false,
+          groupId: chapter,
+          blockIndex: heading.blockIndex,
         ),
       );
     }
-    final chapter = loadedChapters[currentChapter];
-    var blockIdx = 0;
-    if (chapter != null) {
-      for (var b = 0; b < chapter.blocks.length; b++) {
-        final block = chapter.blocks[b];
-        if (block.type == BlockType.heading &&
-            block.headingLevel == h.level &&
-            block.text.trim() == h.title) {
-          blockIdx = b;
-          break;
-        }
-      }
-    }
-    items.add(
-      TocEntry(
-        index: currentChapter,
-        title: _truncateTitle(h.title),
-        depth: h.level - minLevel + 1,
-        isGroup: false,
-        groupId: currentChapter,
-        blockIndex: blockIdx,
-      ),
-    );
   }
-
   return items;
 }

@@ -15,26 +15,26 @@ void main() {
 
   group('addWpm', () {
     test('saves WPM for a new day', () async {
-      final now = DateTime(2026, 8, 1, 14);
+      final now = DateTime.now();
       await database.readingTimeDao.addWpm('book1', now, 200);
 
       final dailyWpm = await database.readingTimeDao.getDailyWpmLast7Days();
-      final day = DateTime(2026, 8, 1);
+      final day = DateTime(now.year, now.month, now.day);
       expect(dailyWpm[day], 200);
     });
 
     test('computes weighted average for multiple sessions on same day', () async {
-      final now = DateTime(2026, 8, 1, 14);
+      final now = DateTime.now();
       await database.readingTimeDao.addWpm('book1', now, 200);
       await database.readingTimeDao.addWpm('book1', now, 300);
 
       final dailyWpm = await database.readingTimeDao.getDailyWpmLast7Days();
-      final day = DateTime(2026, 8, 1);
+      final day = DateTime(now.year, now.month, now.day);
       expect(dailyWpm[day], 250);
     });
 
     test('ignores zero or negative WPM', () async {
-      final now = DateTime(2026, 8, 1, 14);
+      final now = DateTime.now();
       await database.readingTimeDao.addWpm('book1', now, 0);
       await database.readingTimeDao.addWpm('book1', now, -50);
 
@@ -97,7 +97,7 @@ void main() {
 
   group('WPM saved on session end', () {
     test('session WPM persists and is queryable', () async {
-      final now = DateTime(2026, 8, 1, 15);
+      final now = DateTime.now();
       await database.readingTimeDao.addReadingTime('book1', now, 300);
       await database.readingTimeDao.addWpm('book1', now, 180);
 
@@ -105,7 +105,7 @@ void main() {
       expect(avg, 180);
 
       final daily = await database.readingTimeDao.getDailyWpmLast7Days();
-      final day = DateTime(2026, 8, 1);
+      final day = DateTime(now.year, now.month, now.day);
       expect(daily.containsKey(day), isTrue);
       expect(daily[day], 180);
     });

@@ -121,6 +121,7 @@ void main() {
       timerFactory: (_, callback) => timer = _TestTimer(callback),
     );
     await controller.speak('chapter');
+    clearInteractions(tts); // speak() itself stops the previous utterance
 
     controller.startSleepTimer(const Duration(minutes: 20));
     timer.fire();
@@ -141,6 +142,7 @@ void main() {
       },
     );
     await controller.speak('chapter');
+    clearInteractions(tts); // speak() itself stops the previous utterance
 
     controller.startSleepTimer(const Duration(minutes: 20));
     controller.startSleepTimer(const Duration(minutes: 30));

@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/book_details/presentation/book_details_providers.dart';
@@ -26,8 +27,9 @@ void main() {
           AsyncData(savedBook),
         ),
       ],
-      child: const MaterialApp(
-        home: Scaffold(
+      child: MaterialApp(
+        builder: FlutterSmartDialog.init(),
+        home: const Scaffold(
           body: ReadingStatusSelector(bookId: 'b1'),
         ),
       ),
@@ -85,6 +87,10 @@ void main() {
 
       final updated = await db.bookDao.getBookById('b1');
       expect(updated!.readingStatus, ReadingStatus.reading.name);
+
+      // Let the toast close: its timer must not outlive the test.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('tapping finished updates database', (tester) async {
@@ -99,6 +105,10 @@ void main() {
 
       final updated = await db.bookDao.getBookById('b1');
       expect(updated!.readingStatus, ReadingStatus.finished.name);
+
+      // Let the toast close: its timer must not outlive the test.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('tapping wantToRead updates database', (tester) async {
@@ -113,6 +123,10 @@ void main() {
 
       final updated = await db.bookDao.getBookById('b1');
       expect(updated!.readingStatus, ReadingStatus.wantToRead.name);
+
+      // Let the toast close: its timer must not outlive the test.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
   });
 }

@@ -105,7 +105,7 @@ class LibraryScanner {
     var consecutiveFailures = 0;
 
     for (final file in importableFiles) {
-      final result = await _importService.importFile(file.path);
+      final result = await _importService.importFile(file.path, restoreTrashed: false);
       if (result.isSuccess) {
         imported++;
         consecutiveFailures = 0;

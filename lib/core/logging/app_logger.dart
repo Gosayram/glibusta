@@ -129,7 +129,8 @@ class AppLogger {
     developer.log('$level: $message$errorSuffix$traceSuffix', name: name, level: _levelInt(level));
 
     if (level == 'WARNING' || level == 'SEVERE' || level == 'SHOUT') {
-      unawaited(_persistLog(entry));
+      // One at a time: parallel appends overwrite each other's lines.
+      unawaited(_persistQueue = _persistQueue.then((_) => _persistLog(entry)));
     }
   }
 
@@ -144,6 +145,8 @@ class AppLogger {
       _ => 800,
     };
   }
+
+  Future<void> _persistQueue = Future<void>.value();
 
   static const int _maxPersistentLogBytes = 2 * 1024 * 1024;
 

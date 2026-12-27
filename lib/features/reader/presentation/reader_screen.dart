@@ -108,6 +108,7 @@ class ReaderScreen extends ConsumerStatefulWidget {
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   late final ReaderController _ctrl;
   final _gestureCoordinator = ReaderGestureCoordinator();
+  bool get _canInteract => _gestureCoordinator.canInteract && !_ctrl.state.isSearchOpen;
   final _twoFingerChapterGesture = ReaderTwoFingerChapterGesture();
   final _linkBackPinchGesture = ReaderLinkBackPinchGesture();
   AppLifecycleListener? _lifecycleListener;
@@ -418,7 +419,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   String? _pendingSearchQuery;
 
   void _handlePointerDown(PointerDownEvent event) {
-    if (!_gestureCoordinator.canInteract) return;
+    if (!_canInteract) return;
     _activePointers[event.pointer] = event.position;
     if (_activePointers.length == 2) {
       final points = _activePointers.values.toList();
@@ -428,7 +429,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
-    if (!_gestureCoordinator.canInteract) return;
+    if (!_canInteract) return;
     _activePointers[event.pointer] = event.position;
     if (_activePointers.length != 2) return;
     final points = _activePointers.values.toList();
@@ -645,6 +646,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
+  /// Undoes the last step: closes search, returns from a link, then leaves.
+  void _goBack() {
+    if (_ctrl.state.isSearchOpen) {
+      _ctrl.closeSearch();
+      return;
+    }
+    if (_ctrl.popLinkPosition()) return;
+    _exitReader();
+  }
+
   void _exitReader() {
     _ctrl.saveProgress();
     if (mounted) Navigator.of(context).pop();
@@ -710,12 +721,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
 
-    // Don't intercept keys when a text field or dialog has focus
-    final primaryFocus = FocusManager.instance.primaryFocus;
-    if (primaryFocus != null && primaryFocus.context?.widget is EditableText) {
-      return false;
-    }
-
+    // Other keys go through ReaderShortcuts; a second handler turned two pages.
     final settings = ref.read(readerSettingsProvider);
     if (settings.volumeButtonsEnabled) {
       if (event.logicalKey == LogicalKeyboardKey.audioVolumeUp) {
@@ -726,32 +732,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         _goToNextPage();
         return true;
       }
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowLeft ||
-        event.logicalKey == LogicalKeyboardKey.arrowUp) {
-      _goToPreviousPage();
-      return true;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowRight ||
-        event.logicalKey == LogicalKeyboardKey.arrowDown) {
-      _goToNextPage();
-      return true;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.pageUp) {
-      _goToPreviousPage();
-      return true;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.pageDown) {
-      _goToNextPage();
-      return true;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.space) {
-      _goToNextPage();
-      return true;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      _exitReader();
-      return true;
     }
     return false;
   }
@@ -916,10 +896,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
-          if (didPop) return;
-          if (_ctrl.popLinkPosition()) return;
-          _ctrl.saveProgress();
-          Navigator.of(context).pop();
+          if (!didPop) _goBack();
         },
         child: ReaderShortcuts(
           onNextPage: () => _goToNextPage(),
@@ -950,10 +927,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             _exitReader();
           },
           onSettings: () => _showQuickSettings(context),
-          onClosePanel: () {
-            if (_ctrl.popLinkPosition()) return;
-            _exitReader();
-          },
+          onClosePanel: _goBack,
           onScrollToTop: _ctrl.scrollToTop,
           child: _buildReaderLayout(context, readerState, effectiveSettings),
         ),
@@ -975,7 +949,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           Positioned.fill(
             child: DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
           ),
-        content,
+        // Keeps the first line clear of the "book › chapter" plate below.
+        Padding(
+          padding: EdgeInsets.only(top: isFocusMode ? 0 : 14),
+          child: content,
+        ),
         // HG-6.4: spinner overlay during layout recalculation
         if (_isRelayouting)
           Positioned.fill(
@@ -1063,19 +1041,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ),
                       hasLinkBack: _ctrl.hasLinkBack,
                       hasLinkForward: _ctrl.hasLinkForward,
-                      onBack: () {
-                        if (_ctrl.popLinkPosition()) return;
-                        _exitReader();
-                      },
+                      onBack: _goBack,
                       onLinkForward: _ctrl.forwardLinkPosition,
-                      onSearch: () {
-                        _ctrl.toggleSearch();
-                        if (_ctrl.state.isSearchOpen) {
-                          _gestureCoordinator.onSearchOpened();
-                        } else {
-                          _gestureCoordinator.onSearchClosed();
-                        }
-                      },
+                      onSearch: _ctrl.toggleSearch,
                       onToc: readerState.metadata != null
                           ? () {
                               _ctrl.saveCheckpoint();
@@ -1318,7 +1286,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   decoration: BoxDecoration(
                     color: ReaderColors.forTheme(
                       settings.effectiveUiTheme,
-                    ).scaffold.withValues(alpha: 0.7),
+                    ).scaffold,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -1357,10 +1325,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       position.copyWith(bookId: widget.bookId),
                     );
                   },
-                  onDismiss: () {
-                    _ctrl.closeSearch();
-                    _gestureCoordinator.onSearchClosed();
-                  },
+                  onDismiss: _ctrl.closeSearch,
                   theme: settings.theme,
                   currentChapterIndex: _ctrl.state.currentPosition.chapterIndex,
                   initialQuery: initialQuery,
@@ -1501,50 +1466,38 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         onPointerMove: _handlePointerMove,
         onPointerUp: _handlePointerUp,
         child: GestureDetector(
-          onVerticalDragStart: _gestureCoordinator.canInteract && settings.verticalSwipeBrightness
+          onVerticalDragStart: _canInteract && settings.verticalSwipeBrightness
               ? _handleVerticalDragStart
               : null,
-          onVerticalDragUpdate: _gestureCoordinator.canInteract && settings.verticalSwipeBrightness
+          onVerticalDragUpdate: _canInteract && settings.verticalSwipeBrightness
               ? _handleVerticalDragUpdate
               : null,
-          onVerticalDragEnd: _gestureCoordinator.canInteract ? _handleVerticalDragEnd : null,
-          onDoubleTap:
-              _gestureCoordinator.canInteract &&
-                  settings.doubleTapAction != DoubleTapAction.disabled
+          onVerticalDragEnd: _canInteract ? _handleVerticalDragEnd : null,
+          onDoubleTap: _canInteract && settings.doubleTapAction != DoubleTapAction.disabled
               ? _ctrl.handleDoubleTap
               : null,
-          onScaleStart:
-              _gestureCoordinator.canInteract &&
-                  settings.twoFingerChapterNavigation &&
-                  _selectedText == null
+          onScaleStart: _canInteract && settings.twoFingerChapterNavigation && _selectedText == null
               ? _handleTwoFingerScaleStart
               : null,
           onScaleUpdate:
-              _gestureCoordinator.canInteract &&
-                  settings.twoFingerChapterNavigation &&
-                  _selectedText == null
+              _canInteract && settings.twoFingerChapterNavigation && _selectedText == null
               ? _handleTwoFingerChapterScaleUpdate
               : null,
-          onScaleEnd:
-              _gestureCoordinator.canInteract &&
-                  settings.twoFingerChapterNavigation &&
-                  _selectedText == null
+          onScaleEnd: _canInteract && settings.twoFingerChapterNavigation && _selectedText == null
               ? _handleTwoFingerScaleEnd
               : null,
-          onHorizontalDragStart:
-              _gestureCoordinator.canInteract && settings.horizontalGesture != HorizontalGesture.off
+          onHorizontalDragStart: _canInteract && settings.horizontalGesture != HorizontalGesture.off
               ? _handleHorizontalDragStart
               : null,
           onHorizontalDragUpdate:
-              _gestureCoordinator.canInteract && settings.horizontalGesture != HorizontalGesture.off
+              _canInteract && settings.horizontalGesture != HorizontalGesture.off
               ? _handleHorizontalDragUpdate
               : null,
-          onHorizontalDragEnd:
-              _gestureCoordinator.canInteract && settings.horizontalGesture != HorizontalGesture.off
+          onHorizontalDragEnd: _canInteract && settings.horizontalGesture != HorizontalGesture.off
               ? _handleHorizontalDragEnd
               : null,
           onLongPress:
-              _gestureCoordinator.canInteract &&
+              _canInteract &&
                   settings.longPressAction != LongPressAction.disabled &&
                   settings.longPressAction != LongPressAction.selectText
               ? _ctrl.handleLongPress
@@ -1553,13 +1506,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           child: RepaintBoundary(
             child: ReaderCornerLongPressOverlay(
               settings: settings,
-              onAction: _gestureCoordinator.canInteract ? _ctrl.handleCornerLongPress : (_) {},
+              onAction: _canInteract ? _ctrl.handleCornerLongPress : (_) {},
               child: ReaderContentBody(
                 metadata: readerState.metadata!,
                 loadedChapters: readerState.loadedChapters,
                 settings: settings,
                 scrollController: _ctrl.scrollController,
-                onTap: _gestureCoordinator.canInteract
+                onTap: _canInteract
                     ? (details) => _ctrl.handleTap(details, MediaQuery.sizeOf(context))
                     : (
                         _,
@@ -1573,6 +1526,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 onLinkTap: (href) => _handleLinkTap(href, readerState),
                 onPageChanged: (chapterIndex) => _ctrl.handlePageChanged(chapterIndex),
                 onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
+                pageTurns: _ctrl.pageTurns,
                 onChapterPositionsChanged: (positions) => _ctrl.setChapterPositions(positions),
               ),
             ),

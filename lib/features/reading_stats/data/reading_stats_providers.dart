@@ -41,16 +41,21 @@ final readingHoursProvider = FutureProvider.autoDispose<List<int>>((ref) async {
   return result;
 });
 
-class _SessionStartNotifier extends Notifier<DateTime?> {
+class SessionStartNotifier extends Notifier<DateTime?> {
   @override
   DateTime? build() => null;
 
-  void startSession() => state = DateTime.now();
-  void endSession() => state = null;
+  void startSession() {
+    if (ref.mounted) state = DateTime.now();
+  }
+
+  void endSession() {
+    if (ref.mounted) state = null;
+  }
 }
 
-final currentSessionStartProvider = NotifierProvider<_SessionStartNotifier, DateTime?>(
-  _SessionStartNotifier.new,
+final currentSessionStartProvider = NotifierProvider<SessionStartNotifier, DateTime?>(
+  SessionStartNotifier.new,
 );
 
 final sessionTimerProvider = StreamProvider.autoDispose<DateTime>((ref) {

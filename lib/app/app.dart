@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -203,18 +204,20 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) {
-            return SkeletonizerConfig(
-              data: SkeletonizerConfigData(
-                enableSwitchAnimation: true,
-                brightness: Theme.of(context).brightness,
-              ),
-              child: _GlobalKeyboardShortcuts(
-                key: const Key('global-keyboard-shortcuts'),
-                child: child ?? const SizedBox.shrink(),
-              ),
-            );
-          },
+          builder: FlutterSmartDialog.init(
+            builder: (context, child) {
+              return SkeletonizerConfig(
+                data: SkeletonizerConfigData(
+                  enableSwitchAnimation: true,
+                  brightness: Theme.of(context).brightness,
+                ),
+                child: _GlobalKeyboardShortcuts(
+                  key: const Key('global-keyboard-shortcuts'),
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              );
+            },
+          ),
         );
       },
     );

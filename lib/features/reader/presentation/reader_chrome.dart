@@ -115,19 +115,30 @@ class ReaderTopBar extends StatelessWidget {
     final bookLabel = bookAuthor?.isNotEmpty == true
         ? 'Книга: $bookTitle. Автор: $bookAuthor'
         : 'Книга: $bookTitle';
+    // Phones have no room for all buttons: these move to a menu there.
+    final secondaryActions = [
+      if (onBookInfo case final onPressed?)
+        (icon: Icons.info_outline, label: 'О книге', onPressed: onPressed),
+      if (onKaraoke case final onPressed?)
+        (icon: Icons.music_note, label: 'Аудиосинхронизация', onPressed: onPressed),
+      if (onCycleTheme case final onPressed?)
+        (
+          icon: _themeIcon(settings.theme),
+          label: 'Тема: ${settings.theme.displayName}',
+          onPressed: onPressed,
+        ),
+      if (onFontDecrease case final onPressed?)
+        (icon: Icons.text_decrease, label: 'Уменьшить шрифт', onPressed: onPressed),
+      if (onFontIncrease case final onPressed?)
+        (icon: Icons.text_increase, label: 'Увеличить шрифт', onPressed: onPressed),
+    ];
+
     return SafeArea(
       bottom: false,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              colors.scaffold.withValues(alpha: 0.85),
-              colors.scaffold.withValues(alpha: 0.0),
-            ],
-          ),
+          color: colors.scaffold.withValues(alpha: 0.97),
         ),
         child: Row(
           children: [
@@ -224,61 +235,26 @@ class ReaderTopBar extends StatelessWidget {
                   onPressed: onBookmark,
                 ),
               ),
-            if (onBookInfo != null)
-              Semantics(
-                button: true,
-                label: 'О книге',
-                child: IconButton(
-                  icon: const Icon(Icons.info_outline),
+            if (MediaQuery.sizeOf(context).width >= 600)
+              for (final action in secondaryActions)
+                IconButton(
+                  icon: Icon(action.icon),
                   color: colors.text,
-                  tooltip: 'О книге',
-                  onPressed: onBookInfo,
-                ),
-              ),
-            // LW-6.1: karaoke audio sync button
-            if (onKaraoke != null)
-              Semantics(
-                button: true,
-                label: 'Аудиосинхронизация',
-                child: IconButton(
-                  icon: const Icon(Icons.music_note),
-                  color: colors.text,
-                  tooltip: 'Аудиосинхронизация',
-                  onPressed: onKaraoke,
-                ),
-              ),
-            if (onCycleTheme != null)
-              Semantics(
-                button: true,
-                label: 'Сменить тему',
-                child: IconButton(
-                  icon: Icon(_themeIcon(settings.theme)),
-                  color: colors.text,
-                  tooltip: 'Тема: ${settings.theme.displayName}',
-                  onPressed: onCycleTheme,
-                ),
-              ),
-            if (onFontDecrease != null)
-              Semantics(
-                button: true,
-                label: 'Уменьшить шрифт',
-                child: IconButton(
-                  icon: const Icon(Icons.text_decrease),
-                  color: colors.text,
-                  tooltip: 'Уменьшить шрифт',
-                  onPressed: onFontDecrease,
-                ),
-              ),
-            if (onFontIncrease != null)
-              Semantics(
-                button: true,
-                label: 'Увеличить шрифт',
-                child: IconButton(
-                  icon: const Icon(Icons.text_increase),
-                  color: colors.text,
-                  tooltip: 'Увеличить шрифт',
-                  onPressed: onFontIncrease,
-                ),
+                  tooltip: action.label,
+                  onPressed: action.onPressed,
+                )
+            else if (secondaryActions.isNotEmpty)
+              PopupMenuButton<VoidCallback>(
+                icon: Icon(Icons.more_vert, color: colors.text),
+                tooltip: 'Ещё',
+                onSelected: (onPressed) => onPressed(),
+                itemBuilder: (_) => [
+                  for (final action in secondaryActions)
+                    PopupMenuItem(
+                      value: action.onPressed,
+                      child: ListTile(leading: Icon(action.icon), title: Text(action.label)),
+                    ),
+                ],
               ),
             Semantics(
               button: true,
@@ -362,14 +338,7 @@ class ReaderBottomBar extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.bottomCenter,
-            end: Alignment.topCenter,
-            colors: [
-              colors.scaffold.withValues(alpha: 0.85),
-              colors.scaffold.withValues(alpha: 0.0),
-            ],
-          ),
+          color: colors.scaffold.withValues(alpha: 0.97),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

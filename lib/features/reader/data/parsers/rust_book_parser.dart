@@ -58,7 +58,7 @@ class RustBookParser implements BookParser {
         format: _formatName(format),
         forcedEncoding: forcedEncoding,
       );
-      return _toNormalizedBook(book);
+      return _toNormalizedBook(book, fileName);
     } on Object catch (e) {
       throw ParserFailure('Rust parser failed for $format: $e');
     }
@@ -71,7 +71,7 @@ class RustBookParser implements BookParser {
   }) async {
     try {
       final book = await rust_api.parseBook(path: filePath);
-      return _toNormalizedBook(book);
+      return _toNormalizedBook(book, filePath);
     } on Object catch (e) {
       throw ParserFailure('Rust parser failed for $filePath: $e');
     }
@@ -81,9 +81,18 @@ class RustBookParser implements BookParser {
   Future<local.NormalizedBook> parseCbrFile(String filePath) async {
     try {
       final book = await rust_api.parseCbr(path: filePath);
-      return _toNormalizedBook(book);
+      return _toNormalizedBook(book, filePath);
     } on Object catch (e) {
       throw ParserFailure('Rust CBR parser failed for $filePath: $e');
+    }
+  }
+
+  /// Parses a ZIP comic whatever its file extension is.
+  Future<local.NormalizedBook> parseCbzFile(String filePath) async {
+    try {
+      return _toNormalizedBook(await rust_api.parseCbz(path: filePath), filePath);
+    } on Object catch (e) {
+      throw ParserFailure('Rust CBZ parser failed for $filePath: $e');
     }
   }
 
@@ -99,7 +108,7 @@ class RustBookParser implements BookParser {
     }
   }
 
-  static local.NormalizedBook _toNormalizedBook(rust_models.NormalizedBook r) {
+  static local.NormalizedBook _toNormalizedBook(rust_models.NormalizedBook r, String path) {
     Map<String, dynamic>? metadata;
     if (r.metadataJson != null && r.metadataJson!.isNotEmpty) {
       try {
@@ -118,7 +127,9 @@ class RustBookParser implements BookParser {
     }
     return local.NormalizedBook(
       id: r.id,
-      title: r.title,
+      title: r.title.trim().isEmpty
+          ? path.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '')
+          : r.title,
       authors: r.authors,
       description: r.description,
       coverUrl: r.coverUrl,

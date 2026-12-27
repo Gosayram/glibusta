@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/library/data/book_repository_impl.dart';
 import 'package:glibusta/features/library/domain/book_repository.dart';
@@ -87,6 +88,7 @@ Widget _buildSheetHarness({
       bookRepositoryProvider.overrideWithValue(repository),
     ],
     child: MaterialApp(
+      builder: FlutterSmartDialog.init(),
       home: Builder(
         builder: (context) => Scaffold(
           body: Center(
@@ -148,6 +150,10 @@ void main() {
 
       expect(repo.updatedBooks, hasLength(1));
       expect(repo.updatedBooks.first.title, 'Новое название');
+
+      // Let the toast close: its timer must not outlive the test.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('empty title is rejected', (tester) async {
@@ -195,6 +201,10 @@ void main() {
       final updated = repo.updatedBooks.first;
       expect(updated.authorNames, ['Иванов', 'Петров', 'Сидоров']);
       expect(updated.authorIds, ['Иванов', 'Петров', 'Сидоров']);
+
+      // Let the toast close: its timer must not outlive the test.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
     });
   });
 

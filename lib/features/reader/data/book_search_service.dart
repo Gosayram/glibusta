@@ -145,7 +145,7 @@ class BookSearchService {
 
     for (final chapter in _book.chapters) {
       for (final block in chapter.blocks) {
-        final text = block.text;
+        final text = block.text.replaceAll('\u00AD', '');
         if (text.isEmpty) continue;
         final lowerText = text.toLowerCase();
         var idx = 0;
@@ -192,7 +192,7 @@ class BookSearchService {
     for (final chapter in _book.chapters) {
       for (final block in chapter.blocks) {
         if (block.text.isEmpty) continue;
-        final text = block.text;
+        final text = block.text.replaceAll('\u00AD', '');
         final lowerText = matchCase ? text : text.toLowerCase();
 
         int? matchStart;

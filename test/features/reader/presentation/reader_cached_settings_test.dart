@@ -1,5 +1,7 @@
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/logging/app_logger.dart';
 import 'package:glibusta/features/reader/data/auto_theme_service.dart';
 import 'package:glibusta/features/reader/domain/reader.dart';
@@ -8,7 +10,12 @@ import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  late AppDatabase db;
+
+  tearDown(() => db.close());
+
   setUp(() {
+    db = AppDatabase.forTesting(NativeDatabase.memory());
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -17,6 +24,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           appLoggerProvider.overrideWithValue(AppLogger()),
+          databaseProvider.overrideWithValue(db),
           autoThemeServiceProvider.overrideWithValue(AutoThemeService()),
           readerSettingsProvider.overrideWith(
             () => _TestReaderSettingsNotifier(
@@ -45,6 +53,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           appLoggerProvider.overrideWithValue(AppLogger()),
+          databaseProvider.overrideWithValue(db),
           autoThemeServiceProvider.overrideWithValue(AutoThemeService()),
           readerSettingsProvider.overrideWith(() => notifier),
         ],
@@ -75,6 +84,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           appLoggerProvider.overrideWithValue(AppLogger()),
+          databaseProvider.overrideWithValue(db),
           autoThemeServiceProvider.overrideWithValue(AutoThemeService()),
           readerSettingsProvider.overrideWith(() => notifier),
         ],
@@ -102,6 +112,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           appLoggerProvider.overrideWithValue(AppLogger()),
+          databaseProvider.overrideWithValue(db),
           autoThemeServiceProvider.overrideWithValue(AutoThemeService()),
           readerSettingsProvider.overrideWith(() => notifier),
         ],

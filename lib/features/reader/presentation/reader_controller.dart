@@ -209,17 +209,17 @@ class ReaderState {
 final class ReaderController {
   ReaderController(this._bookId, this._ref)
     : _autoThemeService = _ref.read(autoThemeServiceProvider),
-      _logger = _ref.read(appLoggerProvider) {
+      _logger = _ref.read(appLoggerProvider),
+      _db = _ref.read(databaseProvider),
+      _sessionStart = _ref.read(rsp.currentSessionStartProvider.notifier) {
     final initial = _ref.read(readerSettingsProvider);
     _mode = initial.mode;
     _eink = initial.eink;
     _hideBarsOnFastScroll = initial.hideBarsOnFastScroll;
-    _twoPageEnabled = initial.twoPageEnabled;
     _settingsSub = _ref.listen(readerSettingsProvider, (_, next) {
       _mode = next.mode;
       _eink = next.eink;
       _hideBarsOnFastScroll = next.hideBarsOnFastScroll;
-      _twoPageEnabled = next.twoPageEnabled;
     });
   }
 
@@ -228,11 +228,14 @@ final class ReaderController {
 
   final AutoThemeService _autoThemeService;
   final AppLogger _logger;
+  // Kept as fields: dispose() still saves progress when _ref cannot be read.
+  final AppDatabase _db;
+  final rsp.SessionStartNotifier _sessionStart;
+  Future<int>? _dbSession;
   ProviderSubscription<ReaderSettings>? _settingsSub;
   ReaderMode _mode = ReaderMode.paginated;
   bool _eink = false;
   bool _hideBarsOnFastScroll = false;
-  bool _twoPageEnabled = false;
   final _progressDebouncer = Debouncer(delay: AppDuration.readerProgressSave);
   final _chapterLoadDebouncer = Debouncer(delay: const Duration(milliseconds: 200));
   final _scrollDebouncer = Debouncer(delay: const Duration(milliseconds: 50));
@@ -249,6 +252,7 @@ final class ReaderController {
   ScrollController? _scrollController;
   ReaderState _state = ReaderState();
   final _stateController = StreamController<ReaderState>.broadcast();
+  final _pageTurns = StreamController<int>.broadcast();
   final autoScrollEnabled = ValueNotifier<bool>(false);
   final autoScrollSpeed = ValueNotifier<double>(50.0);
   bool _disposed = false;
@@ -265,14 +269,17 @@ final class ReaderController {
   List<double> _chapterPositions = const [];
   int _accumulatedPages = 0;
 
-  late final ReaderContentHelper _content;
+  late ReaderContentHelper _content;
   ReaderProgressHelper? _progress;
 
   ReaderState get state => _state;
   Stream<ReaderState> get stateStream => _stateController.stream;
 
+  /// Page turns (+1 or -1) for the paged layouts: only they know their pages.
+  Stream<int> get pageTurns => _pageTurns.stream;
+
   void dispose() {
-    _ref.container.read(rsp.currentSessionStartProvider.notifier).endSession();
+    unawaited(Future.microtask(_sessionStart.endSession));
     _loadGeneration++;
     _settingsSub?.close();
     _linkHistory.clear();
@@ -299,9 +306,30 @@ final class ReaderController {
     disposeRenderItemsCache();
     unawaited(WakelockPlus.disable());
     unawaited(_stateController.close());
+    unawaited(_pageTurns.close());
+  }
+
+  void _beginDbSession() {
+    if (_dbSession != null) return;
+    _dbSession = _db.bookDao.startSession(_bookId)..ignore();
+  }
+
+  void _endDbSession() {
+    final session = _dbSession;
+    _dbSession = null;
+    if (session == null) return;
+    unawaited(
+      session
+          .then(_db.bookDao.endSession)
+          .then(
+            (_) {},
+            onError: (Object e) => _logger.warning('endSession failed: $e', name: 'Reader'),
+          ),
+    );
   }
 
   void _flushSessionTime() {
+    _endDbSession();
     if (_sessionStopwatch.isRunning) {
       _sessionStopwatch.stop();
     }
@@ -309,10 +337,9 @@ final class ReaderController {
     _accumulatedSeconds = 0;
     _sessionStopwatch.reset();
     if (totalSeconds > 0 && !_disposed) {
-      final db = _ref.container.read(databaseProvider);
       final now = DateTime.now();
       unawaited(
-        db.readingTimeDao
+        _db.readingTimeDao
             .addReadingTime(_bookId, now, totalSeconds)
             .then(
               (_) {},
@@ -322,7 +349,7 @@ final class ReaderController {
       if (totalSeconds > 60 && _sessionWordsRead > 0) {
         final wpm = (_sessionWordsRead / totalSeconds * 60).round().clamp(50, 800).toDouble();
         unawaited(
-          db.readingTimeDao
+          _db.readingTimeDao
               .addWpm(_bookId, now, wpm)
               .then(
                 (_) {},
@@ -337,9 +364,8 @@ final class ReaderController {
     if (_accumulatedPages <= 0 || _disposed) return;
     final pages = _accumulatedPages;
     _accumulatedPages = 0;
-    final db = _ref.container.read(databaseProvider);
     unawaited(
-      db.readingTimeDao
+      _db.readingTimeDao
           .addPagesRead(_bookId, DateTime.now(), pages)
           .then(
             (_) {},
@@ -357,6 +383,7 @@ final class ReaderController {
       _accumulatedSeconds += _sessionStopwatch.elapsed.inSeconds;
       _sessionStopwatch.reset();
     }
+    _endDbSession();
     _flushAccumulatedTime();
   }
 
@@ -365,13 +392,13 @@ final class ReaderController {
     if (!_paused || !_loaded) return;
     _paused = false;
     _sessionStopwatch.start();
+    _beginDbSession();
   }
 
   void _flushAccumulatedTime() {
     if (_accumulatedSeconds > 0 && !_disposed) {
-      final db = _ref.read(databaseProvider);
       unawaited(
-        db.readingTimeDao
+        _db.readingTimeDao
             .addReadingTime(_bookId, DateTime.now(), _accumulatedSeconds)
             .then(
               (_) {},
@@ -392,7 +419,7 @@ final class ReaderController {
 
   Future<void> loadBook() async {
     unawaited(
-      Future.microtask(() => _ref.read(rsp.currentSessionStartProvider.notifier).startSession()),
+      Future.microtask(_sessionStart.startSession),
     );
     final loadGeneration = ++_loadGeneration;
     _chapterLoadGeneration++;
@@ -426,7 +453,7 @@ final class ReaderController {
     );
 
     final service = _ref.read(bookOpenServiceProvider);
-    final db = _ref.read(databaseProvider);
+    final db = _db;
     _content = ReaderContentHelper(service, _bookId, _logger);
     _progress = ReaderProgressHelper(db, _bookId, _logger);
 
@@ -482,6 +509,7 @@ final class ReaderController {
       if (!_isActiveLoad(loadGeneration)) return;
       _loaded = true;
       _sessionStopwatch.start();
+      _beginDbSession();
       _updateState(_state.copyWith(clearLoadingStage: true, clearError: true));
 
       final loadedWords = _content.computeTotalWords(_state.loadedChapters);
@@ -574,7 +602,7 @@ final class ReaderController {
     String? format;
     int? fileSize;
     try {
-      final db = _ref.read(databaseProvider);
+      final db = _db;
       final rows = await (db.select(db.downloads)..where((d) => d.bookId.equals(_bookId))).get();
       for (final row in rows) {
         if (row.status == DownloadStatusDb.completed) {
@@ -642,8 +670,8 @@ final class ReaderController {
     });
   }
 
-  /// Records the precise block shown by focus mode so reopening and switching
-  /// layouts preserve the paragraph the reader was on.
+  /// Records the block shown by the focus and paged layouts so reopening and
+  /// switching layouts preserve the paragraph the reader was on.
   void handleFocusPositionChanged(int chapterIndex, int paragraphIndex) {
     if (_disposed || _state.chapterCount == 0) return;
     final clampedChapter = chapterIndex.clamp(0, _state.chapterCount - 1);
@@ -652,12 +680,16 @@ final class ReaderController {
         clampedParagraph == _state.currentPosition.paragraphIndex) {
       return;
     }
+    final progress = _progressAt(clampedChapter, clampedParagraph);
     _updateState(
       _state.copyWith(
         currentPosition: _state.currentPosition.copyWith(
           chapterIndex: clampedChapter,
           paragraphIndex: clampedParagraph,
+          progressPercent: progress,
         ),
+        scrollProgress: progress,
+        estimatedMinutesLeft: _estimateMinutesLeft(progress),
       ),
     );
     _chapterLoadDebouncer.call(() {
@@ -994,6 +1026,15 @@ final class ReaderController {
     return (chapterIndex / lastChapter).clamp(0.0, 1.0);
   }
 
+  /// Like [_chapterProgress], but also counts the way through the chapter.
+  double _progressAt(int chapterIndex, int paragraphIndex) {
+    final blocks = _state.loadedChapters[chapterIndex]?.blocks.length ?? 0;
+    final withinChapter = blocks > 1 ? (paragraphIndex / (blocks - 1)).clamp(0.0, 1.0) : 0.0;
+    final lastChapter = _state.chapterCount - 1;
+    if (lastChapter <= 0) return withinChapter;
+    return ((chapterIndex + withinChapter) / lastChapter).clamp(0.0, 1.0);
+  }
+
   double _progressForPosition(ReaderPosition position) {
     if (position.progressPercent > 0) return position.progressPercent.clamp(0.0, 1.0);
     return _chapterProgress(position.chapterIndex);
@@ -1041,7 +1082,9 @@ final class ReaderController {
   void _restoreSavedPosition(ReaderPosition position) {
     final mode = effectiveMode;
     if (mode == ReaderMode.paginated || mode == ReaderMode.focus) {
-      _updateState(_state.copyWith(currentPosition: position));
+      _updateState(
+        _state.copyWith(currentPosition: position, scrollProgress: position.progressPercent),
+      );
       return;
     }
     if (_scrollController == null) return;
@@ -1220,24 +1263,7 @@ final class ReaderController {
     if (_disposed || _state.chapterCount == 0) return;
     final mode = effectiveMode;
     if (mode == ReaderMode.paginated) {
-      final step = _twoPageEnabled ? 2 : 1;
-      final nextChapter = (_state.currentPosition.chapterIndex + step).clamp(
-        0,
-        _state.chapterCount - 1,
-      );
-      _updateState(
-        _state.copyWith(
-          currentPosition: _state.currentPosition.copyWith(
-            chapterIndex: nextChapter,
-            progressPercent: _chapterProgress(nextChapter),
-          ),
-          scrollProgress: _chapterProgress(nextChapter),
-          estimatedMinutesLeft: _estimateMinutesLeft(_chapterProgress(nextChapter)),
-          estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
-        ),
-      );
-      unawaited(_ensureChaptersLoaded(nextChapter));
-      _evictDistantChapters(nextChapter);
+      _pageTurns.add(1);
       return;
     }
     if (mode == ReaderMode.focus) {
@@ -1304,24 +1330,7 @@ final class ReaderController {
     if (_disposed || _state.chapterCount == 0) return;
     final mode = effectiveMode;
     if (mode == ReaderMode.paginated) {
-      final step = _twoPageEnabled ? 2 : 1;
-      final previousChapter = (_state.currentPosition.chapterIndex - step).clamp(
-        0,
-        _state.chapterCount - 1,
-      );
-      _updateState(
-        _state.copyWith(
-          currentPosition: _state.currentPosition.copyWith(
-            chapterIndex: previousChapter,
-            progressPercent: _chapterProgress(previousChapter),
-          ),
-          scrollProgress: _chapterProgress(previousChapter),
-          estimatedMinutesLeft: _estimateMinutesLeft(_chapterProgress(previousChapter)),
-          estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
-        ),
-      );
-      unawaited(_ensureChaptersLoaded(previousChapter));
-      _evictDistantChapters(previousChapter);
+      _pageTurns.add(-1);
       return;
     }
     if (mode == ReaderMode.focus) {
@@ -1747,7 +1756,7 @@ final class ReaderController {
     final settings = _ref.read(readerSettingsProvider);
     if (settings.font != ReaderFont.literata) return; // user chose something else
     try {
-      final db = _ref.read(databaseProvider);
+      final db = _db;
       final book = await db.bookDao.getBookById(bookId);
       if (book == null) return;
       final allGenres = await db.genreDao.getAllGenres();
@@ -1801,7 +1810,7 @@ final class ReaderController {
     final total = _state.chapterCount;
     if (total == 0) return;
     final position = _state.currentPosition.copyWith(bookId: _bookId, updatedAt: DateTime.now());
-    final database = _ref.read(databaseProvider);
+    final database = _db;
     final id = newMonotonicId();
     unawaited(
       database
@@ -1832,7 +1841,7 @@ final class ReaderController {
 
   Future<String?> _findBookFilePath() async {
     try {
-      final db = _ref.read(databaseProvider);
+      final db = _db;
       final rows = await (db.select(db.downloads)..where((d) => d.bookId.equals(_bookId))).get();
       for (final row in rows) {
         if (row.status == DownloadStatusDb.completed &&

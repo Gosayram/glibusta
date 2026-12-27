@@ -212,19 +212,20 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
         widget.theme == ReaderTheme.dark ||
         widget.theme == ReaderTheme.oled ||
         widget.theme == ReaderTheme.bedtime ||
-        widget.theme == ReaderTheme.system;
+        (widget.theme == ReaderTheme.system &&
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
     final bgColor = isDark ? const Color(0xFF1E1E2E) : Colors.white;
     final textColor = isDark ? Colors.white70 : Colors.black87;
     final hintColor = isDark ? Colors.white38 : Colors.black38;
 
     return Material(
-      color: Colors.black54,
+      color: bgColor,
       child: SafeArea(
         child: Column(
           children: [
             Container(
               color: bgColor,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Row(
                 children: [
                   IconButton(
@@ -246,6 +247,25 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                       onSubmitted: _submitQuery,
                     ),
                   ),
+                  if (_controller.text.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.clear),
+                      color: textColor,
+                      onPressed: () {
+                        _debounce.cancel();
+                        _controller.clear();
+                        unawaited(_performSearch(''));
+                      },
+                    ),
+                ],
+              ),
+            ),
+            // The toggles have their own row: next to the field they leave it
+            // no width on a phone.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
                   if (_results.isNotEmpty)
                     IconButton(
                       icon: const Icon(Icons.keyboard_arrow_up, size: 20),
@@ -265,16 +285,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                       tooltip: 'Следующее совпадение',
                       onPressed: _goToNextMatch,
                     ),
-                  if (_controller.text.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.clear),
-                      color: textColor,
-                      onPressed: () {
-                        _debounce.cancel();
-                        _controller.clear();
-                        unawaited(_performSearch(''));
-                      },
-                    ),
+                  const Spacer(),
                   if (widget.currentChapterIndex != null)
                     IconButton(
                       icon: Icon(

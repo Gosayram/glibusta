@@ -104,6 +104,7 @@ void main() {
     expect(find.text('Остановить'), findsOneWidget);
     expect(dismissals, 0);
 
+    clearInteractions(tts); // speak() itself stops the previous utterance
     await tester.ensureVisible(find.text('Остановить'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Остановить'));
@@ -121,6 +122,7 @@ void main() {
     when(() => tts.setSpeechRate(any())).thenAnswer((_) async {});
     when(() => tts.speak(any())).thenAnswer((_) async {});
     when(() => tts.pause()).thenAnswer((_) async {});
+    when(() => tts.stop()).thenAnswer((_) async {});
     final controller = TtsController.forTesting(() => tts);
     var dismissals = 0;
 
@@ -151,12 +153,14 @@ void main() {
     expect(find.text('Остановить'), findsOneWidget);
     verify(() => tts.pause()).called(1);
 
+    clearInteractions(tts);
     await tester.tap(find.text('Продолжить'));
     await tester.pump();
 
     expect(find.text('Пауза'), findsOneWidget);
     expect(dismissals, 0);
-    verify(() => tts.speak('Selected text')).called(2);
+    verify(() => tts.speak('Selected text')).called(1);
+    verifyNever(() => tts.stop());
   });
 
   testWidgets('starts and cancels a sleep timer from the selection toolbar', (tester) async {

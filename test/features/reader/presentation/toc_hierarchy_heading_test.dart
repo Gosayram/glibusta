@@ -16,6 +16,18 @@ ReaderBlock _paragraph(String text) {
 
 void main() {
   group('buildTocFromHeadings', () {
+    test('keeps chapters that are not loaded and does not repeat the chapter title', () {
+      final result = buildTocFromHeadings(
+        ['Начало', 'Середина', 'Конец'],
+        {
+          0: _chapter(0, 'Начало', [_heading(1, 'На\u00ADчало')]),
+        },
+      );
+
+      expect(result.map((e) => e.title), ['Начало', 'Середина', 'Конец']);
+      expect(result.map((e) => e.index), [0, 1, 2]);
+    });
+
     test('empty chapter titles use "Глава N" fallback', () {
       final chapters = {
         0: _chapter(0, '', [
@@ -65,7 +77,7 @@ void main() {
 
       final chapterEntries = result.where((e) => e.depth == 0).toList();
       expect(chapterEntries[0].title, 'A');
-      expect(chapterEntries[1].title, 'Глава 6');
+      expect(chapterEntries.last.title, 'Глава 6');
     });
 
     test('long titles truncated to 80 chars', () {

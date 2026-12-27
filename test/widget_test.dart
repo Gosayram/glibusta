@@ -108,7 +108,7 @@ void main() {
 
   group('SidebarNavigation', () {
     testWidgets('renders all sidebar items', (tester) async {
-      setScreenSize(tester, 1200, 600);
+      setScreenSize(tester, 1200, 900);
 
       await tester.pumpWidget(
         MaterialApp(

@@ -53,7 +53,12 @@ final class ArchiveSafety {
     }
 
     final output = _BoundedOutputStream(maxBytes);
-    entry.decompress(output);
+    try {
+      entry.decompress(output);
+    } on ArchiveLimitException catch (e) {
+      // `archive` itself stops at the declared entry size.
+      throw StateError('Archive entry ${entry.name} exceeds its limit during extraction: $e');
+    }
     if (output.length != entry.size) {
       throw StateError(
         'Archive entry ${entry.name} declared ${entry.size} bytes but extracted '

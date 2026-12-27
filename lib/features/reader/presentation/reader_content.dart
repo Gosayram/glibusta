@@ -758,6 +758,16 @@ Widget _buildReaderBlock(
   }
 }
 
+/// False when the text itself starts with a heading that repeats the title.
+bool _needsChapterTitle(ReaderChapter chapter) {
+  String plain(String text) =>
+      text.replaceAll('\u00AD', '').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+  final title = plain(chapter.title);
+  if (title.isEmpty) return false;
+  final first = chapter.blocks.firstOrNull;
+  return first == null || first.type != BlockType.heading || plain(first.text) != title;
+}
+
 /// Builds a chapter title in a visually distinct block with subtle background
 /// and accent border, matching the Lithium-style "separate block" presentation.
 Widget _buildChapterTitle(
@@ -1867,6 +1877,7 @@ class ReaderContentBody extends StatefulWidget {
     this.onPageChanged,
     this.onFocusPositionChanged,
     this.onChapterPositionsChanged,
+    this.pageTurns,
   });
 
   final NormalizedBookMetadata metadata;
@@ -1885,6 +1896,9 @@ class ReaderContentBody extends StatefulWidget {
   final ValueChanged<int>? onPageChanged;
   final void Function(int chapterIndex, int paragraphIndex)? onFocusPositionChanged;
   final ValueChanged<List<double>>? onChapterPositionsChanged;
+
+  /// Requests to turn the page by +1 or -1; used by the paged layouts.
+  final Stream<int>? pageTurns;
 
   @override
   State<ReaderContentBody> createState() => _ReaderContentBodyState();
@@ -2031,6 +2045,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         initialPage: widget.initialPage,
         onTap: widget.onTap,
         onPageChanged: widget.onPageChanged,
+        pageTurns: widget.pageTurns,
       );
     }
     if (settings.mode == ReaderMode.paginated) {
@@ -2047,6 +2062,8 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         customColors: widget.customColors,
         onLinkTap: widget.onLinkTap,
         onPageChanged: widget.onPageChanged,
+        onPositionChanged: widget.onFocusPositionChanged,
+        pageTurns: widget.pageTurns,
       );
     }
 
@@ -2249,7 +2266,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
           .toList(),
     );
 
-    final header = chapter.title.isNotEmpty
+    final header = _needsChapterTitle(chapter)
         ? _buildChapterTitle(
             ctx,
             chapter.title,
@@ -2522,6 +2539,8 @@ class _PaginatedContentBody extends StatefulWidget {
     this.customColors,
     this.onLinkTap,
     this.onPageChanged,
+    this.onPositionChanged,
+    this.pageTurns,
   });
 
   final NormalizedBookMetadata metadata;
@@ -2536,6 +2555,8 @@ class _PaginatedContentBody extends StatefulWidget {
   final ReaderColors? customColors;
   final ValueChanged<String>? onLinkTap;
   final ValueChanged<int>? onPageChanged;
+  final void Function(int chapterIndex, int paragraphIndex)? onPositionChanged;
+  final Stream<int>? pageTurns;
 
   @override
   State<_PaginatedContentBody> createState() => _PaginatedContentBodyState();
@@ -2555,12 +2576,14 @@ class _PageContent {
     this.showChapterTitle = false,
     this.isCover = false,
   });
+
+  bool contains(int blockIndex) => !isCover && blockIndex >= blockStart && blockIndex < blockEnd;
 }
 
 class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   late final PageController _pageController;
   late final TextPainter _reusablePainter;
-  bool _didRestoreInitialPage = false;
+  List<_PageContent>? _positionedPages;
   bool _disposed = false;
   bool? _usesTwoPageLayout;
   List<_PageContent> _pages = const [];
@@ -2574,11 +2597,19 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   final Map<int, double> _heightCache = {};
   bool _isRepaginating = false;
   int _repaginationGeneration = 0;
+  StreamSubscription<int>? _pageTurnsSub;
+
+  // What the reader sees now. Page numbers shift when chapters get loaded, so
+  // the page is always found again from this position.
+  late int _shownChapter = widget.initialPage;
+  late int _shownParagraph = widget.initialParagraph;
+  static const int _coverParagraph = -1;
 
   @override
   void initState() {
     super.initState();
     _pageController = PageController();
+    _pageTurnsSub = widget.pageTurns?.listen(_turnPage);
     _reusablePainter = TextPainter(textDirection: TextDirection.ltr);
   }
 
@@ -2623,23 +2654,71 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     }
     if (widget.initialPage != oldWidget.initialPage ||
         widget.initialParagraph != oldWidget.initialParagraph) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_disposed || !_pageController.hasClients) return;
-        final pageCount = _pages.length;
-        if (pageCount == 0) return;
-        final useTwoPageLayout =
-            _usesTwoPageLayout ?? (widget.settings.twoPageEnabled && context.canUseTwoPageMode);
-        _pageController.animateToPage(
-          _pageForSemanticPosition(
-            chapterIndex: widget.initialPage,
-            paragraphIndex: widget.initialParagraph,
-            useTwoPageLayout: useTwoPageLayout,
-          ),
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeInOut,
-        );
-      });
+      final isShown = _isShown(widget.initialPage, widget.initialParagraph);
+      if (!isShown) {
+        _shownChapter = widget.initialPage;
+        _shownParagraph = widget.initialParagraph;
+        _showPositionAfterFrame();
+      }
     }
+  }
+
+  int get _currentPage => _pageController.page?.round() ?? 0;
+
+  bool get _twoPageLayout =>
+      _usesTwoPageLayout ?? (widget.settings.twoPageEnabled && context.canUseTwoPageMode);
+
+  bool _isShown(int chapterIndex, int paragraphIndex) {
+    if (_pages.isEmpty || !_pageController.hasClients) return false;
+    return _currentPage ==
+        _pageForSemanticPosition(
+          chapterIndex: chapterIndex,
+          paragraphIndex: paragraphIndex,
+          useTwoPageLayout: _twoPageLayout,
+        );
+  }
+
+  void _showPositionAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed || !_pageController.hasClients || _pages.isEmpty) return;
+      final target = _pageForSemanticPosition(
+        chapterIndex: _shownChapter,
+        paragraphIndex: _shownParagraph,
+        useTwoPageLayout: _twoPageLayout,
+      );
+      // No animation: it would report every page on the way as the current one.
+      if (target != _currentPage) _pageController.jumpToPage(target);
+    });
+  }
+
+  void _turnPage(int step) {
+    if (!_pageController.hasClients || _pages.isEmpty) return;
+    final pageCount = _twoPageLayout ? (_pages.length + 1) ~/ 2 : _pages.length;
+    final target = (_currentPage + step).clamp(0, pageCount - 1);
+    if (widget.settings.pageTurnAnimation == PageTurnAnimation.none ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _pageController.jumpToPage(target);
+      return;
+    }
+    _pageController.animateToPage(
+      target,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  void _handlePageChanged(int index, {required bool useTwoPageLayout}) {
+    final pageIndex = useTwoPageLayout ? index * 2 : index;
+    if (pageIndex >= _pages.length) return;
+    final page = _pages[pageIndex];
+    final isLoaded = widget.loadedChapters[page.chapterIndex] != null;
+    // A page of a chapter that is still loading must not reset the target.
+    if (page.chapterIndex != _shownChapter || (isLoaded && !page.contains(_shownParagraph))) {
+      _shownChapter = page.chapterIndex;
+      _shownParagraph = page.isCover ? _coverParagraph : page.blockStart;
+    }
+    widget.onPageChanged?.call(_shownChapter);
+    widget.onPositionChanged?.call(_shownChapter, _shownParagraph);
   }
 
   int _pageForSemanticPosition({
@@ -2647,6 +2726,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     required int paragraphIndex,
     required bool useTwoPageLayout,
   }) {
+    if (paragraphIndex == _coverParagraph && _pages.first.isCover) return 0;
     var targetPage = _pages.length - 1;
     for (var i = 0; i < _pages.length; i++) {
       final page = _pages[i];
@@ -2660,6 +2740,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(_pageTurnsSub?.cancel());
     _reusablePainter.dispose();
     _pageController.dispose();
     _heightCache.clear();
@@ -2682,17 +2763,15 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
 
     final settings = widget.settings;
     final chapter = widget.loadedChapters[chIdx];
-    final pages = <_PageContent>[];
 
     if (chapter == null || chapter.blocks.isEmpty) {
-      pages.add(_PageContent(chapterIndex: chIdx, blockStart: 0, blockEnd: 0));
-      _chapterPageCache[cacheKey] = pages;
-      _trimChapterCache();
-      return pages;
+      // Not cached: the chapter may still be loading.
+      return [_PageContent(chapterIndex: chIdx, blockStart: 0, blockEnd: 0)];
     }
 
+    final pages = <_PageContent>[];
     const minFillRatio = 0.35;
-    final titleHeight = chapter.title.isNotEmpty
+    final titleHeight = _needsChapterTitle(chapter)
         ? settings.fontSize * 1.4 * settings.lineHeight + settings.paragraphSpacing * 2
         : 0.0;
     var currentHeight = titleHeight;
@@ -2880,7 +2959,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     }
 
     // MD-2.3: use per-chapter cache for each chapter
-    var lastChIdx = -1;
     for (int chIdx = 0; chIdx < widget.metadata.chapterCount; chIdx++) {
       final cacheKey = '${chIdx}_$chKey';
       final isCached = _chapterPageCache.containsKey(cacheKey);
@@ -2893,18 +2971,16 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         textScaler,
       );
       for (final p in chapterPages) {
-        final showTitle = chIdx != lastChIdx;
         pages.add(
           _PageContent(
             chapterIndex: p.chapterIndex,
             blockStart: p.blockStart,
             blockEnd: p.blockEnd,
             isCover: p.isCover,
-            showChapterTitle: showTitle,
+            showChapterTitle: identical(p, chapterPages.first),
           ),
         );
       }
-      lastChIdx = chIdx;
     }
     return pages;
   }
@@ -3141,7 +3217,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final ctx = _ctx(settings);
     final content = <Widget>[];
 
-    if (page.showChapterTitle && chapter.title.isNotEmpty) {
+    if (page.showChapterTitle && _needsChapterTitle(chapter)) {
       content.add(
         _buildChapterTitle(
           ctx,
@@ -3327,17 +3403,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         }
         final effectivePageCount = useTwoPageLayout ? ((pageCount + 1) ~/ 2) : pageCount;
 
-        if (!_didRestoreInitialPage) {
-          final targetPage = _pageForSemanticPosition(
-            chapterIndex: widget.initialPage,
-            paragraphIndex: widget.initialParagraph,
-            useTwoPageLayout: useTwoPageLayout,
-          );
-          _didRestoreInitialPage = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (_disposed || !_pageController.hasClients) return;
-            _pageController.jumpToPage(targetPage);
-          });
+        if (!identical(_pages, _positionedPages)) {
+          _positionedPages = _pages;
+          _showPositionAfterFrame();
         }
 
         Widget itemBuilder(BuildContext context, int index) {
@@ -3375,12 +3443,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
               physics: physics,
               padEnds: false,
               itemCount: effectivePageCount,
-              onPageChanged: (index) {
-                final pageIndex = useTwoPageLayout ? index * 2 : index;
-                if (_pages.isNotEmpty && pageIndex < _pages.length) {
-                  widget.onPageChanged?.call(_pages[pageIndex].chapterIndex);
-                }
-              },
+              onPageChanged: (index) =>
+                  _handlePageChanged(index, useTwoPageLayout: useTwoPageLayout),
               itemBuilder: useSwitcher
                   ? (context, index) {
                       final child = itemBuilder(context, index);
@@ -3563,6 +3627,7 @@ class _FixedLayoutBody extends StatefulWidget {
     required this.initialPage,
     this.onTap,
     this.onPageChanged,
+    this.pageTurns,
   });
 
   final NormalizedBookMetadata metadata;
@@ -3571,6 +3636,7 @@ class _FixedLayoutBody extends StatefulWidget {
   final int initialPage;
   final void Function(TapUpDetails)? onTap;
   final void Function(int page)? onPageChanged;
+  final Stream<int>? pageTurns;
 
   @override
   State<_FixedLayoutBody> createState() => _FixedLayoutBodyState();
@@ -3578,6 +3644,7 @@ class _FixedLayoutBody extends StatefulWidget {
 
 class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
   late final PageController _pageController;
+  StreamSubscription<int>? _pageTurnsSub;
 
   int _clampPage(int page) {
     final chapterCount = widget.metadata.chapterCount;
@@ -3589,6 +3656,10 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: _clampPage(widget.initialPage));
+    _pageTurnsSub = widget.pageTurns?.listen((step) {
+      if (!_pageController.hasClients) return;
+      _pageController.jumpToPage(_clampPage((_pageController.page?.round() ?? 0) + step));
+    });
   }
 
   @override
@@ -3606,6 +3677,7 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
 
   @override
   void dispose() {
+    unawaited(_pageTurnsSub?.cancel());
     _pageController.dispose();
     super.dispose();
   }

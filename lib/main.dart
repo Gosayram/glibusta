@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,21 +17,17 @@ Future<void> main() async {
     Animate.restartOnHotReload = true;
   }
   await AppBootstrap.initApp(
-    appRunner: () => runZonedGuarded(
-      () => runApp(
-        ProviderScope(
-          overrides: [
-            readerTelemetryProvider.overrideWithValue(
-              ReaderTelemetry(AppBootstrap.prefs, AppLogger()),
-            ),
-          ],
-          observers: [AppProviderObserver()],
-          child: const GlibustaApp(),
-        ),
+    // Async errors go to PlatformDispatcher.onError, set up by AppBootstrap.
+    appRunner: () => runApp(
+      ProviderScope(
+        overrides: [
+          readerTelemetryProvider.overrideWithValue(
+            ReaderTelemetry(AppBootstrap.prefs, AppLogger()),
+          ),
+        ],
+        observers: [AppProviderObserver()],
+        child: const GlibustaApp(),
       ),
-      (error, stack) {
-        AppLogger().severe('Async error', error: error, st: stack);
-      },
     ),
   );
 }

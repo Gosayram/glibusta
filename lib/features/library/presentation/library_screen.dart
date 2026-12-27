@@ -833,6 +833,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
     } on Object catch (e) {
       AppLogger().warning('Import failed: $e', name: 'Library', error: e);
+      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
     }
   }
 
@@ -855,6 +856,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
     } on Object catch (e) {
       AppLogger().warning('Import failed: $e', name: 'Library', error: e);
+      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
     }
   }
 
@@ -909,6 +911,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _invalidateAndReload(ref);
     } on Object catch (e) {
       AppLogger().warning('Import failed: $e', name: 'Library', error: e);
+      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
     }
   }
 
@@ -932,6 +935,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _invalidateAndReload(ref);
     } on Object catch (e) {
       AppLogger().warning('Import failed: $e', name: 'Library', error: e);
+      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
     }
   }
 
@@ -1177,7 +1181,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ListTile(
               leading: const Icon(Icons.file_open),
               title: const Text('Файлы'),
-              subtitle: const Text('EPUB, FB2, TXT'),
+              subtitle: const Text('EPUB, FB2, MOBI, PDF, DJVU, CBZ, DOCX, RTF, TXT'),
               onTap: () {
                 Navigator.pop(ctx);
                 unawaited(_importBook(context, ref));

@@ -13,6 +13,7 @@ import 'package:glibusta/features/reader/presentation/reader_content_helper.dart
 import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:glibusta/features/reader/presentation/reader_two_finger_chapter_gesture.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _LongBookOpenService extends BookOpenService {
   _LongBookOpenService(AppDatabase database)
@@ -68,6 +69,7 @@ void main() {
   late AppDatabase db;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     db = AppDatabase(NativeDatabase.memory());
   });
 
@@ -517,6 +519,12 @@ void main() {
       }
 
       ctrl.dispose();
+      // Writes started both in fake and in real time must finish, or db.close()
+      // waits forever.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(seconds: 1));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      }
     });
   });
 }

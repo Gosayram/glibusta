@@ -198,7 +198,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
     if (isSearching) {
       final query = _searchQuery.toLowerCase();
       visibleEntries = entries
-          .where((e) => !e.isGroup && e.title.toLowerCase().contains(query))
+          .where((e) => e.title.replaceAll('\u00AD', '').toLowerCase().contains(query))
           .toList();
     } else {
       visibleEntries = entries
@@ -290,13 +290,18 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
             ),
           ),
           Expanded(
-            child: TabBarView(
-              children: [
-                _buildChaptersTab(entries, visibleEntries, isSearching, maxSize),
-                _buildBookmarksTab(),
-                _buildNotesTab(),
-                _buildQuotesTab(),
-              ],
+            // The lists would otherwise repeat the status bar inset.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: TabBarView(
+                children: [
+                  _buildChaptersTab(entries, visibleEntries, isSearching, maxSize),
+                  _buildBookmarksTab(),
+                  _buildNotesTab(),
+                  _buildQuotesTab(),
+                ],
+              ),
             ),
           ),
         ],
@@ -323,6 +328,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
         ),
       );
     }
+    final firstActive = visibleEntries.indexWhere((e) => e.index == widget.currentChapterIndex);
     return ListView.builder(
       controller: widget.scrollController,
       itemCount: visibleEntries.length,
@@ -344,9 +350,13 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
         final barFraction = maxSize > 0 ? blockCount / maxSize : 0.0;
 
         return ListTile(
-          key: isActive ? _currentChapterKey : ValueKey('toc-entry-${entry.index}'),
+          // Headings share the chapter's index; only its first entry is the anchor.
+          key: index == firstActive
+              ? _currentChapterKey
+              : ValueKey('toc-entry-${entry.index}-${entry.blockIndex}-$index'),
           contentPadding: EdgeInsets.only(
             left: 16.0 + entry.depth * 16.0,
+            right: 16,
           ),
           leading: isGroup
               ? Semantics(

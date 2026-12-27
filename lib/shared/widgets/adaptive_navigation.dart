@@ -110,28 +110,20 @@ class SidebarNavigation extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int>? onDestinationSelected;
 
-  /// Maps list item index to shell branch index.
-  /// Items not in this map are push-routes (no shell branch).
-  static const _branchIndexForItem = <int, int>{
-    0: 2, // Catalog → branch 2
-    1: 1, // Search → branch 1
-    2: 0, // Library (Все книги) → branch 0
-    // 3-6: push-routes (no branch)
-    7: 3, // Downloads → branch 3
-    9: 4, // Settings → branch 4
-  };
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
 
     final items = [
-      // Section: Обзор
-      _SidebarItem(icon: Icons.explore, label: l10n.catalogTitle, route: '/catalog'),
-      _SidebarItem(icon: Icons.search, label: l10n.searchTitle, route: '/search'),
-      // Section: Библиотека
-      _SidebarItem(icon: Icons.library_books, label: l10n.libraryTitle, route: '/library'),
+      _SidebarItem(icon: Icons.explore, label: l10n.catalogTitle, branch: 2, header: 'Обзор'),
+      _SidebarItem(icon: Icons.search, label: l10n.searchTitle, branch: 1),
+      _SidebarItem(
+        icon: Icons.library_books,
+        label: l10n.libraryTitle,
+        branch: 0,
+        header: 'Библиотека',
+      ),
       const _SidebarItem(icon: Icons.auto_stories, label: 'Чтение', route: '/collections'),
       const _SidebarItem(
         icon: Icons.bookmark_border,
@@ -153,11 +145,11 @@ class SidebarNavigation extends StatelessWidget {
         label: l10n.annotationsTitle,
         route: '/annotations',
       ),
-      _SidebarItem(icon: Icons.download, label: l10n.downloadsTitle, route: '/downloads'),
+      _SidebarItem(icon: Icons.download, label: l10n.downloadsTitle, branch: 3),
       // Spacer placeholder for bottom alignment
       const _SidebarItem(icon: Icons.settings, label: '', isSpacer: true),
       // Settings (bottom)
-      _SidebarItem(icon: Icons.settings, label: l10n.settingsTitle, route: '/settings'),
+      _SidebarItem(icon: Icons.settings, label: l10n.settingsTitle, branch: 4),
     ];
 
     return Material(
@@ -197,18 +189,9 @@ class SidebarNavigation extends StatelessWidget {
                     return const SizedBox(height: 16);
                   }
 
-                  // Section headers
-                  if (index == 0) {
-                    return const _SectionHeader('Обзор');
-                  }
-                  if (index == 2) {
-                    return const _SectionHeader('Библиотека');
-                  }
-
-                  final branchIdx = _branchIndexForItem[index];
-                  final isBranchItem = branchIdx != null;
-                  final isSelected = isBranchItem && branchIdx == selectedIndex;
-                  return ListTile(
+                  final branch = item.branch;
+                  final isSelected = branch != null && branch == selectedIndex;
+                  final tile = ListTile(
                     leading: Icon(
                       item.icon,
                       color: isSelected ? colorScheme.primary : null,
@@ -228,15 +211,18 @@ class SidebarNavigation extends StatelessWidget {
                     dense: true,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                     onTap: () {
-                      if (isBranchItem) {
-                        onDestinationSelected?.call(branchIdx);
+                      if (branch != null) {
+                        onDestinationSelected?.call(branch);
                       } else {
-                        final route = item.route;
-                        if (route.isNotEmpty) {
-                          unawaited(context.push<void>(route));
-                        }
+                        unawaited(context.push<void>(item.route));
                       }
                     },
+                  );
+                  final header = item.header;
+                  if (header == null) return tile;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [_SectionHeader(header), tile],
                   );
                 },
               ),
@@ -253,11 +239,17 @@ class _SidebarItem {
     required this.icon,
     required this.label,
     this.route = '',
+    this.branch,
+    this.header,
     this.isSpacer = false,
   });
   final IconData icon;
   final String label;
+
+  /// Pushed when the item has no shell [branch].
   final String route;
+  final int? branch;
+  final String? header;
   final bool isSpacer;
 }
 
