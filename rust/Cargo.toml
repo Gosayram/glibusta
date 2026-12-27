@@ -16,7 +16,7 @@ zune-image = ["dep:zune-image"]
 [dependencies]
 aho-corasick = "1"
 anyhow = "1"
-base64 = "0.22"
+base64 = "0.23"
 bumpalo = "3"
 
 # ─── Файловая система ──────────────────────────────────────────────────
