@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:background_downloader/background_downloader.dart' as bd;
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/logging/app_logger.dart';
@@ -31,7 +32,7 @@ class DownloadListener {
 
   void startListening() {
     unawaited(_subscription?.cancel());
-    _subscription = bd.FileDownloader().updates.listen(_onUpdate);
+    _subscription = bd.FileDownloader().updates.listen(onUpdate);
     _logger.info('DownloadListener started', name: 'DownloadListener');
     unawaited(_recoverStaleDownloads());
   }
@@ -89,7 +90,8 @@ class DownloadListener {
     }
   }
 
-  Future<void> _onUpdate(bd.TaskUpdate update) async {
+  @visibleForTesting
+  Future<void> onUpdate(bd.TaskUpdate update) async {
     switch (update) {
       case bd.TaskStatusUpdate():
         await _onStatusUpdate(update);
@@ -112,8 +114,12 @@ class DownloadListener {
         unawaited(_repository.updateStatus(taskId, DownloadStatus.canceled));
         _queue.onStatusChanged(taskId, DownloadStatus.canceled);
 
-      case bd.TaskStatus.failed:
-        _logger.warning('Download failed: $taskId', name: 'DownloadListener');
+      // The site has no such file: final too, no other status comes after it.
+      case bd.TaskStatus.failed || bd.TaskStatus.notFound:
+        _logger.warning(
+          'Download failed (${update.status.name}): $taskId',
+          name: 'DownloadListener',
+        );
         unawaited(_repository.updateStatus(taskId, DownloadStatus.failed));
         _queue.onStatusChanged(taskId, DownloadStatus.failed);
 
@@ -133,9 +139,6 @@ class DownloadListener {
 
       case bd.TaskStatus.waitingToRetry:
         _logger.info('Download retrying: $taskId', name: 'DownloadListener');
-
-      case bd.TaskStatus.notFound:
-        _logger.warning('Download task not found: $taskId', name: 'DownloadListener');
     }
   }
 
