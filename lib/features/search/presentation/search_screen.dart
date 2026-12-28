@@ -669,6 +669,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               child: OpdsEntryTile(
                 entry: entry,
                 sourceName: results.catalog.name,
+                otherEntries: state.catalogs.expand((results) => results.entries),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 onOpenSection: (title, url) =>
                     unawaited(context.push('/opds', extra: (title: title, url: url))),

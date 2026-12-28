@@ -177,6 +177,72 @@ void main() {
     });
   });
 
+  test('a failed download goes on with the next file of the book', () async {
+    final queue = DownloadQueue(
+      mockRepo,
+      mockBgDownload,
+      mockNotificationService,
+      mockBookImport,
+      mockTaskQueue,
+    );
+    addTearDown(queue.dispose);
+    when(() => mockBgDownload.cancel(any())).thenAnswer((_) async {});
+    when(
+      () => mockBgDownload.enqueue(
+        taskId: any(named: 'taskId'),
+        bookId: any(named: 'bookId'),
+        bookTitle: any(named: 'bookTitle'),
+        format: any(named: 'format'),
+        sourceUrl: any(named: 'sourceUrl'),
+      ),
+    ).thenAnswer((_) async => '');
+    when(
+      () => mockRepo.startDownload(
+        bookId: any(named: 'bookId'),
+        bookTitle: any(named: 'bookTitle'),
+        format: any(named: 'format'),
+        sourceUrl: any(named: 'sourceUrl'),
+      ),
+    ).thenAnswer((call) async {
+      final url = call.namedArguments[#sourceUrl] as String;
+      return DownloadTask(
+        id: url,
+        bookId: 'book',
+        bookTitle: 'Book',
+        format: call.namedArguments[#format] as BookFormat,
+        sourceUrl: url,
+        targetPath: null,
+        status: DownloadStatus.queued,
+        downloadedBytes: 0,
+        totalBytes: 0,
+      );
+    });
+
+    await queue.enqueue(
+      bookId: 'book',
+      bookTitle: 'Book',
+      format: BookFormat.fb2,
+      sourceUrl: 'a',
+      otherFiles: const [(format: BookFormat.fb2, url: 'a'), (format: BookFormat.epub, url: 'b')],
+    );
+    queue.onStatusChanged('a', DownloadStatus.failed);
+    await pumpEventQueue();
+
+    final [second] = await queue.onDownloadsChanged.first;
+    expect((second.sourceUrl, second.format), ('b', BookFormat.epub));
+    verifyNever(() => mockNotificationService.showFailed(any(), any()));
+
+    queue.onStatusChanged('b', DownloadStatus.failed);
+    await pumpEventQueue();
+
+    expect((await queue.onDownloadsChanged.first).single.status, DownloadStatus.failed);
+    verify(() => mockNotificationService.showFailed(any(), any())).called(1);
+
+    await queue.retry('b');
+
+    expect((await queue.onDownloadsChanged.first).single.sourceUrl, 'a');
+  });
+
   group('onDownloadsChanged', () {
     test('emits empty list initially', () async {
       final queue = DownloadQueue(

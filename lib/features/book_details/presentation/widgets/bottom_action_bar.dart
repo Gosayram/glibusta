@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formats/format_capability.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/services/opds_service.dart' show filesOfSameBook;
 import '../../../../shared/models/book.dart';
 import '../../../../shared/models/download_task.dart';
 import '../../../downloads/presentation/download_queue.dart';
 import '../../../search/data/composite_source.dart';
+import '../../../search/presentation/search_controller.dart';
 import '../book_details_providers.dart';
 import '../reading_launcher.dart';
 import 'format_selection_sheet.dart';
@@ -115,6 +117,13 @@ class BottomActionBar extends ConsumerWidget {
         bookTitle: book.title,
         format: selectedFormat,
         sourceUrl: url,
+        otherFiles: filesOfSameBook(
+          book.title,
+          book.authorNames.firstOrNull,
+          selectedFormat,
+          // Empty unless the book was opened from the search.
+          ref.read(searchControllerProvider).catalogs.expand((results) => results.entries),
+        ),
       );
       if (context.mounted) {
         unawaited(SmartDialog.showToast('Загрузка ${book.title} (${selectedFormat.name})'));

@@ -91,6 +91,43 @@ void main() {
     expect(found.nextUrl, feed.nextUrl);
   });
 
+  test('books with broken links are left out, their good files stay', () {
+    String entry(String title, List<String> links) =>
+        '<entry><title>$title</title>${links.map((href) => '<link rel="http://opds-spec.org/acquisition" '
+            'type="application/fb2+zip" href="$href"/>').join()}</entry>';
+    final feed = parseOpdsFeed(
+      '<feed xmlns="http://www.w3.org/2005/Atom">'
+          '${entry('Битая', ['/get?f=fb2&amp;book_id=&amp;ref=1'])}'
+          '${entry('Целая', ['/get?id=', '/get?id=7'])}</feed>',
+      'https://lib.example/opds',
+    );
+
+    expect(feed.entries.single.title, 'Целая');
+    expect(feed.entries.single.downloads, {BookFormat.fb2: 'https://lib.example/get?id=7'});
+  });
+
+  test('files of the same book: same title and author, the wanted format first', () {
+    OpdsEntry entry(String title, String? author, String host) => OpdsEntry(
+      title: title,
+      author: author,
+      downloads: {
+        BookFormat.epub: 'https://$host/epub',
+        BookFormat.fb2: 'https://$host/fb2',
+      },
+    );
+    final files = filesOfSameBook('Ёлка. Избранное', 'Дюма А.', BookFormat.fb2, [
+      entry('Елка: избранное', 'Александр Дюма', 'a.example'),
+      entry('Елка: избранное', 'Александр Блок', 'b.example'),
+      entry('Елка: избранное', null, 'c.example'),
+      entry('Елка', 'Александр Дюма', 'd.example'),
+    ]);
+
+    expect(files, [
+      (format: BookFormat.fb2, url: 'https://a.example/fb2'),
+      (format: BookFormat.epub, url: 'https://a.example/epub'),
+    ]);
+  });
+
   group('library site without OPDS', () {
     const menu =
         '<html><a href="/genre/7">Фантастика</a><a href="/genre/1">Триллер</a>'

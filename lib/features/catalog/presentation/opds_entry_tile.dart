@@ -19,6 +19,7 @@ class OpdsEntryTile extends ConsumerWidget {
     required this.entry,
     required this.onOpenSection,
     this.sourceName,
+    this.otherEntries = const [],
     this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   });
 
@@ -27,6 +28,9 @@ class OpdsEntryTile extends ConsumerWidget {
 
   /// Shown where entries of several catalogues are in one list.
   final String? sourceName;
+
+  /// Where to look for the same book when its file does not download.
+  final Iterable<OpdsEntry> otherEntries;
   final EdgeInsetsGeometry padding;
 
   Future<void> _download(BuildContext context, WidgetRef ref) async {
@@ -50,6 +54,11 @@ class OpdsEntryTile extends ConsumerWidget {
             bookTitle: entry.title,
             format: format,
             sourceUrl: url,
+            otherFiles: [
+              for (final MapEntry(:key, :value) in entry.downloads.entries)
+                (format: key, url: value),
+              ...filesOfSameBook(entry.title, entry.author, format, otherEntries),
+            ],
           );
       unawaited(SmartDialog.showToast('Загрузка: ${entry.title}'));
     } on Object {

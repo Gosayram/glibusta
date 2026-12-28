@@ -108,7 +108,7 @@ OpdsFeed parseOpdsFeed(String body, String feedUrl) {
   }
 
   return OpdsFeed(
-    entries: [for (final entry in root.findElements('entry')) _parseEntry(entry, feedUrl)],
+    entries: [for (final entry in root.findElements('entry')) ?_parseEntry(entry, feedUrl)],
     nextUrl: nextUrl,
     searchTemplate: searchTemplate,
     searchDescriptionUrl: searchDescriptionUrl,
@@ -201,10 +201,15 @@ OpdsFeed parseHtmlLibrary(String body, String pageUrl) {
 /// Separates the address from the form data when a search only accepts POST.
 const _postMarker = '#post:';
 
-OpdsEntry _parseEntry(XmlElement entry, String feedUrl) {
+/// `?book_id=&format=fb2`: the catalogue has lost the number of the book.
+final _emptyId = RegExp(r'[?&][^=&]*id=(&|$)', caseSensitive: false);
+
+/// Null for a book that has only broken links.
+OpdsEntry? _parseEntry(XmlElement entry, String feedUrl) {
   String? cover;
   String? thumbnail;
   String? sectionUrl;
+  var hasBrokenLink = false;
   final downloads = <BookFormat, String>{};
 
   for (final link in entry.findElements('link')) {
@@ -224,10 +229,16 @@ OpdsEntry _parseEntry(XmlElement entry, String feedUrl) {
     } else if (rel.isEmpty || rel.contains('acquisition')) {
       // Buying, borrowing and samples do not give the book itself.
       if (RegExp(r'/(buy|borrow|subscribe|sample)$').hasMatch(rel)) continue;
+      if (_emptyId.hasMatch(url)) {
+        hasBrokenLink = true;
+        continue;
+      }
       final format = _formatForMime(type);
       if (format != null) downloads.putIfAbsent(format, () => url);
     }
   }
+
+  if (hasBrokenLink && downloads.isEmpty && sectionUrl == null) return null;
 
   String? text(XmlElement? parent, String name) {
     final value = parent?.getElement(name)?.innerText.trim() ?? '';
@@ -293,17 +304,50 @@ String? _resolveTemplate(String feedUrl, String href) => _resolve(
 String searchUrl(String template, String query) =>
     template.replaceAll('{searchTerms}', Uri.encodeQueryComponent(query));
 
+List<String> _words(String text) => text
+    .toLowerCase()
+    .replaceAll('ё', 'е')
+    .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+    .where((word) => word.isNotEmpty)
+    .toList();
+
+typedef BookFile = ({BookFormat format, String url});
+
+/// Files of the same book in [entries], those in [format] first. The title must
+/// be the same, and one author name must contain the other: «Дюма А.» is
+/// «Александр Дюма», but not «Александр Блок».
+List<BookFile> filesOfSameBook(
+  String title,
+  String? author,
+  BookFormat format,
+  Iterable<OpdsEntry> entries,
+) {
+  Set<String> name(String? author) => _words(author ?? '').where((word) => word.length > 2).toSet();
+  final titleWords = _words(title).join(' ');
+  final names = name(author);
+
+  bool isSame(OpdsEntry entry) {
+    final other = name(entry.author);
+    return names.isNotEmpty &&
+        other.isNotEmpty &&
+        (names.containsAll(other) || other.containsAll(names)) &&
+        _words(entry.title).join(' ') == titleWords;
+  }
+
+  final files = [
+    for (final entry in entries.where(isSame))
+      for (final MapEntry(:key, :value) in entry.downloads.entries) (format: key, url: value),
+  ];
+  return [
+    ...files.where((file) => file.format == format),
+    ...files.where((file) => file.format != format),
+  ];
+}
+
 /// The answer to [query] without entries that have nothing to do with it: some
 /// catalogues give their newest books when they find nothing or ignore the query.
 OpdsFeed onlyMatching(OpdsFeed feed, String query) {
-  List<String> words(String text) => text
-      .toLowerCase()
-      .replaceAll('ё', 'е')
-      .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
-      .where((word) => word.isNotEmpty)
-      .toList();
-
-  final all = words(query);
+  final all = _words(query);
   final long = all.where((word) => word.length > 2).toList();
   // Without the last letters, so that other word endings match too.
   final stems = [
@@ -319,7 +363,7 @@ OpdsFeed onlyMatching(OpdsFeed feed, String query) {
     if (section != null && (section.contains(encoded) || section.contains(Uri.encodeFull(query)))) {
       return true;
     }
-    final found = words('${entry.title} ${entry.author ?? ''}');
+    final found = _words('${entry.title} ${entry.author ?? ''}');
     return stems.any((stem) => found.any((word) => word.startsWith(stem)));
   }
 

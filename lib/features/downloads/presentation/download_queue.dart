@@ -7,6 +7,7 @@ import 'package:glibusta/features/downloads/data/download_listener.dart' show Do
 import '../../../core/logging/app_logger.dart';
 import '../../../core/notifications/download_notification_service.dart';
 import '../../../core/services/background_task_provider.dart';
+import '../../../core/services/opds_service.dart' show BookFile;
 import '../../../core/services/task_queue_service.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/models/download_task.dart';
@@ -61,6 +62,15 @@ class DownloadQueue {
   final _progressController = StreamController<DownloadTask>.broadcast();
 
   final Map<String, DownloadTask> _tasks = {};
+
+  /// Other files of the same book, tried in turn when a download fails.
+  /// shortcut: kept in memory, so a restart in the middle leaves only «Повторить».
+  final Map<String, List<BookFile>> _otherFiles = {};
+  static const _maxOtherFiles = 4;
+
+  /// The file chosen first and its replacements: «Повторить» starts from it again,
+  /// because without a connection all of them fail.
+  final Map<String, List<BookFile>> _allFiles = {};
   final Map<(String, BookFormat), Future<String>> _pendingEnqueues = {};
   List<DownloadTask> _latestTasks = [];
   Future<void>? _tasksHydration;
@@ -85,6 +95,7 @@ class DownloadQueue {
     required String bookTitle,
     required BookFormat format,
     required String sourceUrl,
+    List<BookFile> otherFiles = const [],
   }) {
     final key = (bookId, format);
     final pending = _pendingEnqueues[key];
@@ -97,6 +108,7 @@ class DownloadQueue {
           bookTitle: bookTitle,
           format: format,
           sourceUrl: sourceUrl,
+          otherFiles: otherFiles,
         ).whenComplete(() {
           _pendingEnqueues.remove(key)?.ignore();
         });
@@ -109,6 +121,7 @@ class DownloadQueue {
     required String bookTitle,
     required BookFormat format,
     required String sourceUrl,
+    required List<BookFile> otherFiles,
   }) async {
     await _hydrateTasks();
 
@@ -125,6 +138,10 @@ class DownloadQueue {
       format: format,
       sourceUrl: sourceUrl,
     );
+
+    final others = otherFiles.where((file) => file.url != sourceUrl).take(_maxOtherFiles).toList();
+    _otherFiles[task.id] = others;
+    _allFiles[task.id] = [(format: format, url: sourceUrl), ...others];
 
     // Newest first, as after a restart.
     final older = {..._tasks};
@@ -226,6 +243,7 @@ class DownloadQueue {
     final task = _tasks[taskId];
     if (task == null) return;
 
+    _otherFiles.remove(taskId);
     await _bgDownload.cancel(taskId);
     await _tryDeleteFile(task.targetPath);
     await _repository.cancelDownload(taskId);
@@ -238,16 +256,46 @@ class DownloadQueue {
   Future<void> retry(String taskId) async {
     final task = _tasks[taskId];
     if (task == null || _isActive(task.status) || task.status == DownloadStatus.completed) return;
+    final files = _allFiles[taskId] ?? [(format: task.format, url: task.sourceUrl)];
     await remove(taskId);
     await enqueue(
       bookId: task.bookId,
       bookTitle: task.bookTitle ?? '',
-      format: task.format,
-      sourceUrl: task.sourceUrl,
+      format: files.first.format,
+      sourceUrl: files.first.url,
+      otherFiles: files.sublist(1),
     );
   }
 
+  /// Replaces a failed download with the next file of the same book; false when
+  /// there is none.
+  bool _tryOtherFile(DownloadTask task) {
+    final files = _otherFiles.remove(task.id);
+    if (files == null || files.isEmpty) return false;
+    final [next, ...rest] = files;
+    final all = _allFiles[task.id]!;
+    _logger.info('Trying another file of the book: ${next.format.name}', name: 'DownloadQueue');
+    unawaited(() async {
+      try {
+        await remove(task.id);
+        final id = await enqueue(
+          bookId: task.bookId,
+          bookTitle: task.bookTitle ?? '',
+          format: next.format,
+          sourceUrl: next.url,
+          otherFiles: rest,
+        );
+        _allFiles[id] = all;
+      } on Object catch (e) {
+        _logger.warning('Could not try another file: $e', name: 'DownloadQueue', error: e);
+      }
+    }());
+    return true;
+  }
+
   Future<void> remove(String taskId) async {
+    _otherFiles.remove(taskId);
+    _allFiles.remove(taskId);
     final task = _tasks[taskId];
     await _bgDownload.cancel(taskId);
     // A finished download points at the library copy: only the entry goes away.
@@ -304,6 +352,7 @@ class DownloadQueue {
         );
         final libraryId = result.bookId ?? result.existingBookId;
         if (libraryId != null) await _repository.linkToLibrary(taskId, libraryId);
+        if (result.isSuccess || result.isDuplicate) _otherFiles.remove(taskId);
         if (result.isSuccess) {
           _logger.info(
             'Book imported after download: ${result.title}',
@@ -322,6 +371,7 @@ class DownloadQueue {
             name: 'DownloadQueue',
           );
           await _tryDeleteFile(task.targetPath);
+          if (_tryOtherFile(task)) return;
           _tasks[taskId] = task.copyWith(status: DownloadStatus.failed);
           await _repository.updateStatus(taskId, DownloadStatus.failed);
           _emitUpdate();
@@ -344,6 +394,7 @@ class DownloadQueue {
     if (status == DownloadStatus.canceled || status == DownloadStatus.failed) {
       _bgDownload.removeTask(taskId);
     }
+    if (status == DownloadStatus.failed && _tryOtherFile(task)) return;
     _emitUpdate();
 
     // Show notification for terminal states.
