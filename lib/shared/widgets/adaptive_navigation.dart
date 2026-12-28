@@ -39,17 +39,21 @@ class AdaptiveNavigation extends StatelessWidget {
     ];
 
     if (context.isCompact) {
-      return NavigationBar(
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onDestinationSelected,
-        destinations: [
-          for (final (icon, selectedIcon, label) in destinations)
-            NavigationDestination(
-              icon: Icon(icon),
-              selectedIcon: Icon(selectedIcon),
-              label: label,
-            ),
-        ],
+      // A larger font breaks «Библиотека» into two lines on a narrow phone.
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.15,
+        child: NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: onDestinationSelected,
+          destinations: [
+            for (final (icon, selectedIcon, label) in destinations)
+              NavigationDestination(
+                icon: Icon(icon),
+                selectedIcon: Icon(selectedIcon),
+                label: label,
+              ),
+          ],
+        ),
       );
     }
 

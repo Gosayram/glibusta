@@ -121,7 +121,7 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
       },
       child: Scaffold(
         appBar: AdaptiveAppBar(
-          title: Text(page?.title ?? l10n.onlineCatalogs),
+          title: Text(page?.title ?? 'Каталоги'),
           actions: [
             if (page == null)
               IconButton(

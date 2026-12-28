@@ -360,8 +360,8 @@ class _PaceCard extends ConsumerWidget {
     Widget tile(IconData icon, String title, String value, {IconData? trend}) => ListTile(
       leading: Icon(icon),
       title: Text(title),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      // Under the title: a larger font leaves no room beside it.
+      subtitle: Row(
         spacing: 4,
         children: [
           if (trend != null) Icon(trend, size: 18),
@@ -597,7 +597,7 @@ class _ReadingTrendCard extends ConsumerWidget {
                       .map(
                         (period) => ButtonSegment<ReadingTrendPeriod>(
                           value: period,
-                          label: Text(period.label),
+                          label: FittedBox(fit: BoxFit.scaleDown, child: Text(period.label)),
                         ),
                       )
                       .toList(),

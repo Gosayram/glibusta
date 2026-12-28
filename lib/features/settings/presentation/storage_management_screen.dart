@@ -279,31 +279,23 @@ class _StorageBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      child: Column(
+        spacing: 4,
         children: [
-          Expanded(
-            flex: 3,
-            child: Text(name, style: const TextStyle(fontSize: 13)),
+          Row(
+            spacing: 8,
+            children: [
+              Expanded(child: Text(name, style: const TextStyle(fontSize: 13))),
+              Text(sizeHuman, style: const TextStyle(fontSize: 12)),
+            ],
           ),
-          Expanded(
-            flex: 5,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: fraction,
-                backgroundColor: color.withValues(alpha: 0.15),
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-                minHeight: 8,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: Text(
-              sizeHuman,
-              style: const TextStyle(fontSize: 12),
-              textAlign: TextAlign.right,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: fraction,
+              backgroundColor: color.withValues(alpha: 0.15),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+              minHeight: 8,
             ),
           ),
         ],

@@ -17,7 +17,7 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AdaptiveAppBar(
-        title: const Text('Строки у края'),
+        title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Строки у края')),
         actions: [
           IconButton(
             icon: const Icon(Icons.restore),
@@ -141,9 +141,10 @@ class _SlotPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      title: Text(label),
-      trailing: DropdownButton<InfoSlotMode>(
-        value: value,
+      title: DropdownButtonFormField<InfoSlotMode>(
+        decoration: InputDecoration(labelText: label),
+        isExpanded: true,
+        initialValue: value,
         items: InfoSlotMode.values.map((InfoSlotMode mode) {
           return DropdownMenuItem<InfoSlotMode>(
             value: mode,

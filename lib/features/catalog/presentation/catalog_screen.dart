@@ -164,6 +164,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Wrap(
                   spacing: 8,
+                  runSpacing: 4,
                   children: [
                     for (final category in categories.take(12))
                       ActionChip(
@@ -342,13 +343,17 @@ class _QuickAccessTile extends StatelessWidget {
               spacing: 6,
               children: [
                 Icon(icon, color: theme.colorScheme.onSecondaryContainer),
-                Text(
-                  label,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSecondaryContainer,
+                // Three tiles in a row leave no room for a larger font.
+                MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.3,
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSecondaryContainer,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

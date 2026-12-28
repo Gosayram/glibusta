@@ -59,9 +59,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   expandedInsets: EdgeInsets.zero,
                   showSelectedIcon: false,
                   segments: const [
-                    ButtonSegment(value: ThemeMode.system, label: Text('Авто')),
-                    ButtonSegment(value: ThemeMode.light, label: Text('Светлая')),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Тёмная')),
+                    ButtonSegment(
+                      value: ThemeMode.system,
+                      label: FittedBox(fit: BoxFit.scaleDown, child: Text('Авто')),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.light,
+                      label: FittedBox(fit: BoxFit.scaleDown, child: Text('Светлая')),
+                    ),
+                    ButtonSegment(
+                      value: ThemeMode.dark,
+                      label: FittedBox(fit: BoxFit.scaleDown, child: Text('Тёмная')),
+                    ),
                   ],
                   selected: {ref.watch(themeModeProvider)},
                   onSelectionChanged: (mode) =>

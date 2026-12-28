@@ -32,8 +32,9 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
     final l10n = AppLocalizations.of(context);
     final asyncList = ref.watch(genreListProvider);
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final textScaler = MediaQuery.textScalerOf(context);
     final crossAxisCount = screenWidth < 600
-        ? 2
+        ? (textScaler.scale(10) > 13 ? 1 : 2)
         : screenWidth < 900
         ? 3
         : 4;
@@ -102,7 +103,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 2.5,
+              mainAxisExtent: textScaler.scale(64),
             ),
             itemCount: genres.length,
             itemBuilder: (context, index) {
@@ -135,7 +136,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              childAspectRatio: 2.5,
+              mainAxisExtent: textScaler.scale(64),
             ),
             itemCount: 12,
             itemBuilder: (_, _) => const Card(

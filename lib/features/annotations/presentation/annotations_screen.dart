@@ -152,9 +152,18 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
-            Tab(icon: Icon(Icons.bookmark_border), text: 'Закладки'),
-            Tab(icon: Icon(Icons.note_alt_outlined), text: 'Заметки'),
-            Tab(icon: Icon(Icons.format_quote), text: 'Цитаты'),
+            Tab(
+              icon: Icon(Icons.bookmark_border),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text('Закладки')),
+            ),
+            Tab(
+              icon: Icon(Icons.note_alt_outlined),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text('Заметки')),
+            ),
+            Tab(
+              icon: Icon(Icons.format_quote),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text('Цитаты')),
+            ),
           ],
         ),
       ),
