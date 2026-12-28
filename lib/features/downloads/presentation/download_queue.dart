@@ -139,7 +139,11 @@ class DownloadQueue {
       sourceUrl: sourceUrl,
     );
 
-    final others = otherFiles.where((file) => file.url != sourceUrl).take(_maxOtherFiles).toList();
+    // The wanted format from another source first, then the formats that read best.
+    final others = [
+      for (final other in {format, ...BookFormat.values})
+        ...otherFiles.where((file) => file.format == other && file.url != sourceUrl),
+    ].take(_maxOtherFiles).toList();
     _otherFiles[task.id] = others;
     _allFiles[task.id] = [(format: format, url: sourceUrl), ...others];
 

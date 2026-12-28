@@ -223,7 +223,11 @@ void main() {
       bookTitle: 'Book',
       format: BookFormat.fb2,
       sourceUrl: 'a',
-      otherFiles: const [(format: BookFormat.fb2, url: 'a'), (format: BookFormat.epub, url: 'b')],
+      otherFiles: const [
+        (format: BookFormat.rtf, url: 'c'),
+        (format: BookFormat.fb2, url: 'a'),
+        (format: BookFormat.epub, url: 'b'),
+      ],
     );
     queue.onStatusChanged('a', DownloadStatus.failed);
     await pumpEventQueue();
@@ -234,11 +238,13 @@ void main() {
 
     queue.onStatusChanged('b', DownloadStatus.failed);
     await pumpEventQueue();
+    queue.onStatusChanged('c', DownloadStatus.failed);
+    await pumpEventQueue();
 
     expect((await queue.onDownloadsChanged.first).single.status, DownloadStatus.failed);
     verify(() => mockNotificationService.showFailed(any(), any())).called(1);
 
-    await queue.retry('b');
+    await queue.retry('c');
 
     expect((await queue.onDownloadsChanged.first).single.sourceUrl, 'a');
   });

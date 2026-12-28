@@ -120,7 +120,6 @@ class BottomActionBar extends ConsumerWidget {
         otherFiles: filesOfSameBook(
           book.title,
           book.authorNames.firstOrNull,
-          selectedFormat,
           // Empty unless the book was opened from the search.
           ref.read(searchControllerProvider).catalogs.expand((results) => results.entries),
         ),

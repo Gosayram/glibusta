@@ -106,7 +106,7 @@ void main() {
     expect(feed.entries.single.downloads, {BookFormat.fb2: 'https://lib.example/get?id=7'});
   });
 
-  test('files of the same book: same title and author, the wanted format first', () {
+  test('files of the same book: same title and author', () {
     OpdsEntry entry(String title, String? author, String host) => OpdsEntry(
       title: title,
       author: author,
@@ -115,7 +115,7 @@ void main() {
         BookFormat.fb2: 'https://$host/fb2',
       },
     );
-    final files = filesOfSameBook('Ёлка. Избранное', 'Дюма А.', BookFormat.fb2, [
+    final files = filesOfSameBook('Ёлка. Избранное', 'Дюма А.', [
       entry('Елка: избранное', 'Александр Дюма', 'a.example'),
       entry('Елка: избранное', 'Александр Блок', 'b.example'),
       entry('Елка: избранное', null, 'c.example'),
@@ -123,8 +123,8 @@ void main() {
     ]);
 
     expect(files, [
-      (format: BookFormat.fb2, url: 'https://a.example/fb2'),
       (format: BookFormat.epub, url: 'https://a.example/epub'),
+      (format: BookFormat.fb2, url: 'https://a.example/fb2'),
     ]);
   });
 

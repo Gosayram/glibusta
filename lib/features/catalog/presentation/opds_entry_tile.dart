@@ -57,7 +57,7 @@ class OpdsEntryTile extends ConsumerWidget {
             otherFiles: [
               for (final MapEntry(:key, :value) in entry.downloads.entries)
                 (format: key, url: value),
-              ...filesOfSameBook(entry.title, entry.author, format, otherEntries),
+              ...filesOfSameBook(entry.title, entry.author, otherEntries),
             ],
           );
       unawaited(SmartDialog.showToast('Загрузка: ${entry.title}'));

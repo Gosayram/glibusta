@@ -313,15 +313,10 @@ List<String> _words(String text) => text
 
 typedef BookFile = ({BookFormat format, String url});
 
-/// Files of the same book in [entries], those in [format] first. The title must
-/// be the same, and one author name must contain the other: «Дюма А.» is
-/// «Александр Дюма», but not «Александр Блок».
-List<BookFile> filesOfSameBook(
-  String title,
-  String? author,
-  BookFormat format,
-  Iterable<OpdsEntry> entries,
-) {
+/// Files of the same book in [entries]. The title must be the same, and one author
+/// name must contain the other: «Дюма А.» is «Александр Дюма», but not
+/// «Александр Блок».
+List<BookFile> filesOfSameBook(String title, String? author, Iterable<OpdsEntry> entries) {
   Set<String> name(String? author) => _words(author ?? '').where((word) => word.length > 2).toSet();
   final titleWords = _words(title).join(' ');
   final names = name(author);
@@ -334,13 +329,9 @@ List<BookFile> filesOfSameBook(
         _words(entry.title).join(' ') == titleWords;
   }
 
-  final files = [
+  return [
     for (final entry in entries.where(isSame))
       for (final MapEntry(:key, :value) in entry.downloads.entries) (format: key, url: value),
-  ];
-  return [
-    ...files.where((file) => file.format == format),
-    ...files.where((file) => file.format != format),
   ];
 }
 
