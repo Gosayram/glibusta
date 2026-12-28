@@ -425,7 +425,7 @@ class ReaderBottomBar extends StatelessWidget {
                   onCheckpointForward: onCheckpointForward,
                 ),
               ],
-              _buildActions(colors),
+              _buildActions(context, colors),
             ],
           ),
         ),
@@ -471,7 +471,7 @@ class ReaderBottomBar extends StatelessWidget {
     }
   }
 
-  Widget _buildActions(ReaderColors colors) {
+  Widget _buildActions(BuildContext context, ReaderColors colors) {
     const modes = <ReaderMode, String>{
       ReaderMode.paginated: 'Страницы',
       ReaderMode.continuous: 'Прокрутка',
@@ -497,11 +497,15 @@ class ReaderBottomBar extends StatelessWidget {
           spacing: 4,
           children: [
             Icon(icon, size: 24),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12),
+            // Three words share the row: the font grows only while they fit.
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
           ],
         ),

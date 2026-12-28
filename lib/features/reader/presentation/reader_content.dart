@@ -136,6 +136,25 @@ double _headingScale(int level) => switch (level) {
   3 => 1.25,
   _ => 1.1,
 };
+
+/// Heading size at which its longest word still fits on a line: with a large
+/// font the line would otherwise break in the middle of the word.
+@visibleForTesting
+double fittingHeadingSize(String text, TextStyle style, double maxWidth, TextScaler textScaler) {
+  final size = style.fontSize!;
+  final painter = TextPainter(
+    text: TextSpan(
+      text: text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll(RegExp(r'\s+'), '\n'),
+      style: style,
+    ),
+    textDirection: TextDirection.ltr,
+    textScaler: textScaler,
+  )..layout();
+  final widest = painter.width;
+  painter.dispose();
+  return widest <= maxWidth ? size : size * maxWidth / widest * 0.98;
+}
+
 double _headingSpacing(double ps, int level) => switch (level) {
   1 => ps * 3,
   2 => ps * 2,
@@ -468,12 +487,27 @@ Widget _buildReaderBlock(
         padding: EdgeInsets.only(top: spacing, bottom: s.paragraphSpacing),
         child: Semantics(
           header: true,
-          child: _readerHighlightedText(
-            ctx,
-            block.text,
-            style.copyWith(fontSize: s.fontSize * scale, fontWeight: FontWeight.bold),
-            block.textAlign ?? TextAlign.start,
-            richSpans: block.richSpans,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final heading = style.copyWith(
+                fontSize: s.fontSize * scale,
+                fontWeight: FontWeight.bold,
+              );
+              return _readerHighlightedText(
+                ctx,
+                block.text,
+                heading.copyWith(
+                  fontSize: fittingHeadingSize(
+                    block.text,
+                    heading,
+                    constraints.maxWidth,
+                    MediaQuery.textScalerOf(context),
+                  ),
+                ),
+                block.textAlign ?? TextAlign.start,
+                richSpans: block.richSpans,
+              );
+            },
           ),
         ),
       );
@@ -3175,7 +3209,24 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       case BlockType.heading:
         final level = block.headingLevel ?? 2;
         final spacing = _headingSpacing(ps, level);
-        final h = _measureBlockHeight(block, settings, colors, width, textScaler);
+        final heading =
+            _readerTextStyle(
+              settings,
+              colors,
+              embeddedFontFamily: _embeddedFontFamily(widget.metadata),
+            ).copyWith(
+              fontSize: settings.fontSize * _headingScale(level),
+              fontWeight: FontWeight.bold,
+            );
+        final size = fittingHeadingSize(block.text, heading, width, textScaler);
+        final h = _measureBlockHeight(
+          block,
+          settings,
+          colors,
+          width,
+          textScaler,
+          fontScale: size / settings.fontSize,
+        );
         return h + spacing + ps;
       case BlockType.subtitle:
         return _measureBlockHeight(block, settings, colors, width, textScaler) + ps * 3;
