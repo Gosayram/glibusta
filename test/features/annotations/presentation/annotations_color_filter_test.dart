@@ -25,9 +25,7 @@ void main() {
     );
     return ProviderScope(
       overrides: [
-        annotationPageProvider(
-          AnnotationPageParams(bookId: bookId, limit: 50, offset: 0),
-        ).overrideWithValue(
+        allAnnotationsProvider(bookId).overrideWithValue(
           AsyncData(data ?? const AnnotationData(bookmarks: [], notes: [], quotes: [])),
         ),
       ],
@@ -157,7 +155,7 @@ void main() {
       await tester.tap(find.text('Заметки'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Поиск аннотаций'));
+      await tester.tap(find.byTooltip('Поиск по отметкам'));
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'Важная');
       await tester.pump();

@@ -31,6 +31,12 @@ class CustomFontHelper {
   }
 
   static Future<bool> _loadAndActivate(String path, String familyName) async {
+    final loaded = await load(path, familyName);
+    if (loaded) ReaderFont.activeCustomFontFamily = familyName;
+    return loaded;
+  }
+
+  static Future<bool> load(String path, String familyName) async {
     try {
       final file = File(path);
       if (!await file.exists()) return false;
@@ -38,7 +44,6 @@ class CustomFontHelper {
       final loader = FontLoader(familyName);
       loader.addFont(Future.syncValue(ByteData.view(bytes.buffer, 0, bytes.length)));
       await loader.load();
-      ReaderFont.activeCustomFontFamily = familyName;
       return true;
     } on Object catch (_) {
       return false;

@@ -16,11 +16,10 @@ class BookDropZone extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return GestureDetector(
+      // Right click only; the add button does the same for everyone else.
+      excludeFromSemantics: true,
       onSecondaryTapUp: (details) => _showImportDialog(context),
-      child: Semantics(
-        label: 'Зона для импорта книг',
-        child: child,
-      ),
+      child: child,
     );
   }
 

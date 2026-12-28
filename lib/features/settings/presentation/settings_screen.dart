@@ -407,10 +407,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('Базовый URL'),
+        title: const Text('Адрес сайта'),
         content: TextField(
           controller: controller,
-          decoration: const InputDecoration(hintText: 'https://example.com'),
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            hintText: 'https://example.com',
+            helperText: 'Пустое поле вернёт исходный адрес',
+          ),
         ),
         actions: [
           TextButton(
@@ -419,7 +423,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             onPressed: () {
-              ref.read(appSettingsControllerProvider.notifier).updateBaseUrl(controller.text);
+              final address = controller.text.trim();
+              if (address.isNotEmpty && !isSiteAddress(address)) return _showBadAddress(address);
+              ref.read(appSettingsControllerProvider.notifier).updateBaseUrl(address);
               Navigator.of(context).pop();
             },
             child: const Text('Сохранить'),
@@ -428,6 +434,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
   }
+
+  void _showBadAddress(String address) => unawaited(
+    SmartDialog.showToast('Адрес должен начинаться с https://: $address'),
+  );
 
   void _editMirrors(
     BuildContext context,
@@ -449,7 +459,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               if (settings.defaultMirrors.isNotEmpty) ...[
                 const Text(
-                  'Зеркала из конфигурации (только чтение):',
+                  'Встроенные',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 8),
@@ -467,7 +477,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 const SizedBox(height: 16),
               ],
               const Text(
-                'Пользовательские зеркала (по одному на строку):',
+                'Свои, по одному в строке',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
               ),
               const SizedBox(height: 8),
@@ -493,6 +503,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   .map((String l) => l.trim())
                   .where((String l) => l.isNotEmpty)
                   .toList();
+              final bad = mirrors.where((m) => !isSiteAddress(m)).firstOrNull;
+              if (bad != null) return _showBadAddress(bad);
               ref.read(appSettingsControllerProvider.notifier).updateCustomMirrors(mirrors);
               Navigator.of(context).pop();
             },

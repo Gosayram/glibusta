@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
@@ -20,26 +20,6 @@ class AnnotationData {
   });
 }
 
-@immutable
-class AnnotationPageParams {
-  final String? bookId;
-  final int limit;
-  final int offset;
-
-  const AnnotationPageParams({this.bookId, required this.limit, required this.offset});
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is AnnotationPageParams &&
-          bookId == other.bookId &&
-          limit == other.limit &&
-          offset == other.offset;
-
-  @override
-  int get hashCode => Object.hash(bookId, limit, offset);
-}
-
 final bookmarkRepoProvider = Provider<BookmarkRepository>((ref) {
   return BookmarkRepository(ref.watch(databaseProvider));
 });
@@ -52,64 +32,30 @@ final quoteRepoProvider = Provider<QuoteRepository>((ref) {
   return QuoteRepository(ref.watch(databaseProvider));
 });
 
-final allAnnotationsProvider = FutureProvider.family<AnnotationData, String?>((ref, bookId) async {
+/// Annotations of one book, or of all books, kept up to date with the database.
+final allAnnotationsProvider = StreamProvider.autoDispose.family<AnnotationData, String?>((
+  ref,
+  bookId,
+) async* {
   final db = ref.watch(databaseProvider);
   final bookmarkRepo = ref.watch(bookmarkRepoProvider);
   final noteRepo = ref.watch(noteRepoProvider);
   final quoteRepo = ref.watch(quoteRepoProvider);
 
-  final List<Bookmark> bookmarks;
-  final List<Note> notes;
-  final List<Quote> quotes;
+  // In SQLite a negative limit means no limit.
+  Future<AnnotationData> load() async => AnnotationData(
+    bookmarks: await bookmarkRepo.getBookmarksPage(bookId: bookId, limit: -1, offset: 0),
+    notes: await noteRepo.getNotesPage(bookId: bookId, limit: -1, offset: 0),
+    quotes: await quoteRepo.getQuotesPage(bookId: bookId, limit: -1, offset: 0),
+  );
 
-  if (bookId != null) {
-    bookmarks = await bookmarkRepo.getAllBookmarks(bookId);
-    notes = await noteRepo.getAllNotes(bookId);
-    quotes = await quoteRepo.getAllQuotes(bookId);
-  } else {
-    bookmarks = await db.select(db.bookmarks).get();
-    notes = await db.select(db.notes).get();
-    quotes = await db.select(db.quotes).get();
+  yield await load();
+  final changes = db.tableUpdates(
+    TableUpdateQuery.onAllTables([db.bookmarks, db.notes, db.quotes]),
+  );
+  await for (final _ in changes) {
+    yield await load();
   }
-
-  return AnnotationData(
-    bookmarks: bookmarks,
-    notes: notes,
-    quotes: quotes,
-  );
-});
-
-final annotationPageProvider = FutureProvider.family<AnnotationData, AnnotationPageParams>((
-  ref,
-  params,
-) async {
-  final bookmarkRepo = ref.watch(bookmarkRepoProvider);
-  final noteRepo = ref.watch(noteRepoProvider);
-  final quoteRepo = ref.watch(quoteRepoProvider);
-
-  final results = await Future.wait([
-    bookmarkRepo.getBookmarksPage(
-      bookId: params.bookId,
-      limit: params.limit,
-      offset: params.offset,
-    ),
-    noteRepo.getNotesPage(
-      bookId: params.bookId,
-      limit: params.limit,
-      offset: params.offset,
-    ),
-    quoteRepo.getQuotesPage(
-      bookId: params.bookId,
-      limit: params.limit,
-      offset: params.offset,
-    ),
-  ]);
-
-  return AnnotationData(
-    bookmarks: results[0] as List<Bookmark>,
-    notes: results[1] as List<Note>,
-    quotes: results[2] as List<Quote>,
-  );
 });
 
 final annotationCountProvider = FutureProvider.family<int, String?>((ref, bookId) async {

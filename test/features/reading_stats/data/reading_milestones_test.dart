@@ -13,7 +13,7 @@ void main() {
       expect(milestones, hasLength(4));
       expect(milestones.map((milestone) => milestone.isUnlocked), everyElement(isTrue));
       expect(milestones.first.progress, 1);
-      expect(milestones.first.progressLabel, '720 из 60 мин');
+      expect(milestones.first.progressLabel, '60 из 60 мин');
     });
 
     test('keeps a locked milestone honest when only part of its source exists', () {

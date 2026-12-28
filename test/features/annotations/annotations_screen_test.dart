@@ -32,9 +32,7 @@ void main() {
     );
     return ProviderScope(
       overrides: [
-        annotationPageProvider(
-          AnnotationPageParams(bookId: bookId, limit: 50, offset: 0),
-        ).overrideWithValue(AsyncData(effectiveData)),
+        allAnnotationsProvider(bookId).overrideWithValue(AsyncData(effectiveData)),
       ],
       child: MaterialApp.router(
         routerConfig: router,
@@ -54,10 +52,10 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Экспортировать аннотации'), findsOneWidget);
+      expect(find.byTooltip('Экспортировать отметки'), findsOneWidget);
       expect(find.text('Экспортировать в Markdown'), findsNothing);
 
-      await tester.tap(find.byTooltip('Экспортировать аннотации'));
+      await tester.tap(find.byTooltip('Экспортировать отметки'));
       await tester.pumpAndSettle();
 
       expect(find.text('Экспортировать в Markdown'), findsOneWidget);
@@ -140,7 +138,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget(data: data));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Поиск аннотаций'));
+      await tester.tap(find.byTooltip('Поиск по отметкам'));
       await tester.pump();
       await tester.enterText(find.byType(TextField), 'ПЕРВЫЙ');
       await tester.pump();

@@ -50,7 +50,7 @@ class ReadingStatsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AdaptiveAppBar(
-        title: const Text('Статистика чтения'),
+        title: const Text('Статистика'),
         actions: [
           PopupMenuButton<String>(
             onSelected: (String value) => _handleExport(context, ref, value),

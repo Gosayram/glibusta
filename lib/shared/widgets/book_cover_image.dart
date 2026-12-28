@@ -145,6 +145,7 @@ class BookCoverImage extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: Colors.white,
               height: 1.2,
+              letterSpacing: 0, // or the theme adds its own and the measured word breaks
             );
             final coverWidth = constraints.maxWidth;
             if (!coverWidth.isFinite || coverWidth < 88) {
@@ -152,6 +153,21 @@ class BookCoverImage extends StatelessWidget {
                 child: Text(letter, style: style.copyWith(fontSize: 22)),
               );
             }
+            final baseSize = (coverWidth * 0.115).clamp(12.0, 22.0);
+            // The longest word has to fit, or it is broken in the middle; so is a
+            // line held together by non-breaking spaces.
+            final title = book.title.replaceAll('\u00A0', ' ');
+            final words = TextPainter(
+              text: TextSpan(
+                text: title.split(' ').join('\n'),
+                style: style.copyWith(fontSize: baseSize),
+              ),
+              textDirection: TextDirection.ltr,
+            )..layout();
+            final titleSize = words.width <= coverWidth * 0.8
+                ? baseSize
+                : (baseSize * coverWidth * 0.79 / words.width).clamp(9.0, baseSize);
+            words.dispose();
             return Padding(
               padding: EdgeInsets.all(coverWidth * 0.1),
               child: Column(
@@ -159,11 +175,11 @@ class BookCoverImage extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      book.title.isNotEmpty ? book.title : 'Без названия',
+                      title.isNotEmpty ? title : 'Без названия',
                       maxLines: 5,
                       overflow: TextOverflow.ellipsis,
                       textScaler: TextScaler.noScaling,
-                      style: style.copyWith(fontSize: (coverWidth * 0.115).clamp(12, 22)),
+                      style: style.copyWith(fontSize: titleSize),
                     ),
                   ),
                   if (book.displayAuthor.isNotEmpty)

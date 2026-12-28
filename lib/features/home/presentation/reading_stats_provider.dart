@@ -74,8 +74,8 @@ class ReadingStats {
 }
 
 int _sessionMinutes(ReadingSession s) {
-  final end = s.endedAt ?? DateTime.now();
-  return end.difference(s.startedAt).inMinutes;
+  // No end means the app was closed by the system: how long it lasted is unknown.
+  return s.endedAt?.difference(s.startedAt).inMinutes ?? 0;
 }
 
 @riverpod

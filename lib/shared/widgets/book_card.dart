@@ -76,7 +76,9 @@ class _BookCardState extends State<BookCard> {
 
     return RepaintBoundary(
       child: Semantics(
-        label: 'Книга: ${widget.book.title}${author.isNotEmpty ? ', $author' : ''}',
+        label:
+            'Книга: ${widget.book.title.isEmpty ? 'Без названия' : widget.book.title}'
+            '${author.isNotEmpty ? ', $author' : ''}',
         button: true,
         child: Focus(
           focusNode: _focusNode,

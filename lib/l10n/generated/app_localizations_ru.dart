@@ -208,7 +208,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsAbout => 'О приложении';
 
   @override
-  String get settingsBaseUrl => 'Базовый URL';
+  String get settingsBaseUrl => 'Адрес сайта';
 
   @override
   String get settingsMirrors => 'Зеркала';
@@ -367,7 +367,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get storageFindOrphans => 'Найти лишние файлы';
 
   @override
-  String get storageFindOrphansSub => 'Файлы книг без записи в БД';
+  String get storageFindOrphansSub => 'Файлы, которых нет в библиотеке';
 
   @override
   String get storageFindHeavy => 'Тяжёлые книги';

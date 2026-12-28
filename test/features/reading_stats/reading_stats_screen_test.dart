@@ -64,7 +64,7 @@ void main() {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('Статистика чтения'), findsOneWidget);
+      expect(find.text('Статистика'), findsOneWidget);
     });
 
     testWidgets('shows summary cards section', (tester) async {

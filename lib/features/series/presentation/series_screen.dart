@@ -38,7 +38,8 @@ class SeriesScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Серии появятся при импорте книг с метаданными',
+                    'Появятся, когда вы добавите книги из серий',
+                    textAlign: TextAlign.center,
                     style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ],

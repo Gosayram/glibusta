@@ -17,8 +17,6 @@ import '../../reader/domain/reader.dart';
 import '../data/annotation_export.dart';
 import '../data/annotations_providers.dart';
 
-const _pageSize = 50;
-
 class AnnotationsScreen extends ConsumerStatefulWidget {
   final String? bookId;
 
@@ -35,19 +33,12 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
   bool _isSearching = false;
   String? _selectedColor;
 
-  final List<Bookmark> _bookmarks = [];
-  final List<Note> _notes = [];
-  final List<Quote> _quotes = [];
-  bool _isLoadingMore = false;
-  bool _hasMore = true;
-  bool _initialLoading = true;
-  Object? _initialError;
+  late AnnotationData _data;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    unawaited(_loadPage(offset: 0));
   }
 
   @override
@@ -55,42 +46,6 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadPage({required int offset}) async {
-    final notifier = ref.read(
-      annotationPageProvider(
-        AnnotationPageParams(bookId: widget.bookId, limit: _pageSize, offset: offset),
-      ).future,
-    );
-    try {
-      final page = await notifier;
-      if (!mounted) return;
-      setState(() {
-        _bookmarks.addAll(page.bookmarks);
-        _notes.addAll(page.notes);
-        _quotes.addAll(page.quotes);
-        final totalReturned = page.bookmarks.length + page.notes.length + page.quotes.length;
-        if (totalReturned < _pageSize) {
-          _hasMore = false;
-        }
-        _initialLoading = false;
-      });
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _initialError = e;
-        _initialLoading = false;
-      });
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_isLoadingMore || !_hasMore) return;
-    setState(() => _isLoadingMore = true);
-    final offset = _bookmarks.length + _notes.length + _quotes.length;
-    await _loadPage(offset: offset);
-    if (mounted) setState(() => _isLoadingMore = false);
   }
 
   void _toggleSearch() {
@@ -103,11 +58,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
   Future<void> _exportAnnotations([
     AnnotationExportFormat format = AnnotationExportFormat.markdown,
   ]) async {
-    final data = AnnotationData(
-      bookmarks: _bookmarks,
-      notes: _notes,
-      quotes: _quotes,
-    );
+    final data = _data;
     try {
       final book = widget.bookId == null
           ? null
@@ -115,7 +66,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
       final export = AnnotationExportFormatter.build(
         annotations: data,
         format: format,
-        bookTitle: book?.title ?? 'Мои аннотации',
+        bookTitle: book?.title ?? 'Мои отметки',
       );
       final directory = await getApplicationDocumentsDirectory();
       final file = File(p.join(directory.path, 'glibusta', 'exports', export.filename));
@@ -125,43 +76,35 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path)],
-          text: 'Экспорт аннотаций: ${book?.title ?? 'Мои аннотации'}',
+          text: 'Экспорт отметок: ${book?.title ?? 'Мои отметки'}',
         ),
       );
     } on Object {
-      if (mounted) unawaited(SmartDialog.showToast('Не удалось экспортировать аннотации'));
+      if (mounted) unawaited(SmartDialog.showToast('Не удалось экспортировать отметки'));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_initialLoading) {
-      return const Scaffold(
-        appBar: AdaptiveAppBar(title: Text('Аннотации')),
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (_initialError != null) {
+    final annotations = ref.watch(allAnnotationsProvider(widget.bookId));
+    if (annotations.hasError) {
       return Scaffold(
-        appBar: const AdaptiveAppBar(title: Text('Аннотации')),
+        appBar: const AdaptiveAppBar(title: Text('Отметки')),
         body: ErrorStateWidget(
-          message: 'Не удалось загрузить аннотации',
-          details: _initialError.toString(),
-          onRetry: () {
-            setState(() {
-              _initialLoading = true;
-              _initialError = null;
-              _bookmarks.clear();
-              _notes.clear();
-              _quotes.clear();
-              _hasMore = true;
-            });
-            unawaited(_loadPage(offset: 0));
-          },
+          message: 'Не удалось загрузить отметки',
+          details: annotations.error.toString(),
+          onRetry: () => ref.invalidate(allAnnotationsProvider(widget.bookId)),
         ),
       );
     }
+    final data = annotations.value;
+    if (data == null) {
+      return const Scaffold(
+        appBar: AdaptiveAppBar(title: Text('Отметки')),
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    _data = data;
 
     return Scaffold(
       appBar: AdaptiveAppBar(
@@ -170,7 +113,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
                 controller: _searchController,
                 autofocus: true,
                 decoration: const InputDecoration(
-                  hintText: 'Поиск аннотаций',
+                  hintText: 'Поиск по отметкам',
                   border: InputBorder.none,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -178,7 +121,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
             : const Text('Отметки'),
         actions: [
           PopupMenuButton<AnnotationExportFormat>(
-            tooltip: 'Экспортировать аннотации',
+            tooltip: 'Экспортировать отметки',
             icon: const Icon(Icons.ios_share),
             onSelected: (format) => unawaited(_exportAnnotations(format)),
             itemBuilder: (context) => const [
@@ -201,7 +144,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
             ],
           ),
           IconButton(
-            tooltip: _isSearching ? 'Закрыть поиск' : 'Поиск аннотаций',
+            tooltip: _isSearching ? 'Закрыть поиск' : 'Поиск по отметкам',
             icon: Icon(_isSearching ? Icons.close : Icons.search),
             onPressed: _toggleSearch,
           ),
@@ -220,7 +163,7 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
   }
 
   Widget _buildBody() {
-    final usedColors = _notes
+    final usedColors = _data.notes
         .map((n) => n.highlightColor)
         .where((c) => c.isNotEmpty)
         .toSet()
@@ -242,29 +185,20 @@ class _AnnotationsScreenState extends ConsumerState<AnnotationsScreen>
             controller: _tabController,
             children: [
               _BookmarkList(
-                bookmarks: _bookmarks,
+                bookmarks: _data.bookmarks,
                 bookId: widget.bookId,
                 query: _searchController.text,
-                hasMore: _hasMore,
-                isLoadingMore: _isLoadingMore,
-                onLoadMore: _loadMore,
               ),
               _NoteList(
-                notes: _notes,
+                notes: _data.notes,
                 bookId: widget.bookId,
                 query: _searchController.text,
                 colorFilter: _selectedColor,
-                hasMore: _hasMore,
-                isLoadingMore: _isLoadingMore,
-                onLoadMore: _loadMore,
               ),
               _QuoteList(
-                quotes: _quotes,
+                quotes: _data.quotes,
                 bookId: widget.bookId,
                 query: _searchController.text,
-                hasMore: _hasMore,
-                isLoadingMore: _isLoadingMore,
-                onLoadMore: _loadMore,
               ),
             ],
           ),
@@ -281,17 +215,11 @@ class _BookmarkList extends ConsumerWidget {
   final List<Bookmark> bookmarks;
   final String? bookId;
   final String query;
-  final bool hasMore;
-  final bool isLoadingMore;
-  final VoidCallback onLoadMore;
 
   const _BookmarkList({
     required this.bookmarks,
     this.bookId,
     this.query = '',
-    required this.hasMore,
-    required this.isLoadingMore,
-    required this.onLoadMore,
   });
 
   @override
@@ -309,20 +237,10 @@ class _BookmarkList extends ConsumerWidget {
       );
     }
 
-    final itemCount = filteredBookmarks.length + (hasMore ? 1 : 0);
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: itemCount,
+      itemCount: filteredBookmarks.length,
       itemBuilder: (context, index) {
-        if (index >= filteredBookmarks.length) {
-          if (!isLoadingMore) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => onLoadMore());
-          }
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
         final bookmark = filteredBookmarks[index];
         return Dismissible(
           key: Key(bookmark.id),
@@ -393,18 +311,12 @@ class _NoteList extends ConsumerWidget {
   final String? bookId;
   final String query;
   final String? colorFilter;
-  final bool hasMore;
-  final bool isLoadingMore;
-  final VoidCallback onLoadMore;
 
   const _NoteList({
     required this.notes,
     this.bookId,
     this.query = '',
     this.colorFilter,
-    required this.hasMore,
-    required this.isLoadingMore,
-    required this.onLoadMore,
   });
 
   @override
@@ -428,20 +340,10 @@ class _NoteList extends ConsumerWidget {
       );
     }
 
-    final itemCount = filteredNotes.length + (hasMore ? 1 : 0);
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: itemCount,
+      itemCount: filteredNotes.length,
       itemBuilder: (context, index) {
-        if (index >= filteredNotes.length) {
-          if (!isLoadingMore) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => onLoadMore());
-          }
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
         final note = filteredNotes[index];
         return Dismissible(
           key: Key(note.id),
@@ -510,17 +412,11 @@ class _QuoteList extends ConsumerWidget {
   final List<Quote> quotes;
   final String? bookId;
   final String query;
-  final bool hasMore;
-  final bool isLoadingMore;
-  final VoidCallback onLoadMore;
 
   const _QuoteList({
     required this.quotes,
     this.bookId,
     this.query = '',
-    required this.hasMore,
-    required this.isLoadingMore,
-    required this.onLoadMore,
   });
 
   @override
@@ -546,20 +442,10 @@ class _QuoteList extends ConsumerWidget {
       );
     }
 
-    final itemCount = filteredQuotes.length + (hasMore ? 1 : 0);
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: itemCount,
+      itemCount: filteredQuotes.length,
       itemBuilder: (context, index) {
-        if (index >= filteredQuotes.length) {
-          if (!isLoadingMore) {
-            WidgetsBinding.instance.addPostFrameCallback((_) => onLoadMore());
-          }
-          return const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
         final quote = filteredQuotes[index];
         return Dismissible(
           key: Key(quote.id),
@@ -698,24 +584,34 @@ class _ColorFilterRow extends StatelessWidget {
       child: Row(
         children: [
           for (final hex in colors) ...[
-            GestureDetector(
-              onTap: () => onColorTap(hex),
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: _parseColor(hex),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: selectedColor == hex
-                        ? Theme.of(context).colorScheme.onSurface
-                        : Colors.transparent,
-                    width: 2.5,
+            Semantics(
+              button: true,
+              selected: selectedColor == hex,
+              label: 'Цвет заметок ${colors.indexOf(hex) + 1}',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onColorTap(hex),
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Center(
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: _parseColor(hex),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: selectedColor == hex
+                              ? Theme.of(context).colorScheme.onSurface
+                              : Colors.transparent,
+                          width: 2.5,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
           ],
         ],
       ),

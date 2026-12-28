@@ -1,17 +1,25 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/fonts/custom_font_helper.dart';
 import '../../../core/fonts/font_download_service.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../reader/data/reader_settings_persistence.dart';
+import '../../reader/domain/reader.dart';
+import '../../reader/presentation/reader_providers.dart';
 import 'font_download_service_provider.dart';
 
 final fontListProvider = FutureProvider<List<DownloadableFont>>((ref) async {
   final service = ref.watch(fontDownloadServiceProvider);
-  return service.getFonts();
+  final fonts = await service.getFonts();
+  for (final font in fonts.where((f) => f.isDownloaded)) {
+    final file = await service.getFontFile(font.id);
+    if (file != null) await CustomFontHelper.load(file.path, font.family);
+  }
+  return fonts;
 });
 
 class FontDownloadScreen extends ConsumerStatefulWidget {
@@ -49,6 +57,7 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
                 isDownloading: _downloading[font.id] ?? false,
                 onDownload: () => _downloadFont(font),
                 onDelete: () => _deleteFont(font),
+                onUse: () => _useFont(font),
               );
             },
           );
@@ -67,7 +76,7 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
 
     final service = ref.read(fontDownloadServiceProvider);
     try {
-      await service.downloadFont(
+      final file = await service.downloadFont(
         font,
         onProgress: (received, total) {
           if (total > 0) {
@@ -78,14 +87,7 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
           }
         },
       );
-    } on DioException catch (e) {
-      if (mounted) {
-        unawaited(SmartDialog.showToast('Ошибка: $e'));
-      }
-    } on Object catch (e) {
-      if (mounted) {
-        unawaited(SmartDialog.showToast('Ошибка: $e'));
-      }
+      if (file == null) unawaited(SmartDialog.showToast('Не удалось скачать ${font.name}'));
     } finally {
       if (mounted) {
         setState(() {
@@ -95,6 +97,23 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
       }
       ref.invalidate(fontListProvider);
     }
+  }
+
+  Future<void> _useFont(DownloadableFont font) async {
+    final file = await ref.read(fontDownloadServiceProvider).getFontFile(font.id);
+    final loaded = file != null && await CustomFontHelper.pickAndLoad(file.path, font.family);
+    if (loaded) {
+      // The settings provider lives only while a book is open.
+      final settings = await ReaderSettingsPersistence.load();
+      await ReaderSettingsPersistence.save(settings.copyWith(font: ReaderFont.custom));
+    }
+    if (!mounted) return;
+    ref.invalidate(readerSettingsProvider);
+    unawaited(
+      SmartDialog.showToast(
+        loaded ? 'Книги откроются шрифтом ${font.name}' : 'Не удалось открыть шрифт',
+      ),
+    );
   }
 
   Future<void> _deleteFont(DownloadableFont font) async {
@@ -133,6 +152,7 @@ class _FontTile extends StatelessWidget {
   final bool isDownloading;
   final VoidCallback onDownload;
   final VoidCallback onDelete;
+  final VoidCallback onUse;
 
   const _FontTile({
     required this.font,
@@ -140,6 +160,7 @@ class _FontTile extends StatelessWidget {
     required this.isDownloading,
     required this.onDownload,
     required this.onDelete,
+    required this.onUse,
   });
 
   @override
@@ -172,13 +193,6 @@ class _FontTile extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        font.family,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -188,6 +202,7 @@ class _FontTile extends StatelessWidget {
                       Icons.delete_outline,
                       color: theme.colorScheme.error,
                     ),
+                    tooltip: 'Удалить шрифт',
                     onPressed: onDelete,
                   )
                 else if (isDownloading)
@@ -215,24 +230,27 @@ class _FontTile extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
               ),
             ],
-            const SizedBox(height: 8),
-            // Font preview
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                'Тёмные леса были полны тайн. Каждое дерево хранит свою историю.',
-                style: TextStyle(
-                  fontFamily: font.family,
-                  fontSize: 14,
-                  height: 1.5,
+            if (font.isDownloaded) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Тёмные леса были полны тайн. Каждое дерево хранит свою историю.',
+                  style: TextStyle(
+                    fontFamily: font.family,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 8),
+              FilledButton.tonal(onPressed: onUse, child: const Text('Читать этим шрифтом')),
+            ],
           ],
         ),
       ),

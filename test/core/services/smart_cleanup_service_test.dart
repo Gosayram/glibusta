@@ -26,18 +26,18 @@ void main() {
           StorageCategory(name: 'DB', icon: 'database', sizeBytes: 1024),
         ],
       );
-      expect(model.totalHuman, contains('KB'));
+      expect(model.totalHuman, contains('КБ'));
     });
 
     test('empty categories totals to 0', () {
       const model = StorageInfoModel(categories: []);
       expect(model.totalBytes, 0);
-      expect(model.totalHuman, '0 B');
+      expect(model.totalHuman, '0 Б');
     });
 
     test('sizeHuman on category works', () {
       const cat = StorageCategory(name: 'Test', icon: 'test', sizeBytes: 2048);
-      expect(cat.sizeHuman, contains('KB'));
+      expect(cat.sizeHuman, contains('КБ'));
     });
   });
 
@@ -220,7 +220,7 @@ void main() {
           filePath: '/path',
           sizeBytes: 1024 * 1024,
         );
-        expect(book.sizeHuman, contains('MB'));
+        expect(book.sizeHuman, contains('МБ'));
       });
     });
   });

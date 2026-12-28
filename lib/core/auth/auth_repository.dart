@@ -300,6 +300,8 @@ class AuthStateNotifier extends _$AuthStateNotifier {
       await prefs.remove(_kSessionMailKey);
       final secureStorage = ref.read(flutterSecureStorageProvider);
       await secureStorage.delete(key: _kSessionCookiesKey);
+      // Otherwise the next request signs in again by itself.
+      await _updateRememberedCredentials(name: '', password: '', persistent: false);
     } on Object catch (e) {
       AppLogger().warning(
         'Local session cleanup failed: $e',

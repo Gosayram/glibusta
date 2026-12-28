@@ -50,14 +50,15 @@ class FontDownloadService {
       id: 'merriweather',
       name: 'Merriweather',
       family: 'Merriweather',
-      url: 'https://github.com/google/fonts/raw/main/ofl/merriweather/Merriweather%5Bwght%5D.ttf',
+      url:
+          'https://github.com/google/fonts/raw/main/ofl/merriweather/Merriweather%5Bopsz,wdth,wght%5D.ttf',
       isBundled: true,
     ),
     DownloadableFont(
       id: 'noto-serif',
       name: 'Noto Serif',
       family: 'NotoSerif',
-      url: 'https://github.com/google/fonts/raw/main/ofl/notoserif/NotoSerif%5Bwght%5D.ttf',
+      url: 'https://github.com/google/fonts/raw/main/ofl/notoserif/NotoSerif%5Bwdth,wght%5D.ttf',
       isBundled: true,
     ),
     DownloadableFont(
@@ -71,7 +72,7 @@ class FontDownloadService {
       id: 'pt-serif',
       name: 'PT Serif',
       family: 'PTSerif',
-      url: 'https://github.com/google/fonts/raw/main/ofl/ptserif/PTSerif%5Bwght%5D.ttf',
+      url: 'https://github.com/google/fonts/raw/main/ofl/ptserif/PT_Serif-Web-Regular.ttf',
       isBundled: true,
     ),
     DownloadableFont(
@@ -85,7 +86,7 @@ class FontDownloadService {
       id: 'old-standard',
       name: 'Old Standard TT',
       family: 'OldStandardTT',
-      url: 'https://github.com/google/fonts/raw/main/ofl/oldstandardtt/OldStandardTT-Regular.ttf',
+      url: 'https://github.com/google/fonts/raw/main/ofl/oldstandardtt/OldStandard-Regular.ttf',
       isBundled: true,
     ),
   ];

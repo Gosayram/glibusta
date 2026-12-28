@@ -33,7 +33,10 @@ class SettingsGroup extends StatelessWidget {
             color: theme.colorScheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(AppRadius.lg),
             clipBehavior: Clip.antiAlias,
-            child: Column(children: children),
+            child: Column(
+              // Each tile is its own stop for a screen reader.
+              children: [for (final child in children) Semantics(container: true, child: child)],
+            ),
           ),
         ],
       ),

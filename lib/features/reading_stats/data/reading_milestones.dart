@@ -33,7 +33,7 @@ final class ReadingMilestone {
 
   double get progress => (currentValue / targetValue).clamp(0, 1).toDouble();
 
-  String get progressLabel => '$currentValue из $targetValue $unit';
+  String get progressLabel => '${isUnlocked ? targetValue : currentValue} из $targetValue $unit';
 }
 
 /// Builds milestones solely from established, local reading totals.

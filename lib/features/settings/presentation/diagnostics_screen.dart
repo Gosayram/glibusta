@@ -164,7 +164,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                   trailing: Text('${info.epubCount}'),
                 ),
                 ListTile(
-                  title: const Text('Размер БД'),
+                  title: const Text('Размер базы данных'),
                   trailing: Text(info.dbSize),
                 ),
               ]),
@@ -234,14 +234,14 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () => _exportReport(context, info),
                         icon: const Icon(Icons.share, size: 18),
-                        label: const Text('Экспорт отчёта'),
+                        label: const Text('Отчёт'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.tonal(
                         onPressed: () => _runDiagnostics(context, ref),
-                        child: const Text('Перепроверить'),
+                        child: const Text('Проверить'),
                       ),
                     ),
                     if (info.persistentLogSize > 0) ...[
@@ -661,7 +661,7 @@ class DiagnosticsInfo {
 
 Future<bool> _probeServer(
   String baseUrl, {
-  Duration timeout = const Duration(seconds: 5),
+  Duration timeout = const Duration(seconds: 15),
 }) async {
   String ua;
   try {
