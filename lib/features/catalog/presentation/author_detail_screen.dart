@@ -34,22 +34,16 @@ class AuthorDetailScreen extends ConsumerWidget {
                   leading: hasNativeMenuBar ? const AdaptiveBackButton() : null,
                   leadingWidth: hasNativeMenuBar ? kToolbarHeight + kMacTrafficLightsInset : null,
                 ),
-                const SliverFillRemaining(
+                SliverFillRemaining(
+                  hasScrollBody: false,
                   child: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.person_outline, size: 64),
-                        SizedBox(height: 16),
+                        const Icon(Icons.person_outline, size: 64),
+                        const SizedBox(height: 16),
+                        Text(l10n.noBooksByAuthor),
                       ],
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(l10n.noBooksByAuthor),
                     ),
                   ),
                 ),
