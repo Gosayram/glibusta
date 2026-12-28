@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:developer' as developer;
+import 'dart:math' show max;
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -14,13 +15,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/database/app_database.dart';
-import '../../../core/fonts/custom_font_helper.dart';
 import '../../../core/platform/adaptive_context.dart';
 import '../../../core/services/tts_controller.dart';
 import '../../../core/theme/app_duration.dart';
 import '../../../shared/widgets/adaptive_panel.dart';
 import '../../../shared/widgets/reader_shortcuts.dart';
 import '../../../shared/widgets/selection_area_wrapper.dart';
+import '../../bookmarks/data/bookmarks_providers.dart';
 import '../../highlights/presentation/highlight_providers.dart';
 import '../../home/presentation/reading_stats_provider.dart';
 import '../../library/data/book_delete_service.dart';
@@ -35,7 +36,7 @@ import 'color_preset_provider.dart';
 import 'karaoke_overlay.dart';
 import 'reader_chrome.dart';
 import 'reader_content.dart';
-import 'reader_context_menu.dart';
+import 'reader_content_helper.dart';
 import 'reader_controller.dart';
 import 'reader_corner_long_press.dart';
 import 'reader_error_panel.dart';
@@ -146,7 +147,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       unawaited(_ctrl.jumpToPositionWhenReady(initialPosition));
     }
     unawaited(_fetchBatteryLevel());
-    unawaited(CustomFontHelper.loadSaved());
     // FDEP-1.3: request 120Hz on Android flagships
     unawaited(FlutterDisplayMode.setHighRefreshRate().catchError((_) {}));
     // LW-11.1: init TTS headphone auto-pause listener
@@ -943,15 +943,35 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }) {
     final isFocusMode = settings.mode == ReaderMode.focus;
     final gradient = _backgroundStyleGradient(settings);
+    final hasHeader = _hasInfoBar(settings, _ReadingInfoPosition.header);
+    // The camera cutout takes space even when the system bars are hidden.
+    final insets = MediaQuery.paddingOf(context);
+    final position = readerState.currentPosition;
+    final selection = _selectedText == null
+        ? const <SelectionPart>[]
+        : ReaderContentHelper.locateSelection(
+            readerState.loadedChapters[position.chapterIndex]?.blocks ?? const [],
+            position.paragraphIndex,
+            _selectedText!,
+          );
     return Stack(
       children: [
         if (gradient != null)
           Positioned.fill(
             child: DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
           ),
-        // Keeps the first line clear of the "book › chapter" plate below.
+        // Keeps the text clear of the info lines above and below it.
         Padding(
-          padding: EdgeInsets.only(top: isFocusMode ? 0 : 14),
+          padding: isFocusMode
+              ? EdgeInsets.zero
+              : EdgeInsets.only(
+                  top: max(32, insets.top + (hasHeader ? _infoBarHeight(context) : 0)),
+                  bottom:
+                      insets.bottom +
+                      (_hasInfoBar(settings, _ReadingInfoPosition.footer)
+                          ? _infoBarHeight(context)
+                          : 0),
+                ),
           child: content,
         ),
         // HG-6.4: spinner overlay during layout recalculation
@@ -1035,9 +1055,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       bookTitle: readerState.metadata?.title ?? '',
                       bookAuthor: readerState.metadata?.authors.join(', '),
                       coverUrl: readerState.metadata?.coverUrl,
-                      isBookmarked: readerState.checkpoints.any(
-                        (c) => (c - readerState.scrollProgress).abs() < 0.02,
-                      ),
+                      isBookmarked: (ref.watch(bookmarksStreamProvider(widget.bookId)).value ?? [])
+                          .any(_ctrl.isBookmarkHere),
                       hasLinkBack: _ctrl.hasLinkBack,
                       hasLinkForward: _ctrl.hasLinkForward,
                       onBack: _goBack,
@@ -1046,7 +1065,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       onAutoScroll: settings.mode == ReaderMode.continuous
                           ? _ctrl.startAutoScroll
                           : null,
-                      onBookmark: () => _ctrl.addBookmark(),
+                      onBookmark: () => _ctrl.toggleBookmark(),
                       onBookInfo: () => _showBookStats(context, readerState),
                       onKaraoke: () {
                         final chapter =
@@ -1229,7 +1248,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             ),
           ),
         // MD-6.1/15.1: sticky header — breadcrumb "Book / Chapter" persists while bars hidden
-        if (!isFocusMode && !readerState.uiVisible && readerState.metadata != null)
+        if (!isFocusMode && !hasHeader && !readerState.uiVisible && readerState.metadata != null)
           Positioned(
             top: MediaQuery.paddingOf(context).top + 4,
             left: 0,
@@ -1249,7 +1268,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     // MD-15.1: breadcrumb path "Book › Chapter"
                     '${readerState.metadata!.title}  ›  ${readerState.chapterTitle(readerState.currentPosition.chapterIndex)}',
                     style: TextStyle(
-                      color: _pageColors(settings).text.withValues(alpha: 0.6),
+                      color: _pageColors(settings).text.withValues(alpha: 0.85),
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                     ),
@@ -1311,7 +1330,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             child: ReaderSelectionToolbar(
               bookId: widget.bookId,
               chapterIndex: readerState.currentPosition.chapterIndex,
-              paragraphIndex: readerState.currentPosition.paragraphIndex,
+              paragraphIndex:
+                  selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
+              parts: selection,
               selectedText: _selectedText!,
               onDismiss: () => setState(() => _selectedText = null),
               onSearchInBook: (query) {
@@ -1325,7 +1346,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               onSetHighlightStart: () {
                 _ctrl.setMultiHighlightStart(
                   readerState.currentPosition.chapterIndex,
-                  readerState.currentPosition.paragraphIndex,
+                  selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
                   _selectedText ?? '',
                 );
                 setState(() => _selectedText = null);
@@ -1335,7 +1356,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   _ctrl.finishMultiHighlight(
                     bookId: widget.bookId,
                     endChapterIndex: readerState.currentPosition.chapterIndex,
-                    endParagraphIndex: readerState.currentPosition.paragraphIndex,
+                    endParagraphIndex:
+                        selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
                     endSelectedText: _selectedText ?? '',
                   ),
                 );
@@ -1402,18 +1424,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (readerState.metadata == null) return const SizedBox.shrink();
     return SelectionAreaWrapper(
       onSelectionChanged: (selectedContent) {
-        final selectedText = selectedContent?.plainText;
+        // Back to the text of the book, see ReaderChapter.withoutHyphenation.
+        final selectedText = selectedContent?.plainText.replaceAll('\u2060', '\u00AD');
         if (!mounted || selectedText == _selectedText) return;
+        // A sheet opened from the toolbar takes the focus and Flutter drops the
+        // selection, but the sheet still needs the text.
+        if (!(ModalRoute.of(this.context)?.isCurrent ?? true)) return;
         setState(() => _selectedText = selectedText?.isNotEmpty == true ? selectedText : null);
       },
-      contextMenuBuilder: (BuildContext context, SelectableRegionState state) {
-        return ReaderContextMenu(
-          state: state,
-          bookId: widget.bookId,
-          chapterIndex: readerState.currentPosition.chapterIndex,
-          paragraphIndex: readerState.currentPosition.paragraphIndex,
-        );
-      },
+      // ReaderSelectionToolbar at the bottom has the actions; a menu here would cover the text.
+      contextMenuBuilder: (_, _) => const SizedBox.shrink(),
       child: Listener(
         onPointerSignal: _handlePointerSignal,
         onPointerDown: _handlePointerDown,
@@ -1467,7 +1487,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 settings: settings,
                 scrollController: _ctrl.scrollController,
                 onTap: _canInteract
-                    ? (details) => _ctrl.handleTap(details, MediaQuery.sizeOf(context))
+                    ? (details) {
+                        if (_selectedText != null) {
+                          setState(() => _selectedText = null);
+                          return;
+                        }
+                        _ctrl.handleTap(details, MediaQuery.sizeOf(context));
+                      }
                     : (
                         _,
                       ) {},
@@ -1480,6 +1506,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 onLinkTap: (href) => _handleLinkTap(href, readerState),
                 onPageChanged: (chapterIndex) => _ctrl.handlePageChanged(chapterIndex),
                 onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
+                onEndReached: _ctrl.handleEndReached,
                 pageTurns: _ctrl.pageTurns,
                 onChapterPositionsChanged: (positions) => _ctrl.setChapterPositions(positions),
               ),
@@ -1555,6 +1582,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               ),
             ],
           ),
+          persist: false,
           action: SnackBarAction(
             label: 'Через 5 мин',
             onPressed: controller.snooze,
@@ -1598,6 +1626,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     };
   }
 
+  List<InfoSlotMode> _infoSlots(_ReadingInfoPosition position) {
+    final config = ref.watch(readingInfoProvider);
+    return position == _ReadingInfoPosition.header
+        ? [config.headerLeft, config.headerCenter, config.headerRight]
+        : [config.footerLeft, config.footerCenter, config.footerRight];
+  }
+
+  bool _hasInfoBar(ReaderSettings settings, _ReadingInfoPosition position) =>
+      settings.showTopInfoBar && _infoSlots(position).any((s) => s != InfoSlotMode.none);
+
+  double _infoBarHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(ref.watch(readingInfoProvider).fontSize) * 1.5 + 8;
+
   Widget _buildReadingInfoBar(
     BuildContext context,
     ReaderState readerState,
@@ -1612,9 +1653,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           data: (s) => s,
           orElse: () => null,
         );
-    final List<InfoSlotMode> slots = position == _ReadingInfoPosition.header
-        ? [infoConfig.headerLeft, infoConfig.headerCenter, infoConfig.headerRight]
-        : [infoConfig.footerLeft, infoConfig.footerCenter, infoConfig.footerRight];
+    final slots = _infoSlots(position);
 
     if (slots.every((s) => s == InfoSlotMode.none)) return const SizedBox.shrink();
 
@@ -1646,7 +1685,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         text,
         style: TextStyle(
           fontSize: infoConfig.fontSize,
-          color: colors.text.withValues(alpha: 0.6),
+          color: colors.text.withValues(alpha: 0.85),
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -1655,7 +1694,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     // CRT-22.2: semi-transparent background prevents text from showing through info bars
     final bar = Container(
-      padding: EdgeInsets.symmetric(horizontal: infoConfig.margin, vertical: 2),
+      height: _infoBarHeight(context),
+      padding: EdgeInsets.symmetric(horizontal: infoConfig.margin),
       decoration: BoxDecoration(
         color: colors.scaffold,
       ),
@@ -1663,7 +1703,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Expanded(child: buildSlot(slots[0])),
-          Expanded(child: Center(child: buildSlot(slots[1]))),
+          Expanded(flex: 2, child: Center(child: buildSlot(slots[1]))),
           Expanded(
             child: Align(alignment: Alignment.centerRight, child: buildSlot(slots[2])),
           ),
@@ -1672,7 +1712,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
 
     if (position == _ReadingInfoPosition.header) {
-      return Positioned(top: 0, left: 0, right: 0, child: SafeArea(bottom: false, child: bar));
+      return Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: SafeArea(
+          bottom: false,
+          child: GestureDetector(
+            // MD-15.2: tap the line → open TOC
+            onTap: readerState.metadata == null ? null : () => _showToc(readerState),
+            child: bar,
+          ),
+        ),
+      );
     }
     return Positioned(bottom: 0, left: 0, right: 0, child: SafeArea(top: false, child: bar));
   }

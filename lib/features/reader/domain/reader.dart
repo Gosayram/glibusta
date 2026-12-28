@@ -219,7 +219,7 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(0.0) double letterSpacing,
     @Default(0.0) double wordSpacing,
     @Default(0.0) double fontWeightDelta,
-    @Default(ReaderTextAlign.justify) ReaderTextAlign textAlign,
+    @Default(ReaderTextAlign.left) ReaderTextAlign textAlign,
     @Default(AutoThemeMode.off) AutoThemeMode autoThemeMode,
     @Default(ReaderTheme.dark) ReaderTheme nightTheme,
     @Default(7) int customDayHour,
@@ -232,7 +232,7 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(BottomBarContent.percent) BottomBarContent bottomBarContent,
     @Default(16.0) double paragraphFirstLineIndent,
     @Default(ParagraphIndentMode.firstLine) ParagraphIndentMode paragraphIndentMode,
-    @Default(true) bool hyphenation,
+    @Default(false) bool hyphenation,
     @Default(PageTurnAnimation.slide) PageTurnAnimation pageTurnAnimation,
     @Default(ScrollInertia.medium) ScrollInertia scrollInertia,
     @Default(ReaderTextDirection.auto) ReaderTextDirection textDirection,
@@ -343,6 +343,10 @@ abstract class ReaderPosition with _$ReaderPosition {
     );
   }
 }
+
+/// How much of the book lies before the chapter: the fourth of six starts at 50 %.
+double progressAtChapter(int chapterIndex, int chapterCount) =>
+    chapterCount <= 0 ? 0 : (chapterIndex / chapterCount).clamp(0.0, 1.0);
 
 /// Per-book typography overrides. Null fields mean "use global default".
 class ReaderTypography {

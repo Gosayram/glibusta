@@ -186,6 +186,18 @@ class ReaderChapter {
     this.smilEntries,
   });
 
+  /// The parser puts soft hyphens into every word. A word joiner is as invisible
+  /// and as long, so highlights keep their offsets, but it does not break words.
+  ReaderChapter withoutHyphenation() {
+    String join(String text) => text.replaceAll('\u00AD', '\u2060');
+    return ReaderChapter(
+      index: index,
+      title: join(title),
+      blocks: [for (final block in blocks) block.mapText(join)],
+      smilEntries: smilEntries,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'index': index,
     'title': title,
@@ -331,6 +343,30 @@ class ReaderBlock {
     this.hasDropCap = false,
     this.rawCssProps,
   });
+
+  ReaderBlock mapText(String Function(String) map) => ReaderBlock(
+    index: index,
+    text: map(text),
+    type: type,
+    imageUrl: imageUrl,
+    noteRef: noteRef,
+    richSpans: richSpans?.map((s) => s.withText(map(s.text))).toList(),
+    headingLevel: headingLevel,
+    ordered: ordered,
+    listItems: listItems?.map((b) => b.mapText(map)).toList(),
+    tableRows: tableRows?.map((row) => row.map(map).toList()).toList(),
+    imageAlt: imageAlt,
+    imageCaption: imageCaption == null ? null : map(imageCaption!),
+    textIndent: textIndent,
+    fontSize: fontSize,
+    textAlign: textAlign,
+    noteId: noteId,
+    whiteSpaceMode: whiteSpaceMode,
+    pageBreakBefore: pageBreakBefore,
+    pageBreakInsideAvoid: pageBreakInsideAvoid,
+    hasDropCap: hasDropCap,
+    rawCssProps: rawCssProps,
+  );
 
   ReaderBlock withImageUrl(String value) => ReaderBlock(
     index: index,
@@ -518,6 +554,20 @@ class RichSpan {
     this.href,
     this.color,
   });
+
+  RichSpan withText(String value) => RichSpan(
+    text: value,
+    bold: bold,
+    italic: italic,
+    superscript: superscript,
+    subscript: subscript,
+    strikethrough: strikethrough,
+    code: code,
+    styleName: styleName,
+    lineBreak: lineBreak,
+    href: href,
+    color: color,
+  );
 
   Map<String, dynamic> toJson() => {
     'text': text,

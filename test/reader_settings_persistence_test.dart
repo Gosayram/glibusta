@@ -22,7 +22,7 @@ void main() {
         expect(settings.font, ReaderFont.literata);
         expect(settings.paragraphSpacing, 20.0);
         expect(settings.letterSpacing, 0.0);
-        expect(settings.textAlign, ReaderTextAlign.justify);
+        expect(settings.textAlign, ReaderTextAlign.left);
         expect(settings.autoThemeMode, AutoThemeMode.off);
         expect(settings.customDayHour, 7);
         expect(settings.customNightHour, 20);
@@ -50,7 +50,7 @@ void main() {
         expect(loaded.font, ReaderFont.literata);
         expect(loaded.paragraphSpacing, 20.0);
         expect(loaded.letterSpacing, 0.5);
-        expect(loaded.textAlign, ReaderTextAlign.justify);
+        expect(loaded.textAlign, ReaderTextAlign.left);
         expect(loaded.autoThemeMode, AutoThemeMode.sunset);
         expect(loaded.customDayHour, 8);
         expect(loaded.customNightHour, 21);

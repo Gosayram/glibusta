@@ -37,6 +37,33 @@ class QuizBlock {
 }
 
 class QuizParser {
+  static final _numberedQuestion = RegExp(
+    r'^(?:\d+[\.\)]\s*|Q:\s*|Вопрос).*\?+$',
+    caseSensitive: false,
+  );
+  static final _option = RegExp(r'^(?:[a-dA-D][\.\)]\s*|[-–]\s*|\d+[\.\)]\s*)(.+)$');
+  static final _plainOption = RegExp(r'^(?:Да|Нет|Yes|No)$', caseSensitive: false);
+
+  /// How many of [blocks], counted from the first, are one test: a numbered
+  /// question and at least two answers. In fiction a question followed by a
+  /// line with a dash is a dialogue, so a question without a number is not one.
+  static int testLength(List<String> blocks) {
+    if (blocks.isEmpty || !_numberedQuestion.hasMatch(blocks.first.trim())) return 0;
+    final answers = blocks
+        .skip(1)
+        .map((b) => b.trim())
+        .takeWhile(
+          (b) => !b.endsWith('?') && (_option.hasMatch(b) || _plainOption.hasMatch(b)),
+        )
+        .length;
+    return answers < 2 ? 0 : answers + 1;
+  }
+
+  /// A line with a gap to fill in. Brackets are footnotes and remarks, and
+  /// underscores alone are a divider.
+  static bool hasGap(String text) =>
+      text.contains('___') && text.replaceAll(RegExp(r'[_\s]'), '').isNotEmpty;
+
   /// Try to parse quiz content from a list of text blocks.
   /// Returns null if no quiz-like content is detected.
   static List<QuizBlock>? tryParse(List<String> blocks) {
@@ -79,9 +106,7 @@ class QuizParser {
 
       // Detect answer options:
       // "a) ..." or "A. ..." or "- ..." or "1) ..." or "Правильный ответ: ..."
-      final optionMatch = RegExp(
-        r'^(?:[a-dA-D][\.\)]\s*|[-–]\s*|\d+[\.\)]\s*)(.+)$',
-      ).firstMatch(trimmed);
+      final optionMatch = _option.firstMatch(trimmed);
 
       if (optionMatch != null && currentQuestion != null) {
         currentOptions.add(optionMatch.group(1)?.trim() ?? trimmed);

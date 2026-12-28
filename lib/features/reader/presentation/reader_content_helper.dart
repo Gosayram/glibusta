@@ -8,6 +8,9 @@ const int maxLoadedChapters = 20;
 const int continuousBackwardWindow = 10;
 final _wordTokenPattern = RegExp(r'\S+');
 
+/// Selected text inside one paragraph.
+typedef SelectionPart = ({int block, int start, String text});
+
 final class ReaderContentHelper {
   ReaderContentHelper(this._service, this._bookId, this._logger);
 
@@ -144,6 +147,45 @@ final class ReaderContentHelper {
   ///
   /// Loaded chapters use their real block counts. Unloaded chapters receive the
   /// average loaded weight so progress remains stable while the window fills.
+  /// Finds where [selected] text lies in [blocks]: one part per paragraph.
+  /// The search starts at [from], the paragraph at the top of the page.
+  static List<SelectionPart> locateSelection(
+    List<ReaderBlock> blocks,
+    int from,
+    String selected,
+  ) {
+    final text = selected.trim();
+    if (text.isEmpty) return const [];
+    for (var i = from < 0 ? 0 : from; i < blocks.length; i++) {
+      final first = blocks[i].text;
+      final whole = first.indexOf(text);
+      if (whole >= 0) return [(block: i, start: whole, text: text)];
+
+      // The selection may go on into the next paragraphs.
+      for (
+        var start = first.indexOf(text[0]);
+        start >= 0;
+        start = first.indexOf(text[0], start + 1)
+      ) {
+        final head = first.substring(start).trimRight();
+        if (!text.startsWith(head)) continue;
+        final parts = [(block: i, start: start, text: head)];
+        var rest = text.substring(head.length).trimLeft();
+        for (var j = i + 1; j < blocks.length && rest.isNotEmpty; j++) {
+          final next = blocks[j].text.trim();
+          if (next.isEmpty) continue;
+          final length = next.startsWith(rest) ? rest.length : next.length;
+          if (length == next.length && !rest.startsWith(next)) break;
+          final offset = blocks[j].text.indexOf(next);
+          parts.add((block: j, start: offset, text: next.substring(0, length)));
+          rest = rest.substring(length).trimLeft();
+        }
+        if (rest.isEmpty) return parts;
+      }
+    }
+    return const [];
+  }
+
   static ({int chapterIndex, int paragraphIndex}) estimatePositionFromProgress({
     required double progress,
     required int chapterCount,

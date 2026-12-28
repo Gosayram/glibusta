@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../src/rust/api/api/api.dart' as rust_api;
 import 'djvu_zoom.dart';
@@ -102,9 +103,10 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
       setState(() => _totalPages = count);
       await _renderPage(_currentPage, documentRequest);
     } on Object catch (e) {
+      AppLogger().warning('DjVu: $e', name: 'Reader', error: e);
       if (!mounted || documentRequest != _documentRequest) return;
       setState(() {
-        _error = '$e';
+        _error = 'Не удалось открыть книгу: файл повреждён или это не DjVu';
         _loading = false;
       });
     }
@@ -129,11 +131,12 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
         _error = null;
       });
     } on Object catch (e) {
+      AppLogger().warning('DjVu: $e', name: 'Reader', error: e);
       if (!mounted || expectedDocumentRequest != _documentRequest || pageRequest != _pageRequest) {
         return;
       }
       setState(() {
-        _error = '$e';
+        _error = 'Не удалось открыть книгу: файл повреждён или это не DjVu';
         _loading = false;
       });
     }
@@ -204,7 +207,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: Colors.red),
+              Icon(Icons.error_outline, size: 48, color: colorScheme.error),
               const SizedBox(height: 12),
               Text(_error!, textAlign: TextAlign.center),
             ],

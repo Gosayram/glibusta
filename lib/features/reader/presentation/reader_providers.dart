@@ -171,7 +171,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
       letterSpacing: 0,
       wordSpacing: 0,
       fontWeightDelta: 0,
-      textAlign: ReaderTextAlign.justify,
+      textAlign: ReaderTextAlign.left,
       paragraphFirstLineIndent: 16,
       paragraphIndentMode: ParagraphIndentMode.firstLine,
       oldStyleFigures: false,

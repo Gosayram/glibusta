@@ -383,8 +383,8 @@ void main() {
       ctrl.handlePageChanged(50);
 
       expect(ctrl.state.currentPosition.chapterIndex, 50);
-      expect(ctrl.state.currentPosition.progressPercent, closeTo(50 / 99, 0.001));
-      expect(ctrl.state.scrollProgress, closeTo(50 / 99, 0.001));
+      expect(ctrl.state.currentPosition.progressPercent, closeTo(50 / 100, 0.001));
+      expect(ctrl.state.scrollProgress, closeTo(50 / 100, 0.001));
       expect(ctrl.state.estimatedMinutesLeft, lessThan(initialMinutesLeft));
       ctrl.dispose();
     });
@@ -405,7 +405,7 @@ void main() {
 
       expect(ctrl.state.currentPosition.chapterIndex, 51);
       expect(ctrl.state.currentPosition.paragraphIndex, 0);
-      expect(ctrl.state.scrollProgress, closeTo(51 / 99, 0.001));
+      expect(ctrl.state.scrollProgress, closeTo(51 / 100, 0.001));
 
       ctrl.navigateToAdjacentChapter(direction: TwoFingerChapterDirection.previous);
       expect(ctrl.state.currentPosition.chapterIndex, 50);

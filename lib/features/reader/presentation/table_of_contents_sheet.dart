@@ -487,9 +487,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
             );
             final targetChapter = resolved?.chapterIndex ?? entry.index;
             final targetParagraph = resolved?.paragraphIndex ?? entry.blockIndex;
-            final progress = widget.metadata.chapterCount <= 1
-                ? 0.0
-                : targetChapter / (widget.metadata.chapterCount - 1);
+            final progress = progressAtChapter(targetChapter, widget.metadata.chapterCount);
             widget.onJumpToPosition(
               ReaderPosition(
                 bookId: widget.metadata.id,
@@ -544,9 +542,10 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                     chapterIndex: bookmark.chapterIndex,
                     paragraphIndex: bookmark.paragraphIndex,
                     localOffset: bookmark.localOffset * 100,
-                    progressPercent: widget.metadata.chapterCount <= 1
-                        ? 0.0
-                        : bookmark.chapterIndex / (widget.metadata.chapterCount - 1),
+                    progressPercent: progressAtChapter(
+                      bookmark.chapterIndex,
+                      widget.metadata.chapterCount,
+                    ),
                     updatedAt: DateTime.now(),
                   ),
                 );
@@ -588,9 +587,10 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                     chapterIndex: note.chapterIndex,
                     paragraphIndex: note.paragraphIndex,
                     localOffset: note.localOffset * 100,
-                    progressPercent: widget.metadata.chapterCount <= 1
-                        ? 0.0
-                        : note.chapterIndex / (widget.metadata.chapterCount - 1),
+                    progressPercent: progressAtChapter(
+                      note.chapterIndex,
+                      widget.metadata.chapterCount,
+                    ),
                     updatedAt: DateTime.now(),
                   ),
                 );
@@ -636,9 +636,10 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                     bookId: widget.metadata.id,
                     chapterIndex: quote.chapterIndex,
                     paragraphIndex: quote.paragraphIndex,
-                    progressPercent: widget.metadata.chapterCount <= 1
-                        ? 0.0
-                        : quote.chapterIndex / (widget.metadata.chapterCount - 1),
+                    progressPercent: progressAtChapter(
+                      quote.chapterIndex,
+                      widget.metadata.chapterCount,
+                    ),
                     updatedAt: DateTime.now(),
                   ),
                 );

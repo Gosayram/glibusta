@@ -126,7 +126,7 @@ void main() {
       });
 
       test('returns dark in early morning before sunrise', () {
-        final dt = DateTime(2026, 6, 10, 10, 0);
+        final dt = DateTime(2026, 6, 10, 3, 0);
         final result = service.resolveTheme(
           AutoThemeMode.sunset,
           ReaderTheme.sepia,

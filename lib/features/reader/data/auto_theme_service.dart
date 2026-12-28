@@ -75,6 +75,6 @@ final class AutoThemeService {
     final offset = 12.0 - 2.5 * cos((dayOfYear - 172) * 2 * pi / 365);
     final hour = offset.floor();
     final minute = ((offset - hour) * 60).round();
-    return DateTime(dt.year, dt.month, dt.day, hour + 6, minute);
+    return DateTime(dt.year, dt.month, dt.day, hour - 6, minute);
   }
 }

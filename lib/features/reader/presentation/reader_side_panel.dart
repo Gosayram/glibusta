@@ -149,12 +149,10 @@ class _ReaderSidePanelState extends ConsumerState<ReaderSidePanel> {
               ? Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: LinearProgressIndicator(
-                    value: widget.metadata.chapterCount <= 1
-                        ? 0.0
-                        : (widget.currentChapterIndex / (widget.metadata.chapterCount - 1)).clamp(
-                            0.0,
-                            1.0,
-                          ),
+                    value: progressAtChapter(
+                      widget.currentChapterIndex,
+                      widget.metadata.chapterCount,
+                    ),
                     minHeight: 2,
                     backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
                   ),
@@ -358,9 +356,7 @@ class _ReaderSidePanelState extends ConsumerState<ReaderSidePanel> {
   }
 
   void _jumpToChapter(int chapterIndex, {int blockIndex = 0}) {
-    final progress = widget.metadata.chapterCount <= 1
-        ? 0.0
-        : chapterIndex / (widget.metadata.chapterCount - 1);
+    final progress = progressAtChapter(chapterIndex, widget.metadata.chapterCount);
     widget.onJumpToPosition?.call(
       ReaderPosition(
         bookId: widget.metadata.id,
@@ -373,9 +369,7 @@ class _ReaderSidePanelState extends ConsumerState<ReaderSidePanel> {
   }
 
   ReaderPosition _toReaderPosition(int chapterIndex, int paragraphIndex, double localOffset) {
-    final progress = widget.metadata.chapterCount <= 1
-        ? 0.0
-        : chapterIndex / (widget.metadata.chapterCount - 1);
+    final progress = progressAtChapter(chapterIndex, widget.metadata.chapterCount);
     return ReaderPosition(
       bookId: widget.metadata.id,
       chapterIndex: chapterIndex,

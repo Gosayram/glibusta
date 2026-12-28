@@ -27,7 +27,7 @@ final class ReaderProgressHelper {
         );
       }
       final progressPercent = row.progressPercent <= 0 && chapterCount > 0
-          ? row.chapterIndex / (chapterCount > 1 ? chapterCount - 1 : 1)
+          ? progressAtChapter(row.chapterIndex, chapterCount)
           : row.progressPercent;
       final savedBook = await (_database.select(
         _database.savedBooks,

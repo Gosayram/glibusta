@@ -13,6 +13,7 @@ class HighlightedText extends StatefulWidget {
     required this.style,
     required this.textAlign,
     required this.highlights,
+    this.firstLineIndent = 0,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class HighlightedText extends StatefulWidget {
   final TextStyle style;
   final TextAlign textAlign;
   final List<TextHighlight> highlights;
+  final double firstLineIndent;
 
   @override
   State<HighlightedText> createState() => _HighlightedTextState();
@@ -34,6 +36,7 @@ class _HighlightedTextState extends State<HighlightedText> {
     'yellow': Color(0x40FFEB3B),
     'green': Color(0x404CAF50),
     'blue': Color(0x402196F3),
+    'pink': Color(0x40E91E63),
     'red': Color(0x40F44336),
     'purple': Color(0x409C27B0),
     'orange': Color(0x40FF9800),
@@ -44,6 +47,8 @@ class _HighlightedTextState extends State<HighlightedText> {
     super.didUpdateWidget(oldWidget);
     if (widget.text != oldWidget.text ||
         widget.style != oldWidget.style ||
+        widget.textAlign != oldWidget.textAlign ||
+        widget.firstLineIndent != oldWidget.firstLineIndent ||
         widget.highlights != oldWidget.highlights) {
       _textPainter = null;
     }
@@ -66,7 +71,11 @@ class _HighlightedTextState extends State<HighlightedText> {
         final maxWidth = constraints.maxWidth;
         if (maxWidth <= 0) return _buildText();
 
-        _ensureTextPainter(maxWidth, Directionality.of(context));
+        _ensureTextPainter(
+          maxWidth,
+          Directionality.of(context),
+          MediaQuery.textScalerOf(context),
+        );
 
         return CustomPaint(
           size: Size(maxWidth, _textPainter!.height),
@@ -74,12 +83,16 @@ class _HighlightedTextState extends State<HighlightedText> {
             highlights: widget.highlights,
             textPainter: _textPainter!,
             colorMap: _colorMap,
+            textStart: widget.firstLineIndent > 0 ? 1 : 0,
           ),
           child: _buildText(),
         );
       },
     );
   }
+
+  /// Takes one character of the text, see [_HighlightBlockPainter.textStart].
+  InlineSpan get _indent => WidgetSpan(child: SizedBox(width: widget.firstLineIndent));
 
   Widget _buildText() {
     if (widget.highlights.isEmpty) {
@@ -90,13 +103,15 @@ class _HighlightedTextState extends State<HighlightedText> {
       );
     }
 
-    final spans = <TextSpan>[];
+    final spans = <InlineSpan>[if (widget.firstLineIndent > 0) _indent];
     final sorted = List<TextHighlight>.of(widget.highlights)
       ..sort((a, b) => a.startOffset.compareTo(b.startOffset));
     var current = 0;
     for (final h in sorted) {
-      final start = h.startOffset.clamp(0, widget.text.length);
+      // Highlights may overlap; each letter is printed once.
+      final start = h.startOffset.clamp(current, widget.text.length);
       final end = h.endOffset.clamp(start, widget.text.length);
+      if (start == end) continue;
       if (start > current) {
         spans.add(TextSpan(text: widget.text.substring(current, start), style: widget.style));
       }
@@ -119,18 +134,36 @@ class _HighlightedTextState extends State<HighlightedText> {
     );
   }
 
-  void _ensureTextPainter(double maxWidth, TextDirection textDirection) {
+  void _ensureTextPainter(double maxWidth, TextDirection textDirection, TextScaler textScaler) {
     if (_textPainter != null &&
         _lastSize.width == maxWidth &&
+        _textPainter!.textScaler == textScaler &&
         _lastTextDirection == textDirection) {
       return;
     }
 
     _textPainter?.dispose();
-    _textPainter = TextPainter(
-      text: TextSpan(text: widget.text, style: widget.style),
+    final hasIndent = widget.firstLineIndent > 0;
+    final painter = TextPainter(
+      text: TextSpan(
+        children: [
+          if (hasIndent) _indent,
+          TextSpan(text: widget.text, style: widget.style),
+        ],
+      ),
       textDirection: textDirection,
-    )..layout(maxWidth: maxWidth);
+      textAlign: widget.textAlign,
+      textScaler: textScaler,
+    );
+    if (hasIndent) {
+      painter.setPlaceholderDimensions([
+        PlaceholderDimensions(
+          size: Size(widget.firstLineIndent, 0),
+          alignment: PlaceholderAlignment.bottom,
+        ),
+      ]);
+    }
+    _textPainter = painter..layout(maxWidth: maxWidth);
     _lastSize = Size(maxWidth, _textPainter!.height);
     _lastTextDirection = textDirection;
   }
@@ -141,11 +174,15 @@ class _HighlightBlockPainter extends CustomPainter {
     required this.highlights,
     required this.textPainter,
     required this.colorMap,
+    required this.textStart,
   });
 
   final List<TextHighlight> highlights;
   final TextPainter textPainter;
   final Map<String, Color> colorMap;
+
+  /// Where the book text begins in [textPainter]: the indent goes before it.
+  final int textStart;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -171,7 +208,11 @@ class _HighlightBlockPainter extends CustomPainter {
     int startOffset,
     int endOffset,
   ) {
-    return highlightRectsForSelection(textPainter, startOffset, endOffset);
+    return highlightRectsForSelection(
+      textPainter,
+      startOffset + textStart,
+      endOffset + textStart,
+    );
   }
 
   @override

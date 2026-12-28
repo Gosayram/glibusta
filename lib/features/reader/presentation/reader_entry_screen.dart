@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/database/app_database.dart';
+import '../../../core/fonts/custom_font_helper.dart';
 import '../../../core/formats/format_capability.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
@@ -17,13 +19,22 @@ import 'reader_screen.dart';
 
 /// Resolves the local file path for a book: an online-read temp copy (via the
 /// registry) takes precedence, then the downloads table, then saved books.
-final readerFilePathProvider = FutureProvider.family<({String path, bool exists}), String>(
-  (ref, bookId) async {
-    final path = await ref.watch(bookFileRepositoryProvider).getFilePath(bookId);
-    final exists = path != null && path.isNotEmpty && await File(path).exists();
-    return (path: path ?? '', exists: exists);
-  },
-);
+final readerFilePathProvider =
+    FutureProvider.family<({String path, bool exists, String bookId}), String>(
+      (ref, bookId) async {
+        // Pages are laid out with the reader's own font from the start.
+        if (ReaderFont.activeCustomFontFamily == null) await CustomFontHelper.loadSaved();
+        final path = await ref.watch(bookFileRepositoryProvider).getFilePath(bookId);
+        final exists = path != null && path.isNotEmpty && await File(path).exists();
+        // A download from a catalogue has the id of its source; progress and notes
+        // belong to the library book with the same file.
+        final books = ref.watch(databaseProvider).bookDao;
+        final libraryId = exists && await books.getBookById(bookId) == null
+            ? await books.getBookIdByPath(path)
+            : null;
+        return (path: path ?? '', exists: exists, bookId: libraryId ?? bookId);
+      },
+    );
 
 class ReaderEntryScreen extends ConsumerStatefulWidget {
   const ReaderEntryScreen({super.key, required this.bookId, this.initialPosition});
@@ -77,7 +88,7 @@ class _ReaderEntryScreenState extends ConsumerState<ReaderEntryScreen> {
           return DjvuReaderScreen(filePath: data.path);
         }
         if (format.canReadInApp) {
-          return ReaderScreen(bookId: widget.bookId, initialPosition: widget.initialPosition);
+          return ReaderScreen(bookId: data.bookId, initialPosition: widget.initialPosition);
         }
         return const _ReaderOpenError(message: 'Формат не поддерживается');
       },

@@ -206,6 +206,15 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
     _jumpToResult(_results[_selectedMatchIndex]);
   }
 
+  Widget _option(String label, bool selected, void Function(bool) apply) => FilterChip(
+    label: Text(label),
+    selected: selected,
+    onSelected: (on) {
+      setState(() => apply(on));
+      if (_controller.text.isNotEmpty) unawaited(_performSearch(_controller.text));
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -226,6 +235,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                   IconButton(
                     icon: const Icon(Icons.arrow_back),
                     color: textColor,
+                    tooltip: 'Назад',
                     onPressed: widget.onDismiss,
                   ),
                   Expanded(
@@ -234,7 +244,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                       focusNode: _focusNode,
                       style: TextStyle(color: textColor, fontSize: 16),
                       decoration: InputDecoration(
-                        hintText: _useRegex ? 'Regex поиск…' : 'Поиск по книге…',
+                        hintText: 'Поиск по книге…',
                         hintStyle: TextStyle(color: hintColor),
                         border: InputBorder.none,
                       ),
@@ -246,6 +256,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                     IconButton(
                       icon: const Icon(Icons.clear),
                       color: textColor,
+                      tooltip: 'Очистить',
                       onPressed: () {
                         _debounce.cancel();
                         _controller.clear();
@@ -280,73 +291,28 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                       tooltip: 'Следующее совпадение',
                       onPressed: _goToNextMatch,
                     ),
-                  const Spacer(),
+                ],
+              ),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                spacing: 8,
+                children: [
                   if (widget.currentChapterIndex != null)
-                    IconButton(
-                      icon: Icon(
-                        _searchCurrentChapter ? Icons.book : Icons.menu_book,
-                        size: 20,
-                      ),
-                      color: _searchCurrentChapter ? scheme.primary : textColor,
-                      tooltip: _searchCurrentChapter ? 'Текущая глава' : 'Вся книга',
-                      onPressed: () {
-                        setState(() => _searchCurrentChapter = !_searchCurrentChapter);
-                        if (_controller.text.isNotEmpty) {
-                          unawaited(_performSearch(_controller.text));
-                        }
-                      },
-                    ),
-                  IconButton(
-                    icon: Text(
-                      'Aa',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: _matchCase ? FontWeight.w700 : FontWeight.w400,
-                        color: _matchCase ? scheme.primary : textColor,
-                      ),
-                    ),
-                    tooltip: _matchCase ? 'С учётом регистра' : 'Без регистра',
-                    onPressed: () {
-                      setState(() => _matchCase = !_matchCase);
-                      if (_controller.text.isNotEmpty) {
-                        unawaited(_performSearch(_controller.text));
-                      }
-                    },
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.code,
-                      size: 20,
-                      color: _useRegex ? scheme.primary : textColor,
-                    ),
-                    tooltip: _useRegex ? 'Regex вкл' : 'Regex выкл',
-                    onPressed: () {
-                      setState(() {
-                        _useRegex = !_useRegex;
-                        if (_useRegex) _wholeWord = false;
-                      });
-                      if (_controller.text.isNotEmpty) {
-                        unawaited(_performSearch(_controller.text));
-                      }
-                    },
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.font_download_outlined,
-                      size: 20,
-                      color: _wholeWord ? scheme.primary : textColor,
-                    ),
-                    tooltip: _wholeWord ? 'Слова целиком' : 'Часть слова',
-                    onPressed: () {
-                      setState(() {
-                        _wholeWord = !_wholeWord;
-                        if (_wholeWord) _useRegex = false;
-                      });
-                      if (_controller.text.isNotEmpty) {
-                        unawaited(_performSearch(_controller.text));
-                      }
-                    },
-                  ),
+                    _option('Только эта глава', _searchCurrentChapter, (on) {
+                      _searchCurrentChapter = on;
+                    }),
+                  _option('Слово целиком', _wholeWord, (on) {
+                    _wholeWord = on;
+                    if (on) _useRegex = false;
+                  }),
+                  _option('С учётом регистра', _matchCase, (on) => _matchCase = on),
+                  _option('Регулярное выражение', _useRegex, (on) {
+                    _useRegex = on;
+                    if (on) _wholeWord = false;
+                  }),
                 ],
               ),
             ),

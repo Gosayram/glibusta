@@ -623,7 +623,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         20,
         20,
         0,
-        ReaderTextAlign.justify,
+        ReaderTextAlign.left,
         ReaderTheme.sepia,
       ),
       _TypographyPreset(
@@ -645,7 +645,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         24,
         24,
         16,
-        ReaderTextAlign.justify,
+        ReaderTextAlign.left,
         ReaderTheme.paper,
       ),
       _TypographyPreset(

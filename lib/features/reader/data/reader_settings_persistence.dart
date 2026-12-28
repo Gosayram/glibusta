@@ -47,10 +47,14 @@ class ReaderSettingsPersistence {
         letterSpacing: (_num(map['letterSpacing']))?.toDouble() ?? 0.0,
         wordSpacing: (_num(map['wordSpacing']))?.toDouble() ?? 0.0,
         fontWeightDelta: (_num(map['fontWeightDelta']))?.toDouble() ?? 0.0,
-        textAlign: ReaderTextAlign.values.firstWhere(
-          (e) => e.name == map['textAlign'],
-          orElse: () => ReaderTextAlign.justify,
-        ),
+        // Settings from before word breaks were turned off: without them justified
+        // text has wide gaps between words. 'justify' was the default then.
+        textAlign: !map.containsKey('wordHyphenation') && map['textAlign'] == 'justify'
+            ? ReaderTextAlign.left
+            : ReaderTextAlign.values.firstWhere(
+                (e) => e.name == map['textAlign'],
+                orElse: () => ReaderTextAlign.left,
+              ),
         autoThemeMode: AutoThemeMode.values.firstWhere(
           (e) => e.name == map['autoThemeMode'],
           orElse: () => AutoThemeMode.off,
@@ -78,7 +82,8 @@ class ReaderSettingsPersistence {
           (e) => e.name == map['paragraphIndentMode'],
           orElse: () => ParagraphIndentMode.firstLine,
         ),
-        hyphenation: map['hyphenation'] as bool? ?? true,
+        // Not 'hyphenation': it was saved as true for everyone while the switch did nothing.
+        hyphenation: map['wordHyphenation'] as bool? ?? false,
         oldStyleFigures: map['oldStyleFigures'] as bool? ?? false,
         smallCaps: map['smallCaps'] as bool? ?? false,
         rsvpWpm: ((_num(map['rsvpWpm']))?.toInt() ?? 300).clamp(100, 1000),
@@ -244,7 +249,7 @@ class ReaderSettingsPersistence {
         'bottomBarContent': settings.bottomBarContent.name,
         'paragraphFirstLineIndent': settings.paragraphFirstLineIndent,
         'paragraphIndentMode': settings.paragraphIndentMode.name,
-        'hyphenation': settings.hyphenation,
+        'wordHyphenation': settings.hyphenation,
         'oldStyleFigures': settings.oldStyleFigures,
         'smallCaps': settings.smallCaps,
         'rsvpWpm': settings.rsvpWpm,

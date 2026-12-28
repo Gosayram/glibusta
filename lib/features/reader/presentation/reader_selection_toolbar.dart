@@ -19,12 +19,16 @@ import '../data/dictionary_lookup_history.dart';
 import '../data/dictionary_lookup_preview.dart';
 import '../data/dictionary_lookup_source.dart';
 import '../data/highlight_decoration.dart';
+import 'reader_content_helper.dart';
 import 'reader_controller.dart';
 
 class ReaderSelectionToolbar extends ConsumerStatefulWidget {
   final String bookId;
   final int chapterIndex;
   final int paragraphIndex;
+
+  /// Where the selected text lies in the chapter, one part per paragraph.
+  final List<SelectionPart> parts;
   final String selectedText;
   final VoidCallback onDismiss;
   final ValueChanged<String>? onSearchInBook;
@@ -39,6 +43,7 @@ class ReaderSelectionToolbar extends ConsumerStatefulWidget {
     required this.bookId,
     required this.chapterIndex,
     required this.paragraphIndex,
+    this.parts = const [],
     required this.selectedText,
     required this.onDismiss,
     this.onSearchInBook,
@@ -91,6 +96,36 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.highlightMode == HighlightSelectionMode.startSet &&
+                  widget.onFinishHighlight != null)
+                _ToolbarButton(
+                  icon: Icons.check_circle,
+                  label: 'Завершить',
+                  onTap: () {
+                    widget.onFinishHighlight!();
+                    widget.onDismiss();
+                  },
+                ),
+              if (widget.highlightMode == HighlightSelectionMode.startSet &&
+                  widget.onCancelHighlight != null)
+                _ToolbarButton(
+                  icon: Icons.cancel,
+                  label: 'Отменить',
+                  onTap: () {
+                    widget.onCancelHighlight!();
+                    widget.onDismiss();
+                  },
+                ),
+              _ToolbarButton(
+                icon: Icons.highlight,
+                label: 'Выделить',
+                onTap: () => unawaited(_pickHighlightColor(context)),
+              ),
+              _ToolbarButton(
+                icon: Icons.sticky_note_2,
+                label: 'Заметка',
+                onTap: () => unawaited(_addNote(context)),
+              ),
               _ToolbarButton(
                 icon: Icons.copy,
                 label: 'Копировать',
@@ -104,6 +139,31 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                   widget.onDismiss();
                 },
               ),
+              _ToolbarButton(
+                icon: Icons.format_quote,
+                label: 'Цитата',
+                onTap: () => unawaited(_addQuote(context)),
+              ),
+              _ToolbarButton(
+                icon: Icons.bookmark_add,
+                label: 'Закладка',
+                onTap: () => unawaited(_addBookmark(context)),
+              ),
+              _ToolbarButton(
+                icon: Icons.bookmark,
+                label: 'Метка',
+                onTap: () => unawaited(_addHighlightBookmark(context)),
+              ),
+              if (widget.highlightMode == HighlightSelectionMode.idle &&
+                  widget.onSetHighlightStart != null)
+                _ToolbarButton(
+                  icon: Icons.vertical_align_top,
+                  label: 'Отсюда',
+                  onTap: () {
+                    widget.onSetHighlightStart!();
+                    widget.onDismiss();
+                  },
+                ),
               _ToolbarButton(
                 icon: Icons.share,
                 label: 'Поделиться',
@@ -270,61 +330,6 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                 label: _sleepTimerLabel,
                 onTap: () => unawaited(_showSleepTimerSheet()),
               ),
-              _ToolbarButton(
-                icon: Icons.bookmark_add,
-                label: 'Закладка',
-                onTap: () => unawaited(_addBookmark(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.bookmark,
-                label: 'Метка',
-                onTap: () => unawaited(_addHighlightBookmark(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.sticky_note_2,
-                label: 'Заметка',
-                onTap: () => unawaited(_addNote(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.format_quote,
-                label: 'Цитата',
-                onTap: () => unawaited(_addQuote(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.highlight,
-                label: 'Выделить',
-                onTap: () => unawaited(_pickHighlightColor(context)),
-              ),
-              if (widget.highlightMode == HighlightSelectionMode.idle &&
-                  widget.onSetHighlightStart != null)
-                _ToolbarButton(
-                  icon: Icons.vertical_align_top,
-                  label: 'Отсюда',
-                  onTap: () {
-                    widget.onSetHighlightStart!();
-                    widget.onDismiss();
-                  },
-                ),
-              if (widget.highlightMode == HighlightSelectionMode.startSet &&
-                  widget.onFinishHighlight != null)
-                _ToolbarButton(
-                  icon: Icons.check_circle,
-                  label: 'Завершить',
-                  onTap: () {
-                    widget.onFinishHighlight!();
-                    widget.onDismiss();
-                  },
-                ),
-              if (widget.highlightMode == HighlightSelectionMode.startSet &&
-                  widget.onCancelHighlight != null)
-                _ToolbarButton(
-                  icon: Icons.cancel,
-                  label: 'Отменить',
-                  onTap: () {
-                    widget.onCancelHighlight!();
-                    widget.onDismiss();
-                  },
-                ),
             ],
           ),
         ),
@@ -595,18 +600,23 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
     if (_selectedText == null || _selectedText!.isEmpty) return;
 
     final repo = ref.read(highlightRepositoryProvider);
+    final parts = widget.parts.isNotEmpty
+        ? widget.parts
+        : [(block: widget.paragraphIndex, start: 0, text: widget.selectedText)];
     try {
-      await repo.saveHighlight(
-        bookId: widget.bookId,
-        chapterId: widget.chapterIndex.toString(),
-        chapterIndex: widget.chapterIndex,
-        blockIndex: widget.paragraphIndex,
-        startOffset: 0,
-        endOffset: widget.selectedText.length,
-        selectedText: widget.selectedText,
-        color: color,
-        decoration: decoration.toDbValue(),
-      );
+      for (final part in parts) {
+        await repo.saveHighlight(
+          bookId: widget.bookId,
+          chapterId: widget.chapterIndex.toString(),
+          chapterIndex: widget.chapterIndex,
+          blockIndex: part.block,
+          startOffset: part.start,
+          endOffset: part.start + part.text.length,
+          selectedText: part.text,
+          color: color,
+          decoration: decoration.toDbValue(),
+        );
+      }
     } on HighlightValidationException {
       return;
     }

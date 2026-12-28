@@ -1021,18 +1021,28 @@ final class ReaderController {
   }
 
   double _chapterProgress(int chapterIndex) {
-    final lastChapter = _state.chapterCount - 1;
-    if (lastChapter <= 0) return _state.scrollProgress;
-    return (chapterIndex / lastChapter).clamp(0.0, 1.0);
+    if (_state.chapterCount <= 1) return _state.scrollProgress;
+    return progressAtChapter(chapterIndex, _state.chapterCount);
   }
 
   /// Like [_chapterProgress], but also counts the way through the chapter.
   double _progressAt(int chapterIndex, int paragraphIndex) {
     final blocks = _state.loadedChapters[chapterIndex]?.blocks.length ?? 0;
     final withinChapter = blocks > 1 ? (paragraphIndex / (blocks - 1)).clamp(0.0, 1.0) : 0.0;
-    final lastChapter = _state.chapterCount - 1;
-    if (lastChapter <= 0) return withinChapter;
-    return ((chapterIndex + withinChapter) / lastChapter).clamp(0.0, 1.0);
+    return ((chapterIndex + withinChapter) / _state.chapterCount).clamp(0.0, 1.0);
+  }
+
+  /// The last page starts with a paragraph that is not the last one, so the
+  /// layout has to say that the book is finished.
+  void handleEndReached() {
+    if (_disposed || _state.scrollProgress >= 1) return;
+    _updateState(
+      _state.copyWith(
+        currentPosition: _state.currentPosition.copyWith(progressPercent: 1),
+        scrollProgress: 1,
+        estimatedMinutesLeft: 0,
+      ),
+    );
   }
 
   double _progressForPosition(ReaderPosition position) {
@@ -1371,7 +1381,7 @@ final class ReaderController {
     if (_scrollController == null || !_scrollController!.hasClients) return;
     final progress = clamped.progressPercent > 0
         ? clamped.progressPercent
-        : (total > 1 ? clamped.chapterIndex / (total - 1) : 0.0);
+        : progressAtChapter(clamped.chapterIndex, total);
     final maxScroll = _scrollController!.position.maxScrollExtent;
     _scrollController!.animateTo(
       (progress * maxScroll).clamp(0.0, maxScroll),
@@ -1805,6 +1815,29 @@ final class ReaderController {
 
   // ── Actions ───────────────────────────────────────────
 
+  /// Whether [bookmark] marks the place on screen. Marks on selected text are
+  /// quotes, not page bookmarks.
+  bool isBookmarkHere(Bookmark bookmark) =>
+      bookmark.selectedText == null &&
+      bookmark.chapterIndex == _state.currentPosition.chapterIndex &&
+      (bookmark.localOffset * 100 - _state.currentPosition.localOffset).abs() < 0.5;
+
+  Future<List<Bookmark>> _bookmarksHere() async {
+    final all = await (_db.select(_db.bookmarks)..where((b) => b.bookId.equals(_bookId))).get();
+    return all.where(isBookmarkHere).toList();
+  }
+
+  Future<void> toggleBookmark() async {
+    try {
+      final here = await _bookmarksHere();
+      if (here.isEmpty) return addBookmark();
+      final ids = here.map((b) => b.id);
+      await (_db.delete(_db.bookmarks)..where((b) => b.id.isIn(ids))).go();
+    } on Object catch (e) {
+      _logger.warning('toggleBookmark failed: $e', name: 'Reader');
+    }
+  }
+
   void addBookmark() {
     if (_disposed) return;
     final total = _state.chapterCount;
@@ -1957,9 +1990,7 @@ final class ReaderController {
         bookId: _bookId,
         chapterIndex: first.chapterIndex,
         paragraphIndex: first.blockIndex,
-        progressPercent: _state.chapterCount > 1
-            ? first.chapterIndex / (_state.chapterCount - 1)
-            : 0.0,
+        progressPercent: progressAtChapter(first.chapterIndex, _state.chapterCount),
         updatedAt: DateTime.now(),
       ),
     );
@@ -2009,6 +2040,32 @@ final class ReaderController {
     final combinedText = '$startText\n\n$endSelectedText';
     final repo = _ref.read(highlightRepositoryProvider);
     try {
+      final blocks = _state.loadedChapters[startChapter]?.blocks ?? const [];
+      final ends = [
+        ...ReaderContentHelper.locateSelection(blocks, startParagraph, startText),
+        if (endChapterIndex == startChapter)
+          ...ReaderContentHelper.locateSelection(blocks, endParagraphIndex, endSelectedText),
+      ]..sort((a, b) => a.block != b.block ? a.block - b.block : a.start - b.start);
+      if (ends.length > 1) {
+        final (first, last) = (ends.first, ends.last);
+        for (var i = first.block; i <= last.block; i++) {
+          final text = blocks[i].text;
+          final start = i == first.block ? first.start : 0;
+          final end = i == last.block ? last.start + last.text.length : text.length;
+          if (start >= end) continue;
+          await repo.saveHighlight(
+            bookId: bookId,
+            chapterId: startChapter.toString(),
+            chapterIndex: startChapter,
+            blockIndex: i,
+            startOffset: start,
+            endOffset: end,
+            selectedText: text.substring(start, end),
+            color: 'yellow',
+          );
+        }
+        return cancelMultiHighlight();
+      }
       await repo.saveHighlight(
         bookId: bookId,
         chapterId: startChapter.toString(),

@@ -17,7 +17,7 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AdaptiveAppBar(
-        title: const Text('Строки у края страницы'),
+        title: const Text('Строки у края'),
         actions: [
           IconButton(
             icon: const Icon(Icons.restore),

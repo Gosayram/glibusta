@@ -299,6 +299,7 @@ class _RuleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
+      margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         title: Text(rule.name),
         subtitle: Text(

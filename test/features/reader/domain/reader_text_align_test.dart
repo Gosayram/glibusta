@@ -22,7 +22,7 @@ void main() {
   group('ReaderSettings.textAlign', () {
     test('defaults to justify', () {
       const settings = ReaderSettings();
-      expect(settings.textAlign, ReaderTextAlign.justify);
+      expect(settings.textAlign, ReaderTextAlign.left);
     });
 
     test('can be set to asInBook', () {

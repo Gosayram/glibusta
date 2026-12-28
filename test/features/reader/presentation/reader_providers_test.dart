@@ -31,7 +31,7 @@ void main() {
     container.read(readerSettingsProvider.notifier)
       ..updateTheme(ReaderTheme.bedtime)
       ..updateMode(ReaderMode.continuous)
-      ..updateHyphenation(false)
+      ..updateHyphenation(true)
       ..updateFontSize(32)
       ..updateLineHeight(1.9)
       ..updateMargin(8)
@@ -52,7 +52,7 @@ void main() {
       const ReaderSettings(
         theme: ReaderTheme.bedtime,
         mode: ReaderMode.continuous,
-        hyphenation: false,
+        hyphenation: true,
       ),
     );
   });

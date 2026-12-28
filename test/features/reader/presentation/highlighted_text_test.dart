@@ -1,9 +1,51 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/reader/presentation/highlighted_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('indents only the first line', (tester) async {
+    final highlight = TextHighlight(
+      id: 'h',
+      bookId: 'b',
+      chapterId: 'c',
+      chapterIndex: 0,
+      blockIndex: 0,
+      startOffset: 6,
+      endOffset: 10,
+      selectedText: 'word',
+      color: 'pink',
+      decoration: 'none',
+      isOrphaned: false,
+      createdAt: DateTime.utc(2026),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 200,
+            child: HighlightedText(
+              text: 'Every word of this long paragraph is in place',
+              style: const TextStyle(fontSize: 20),
+              textAlign: TextAlign.start,
+              highlights: [highlight],
+              firstLineIndent: 30,
+            ),
+          ),
+        ),
+      ),
+    );
+    final paragraph = tester.renderObject<RenderParagraph>(find.byType(RichText));
+    double left(int offset) => paragraph
+        .getBoxesForSelection(TextSelection(baseOffset: offset, extentOffset: offset + 1))
+        .single
+        .left;
+    expect(left(1), 30);
+    final secondLine = paragraph.getPositionForOffset(const Offset(0, 30)).offset;
+    expect(left(secondLine), 0);
+  });
+
   testWidgets('lays out a Persian selection using RTL geometry', (tester) async {
     final highlight = TextHighlight(
       id: 'highlight-1',

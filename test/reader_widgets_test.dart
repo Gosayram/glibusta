@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -16,6 +17,7 @@ import 'package:glibusta/features/reader/data/book_open_service.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/features/reader/data/per_book_settings_service.dart';
 import 'package:glibusta/features/reader/data/reader_colors.dart';
+import 'package:glibusta/features/reader/data/reader_settings_persistence.dart';
 import 'package:glibusta/features/reader/domain/reader.dart';
 import 'package:glibusta/features/reader/presentation/reader_chrome.dart';
 import 'package:glibusta/features/reader/presentation/reader_content.dart';
@@ -878,64 +880,68 @@ void main() {
       variant: const TargetPlatformVariant(<TargetPlatform>{TargetPlatform.macOS}),
     );
 
-    testWidgets(
-      'keeps a soft-hyphenated first-word selection and paragraph anchor',
-      (tester) async {
-        tester.view.physicalSize = const ui.Size(1600, 1200);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        const firstWord = 'пре\u00adвращение';
-        const paragraph = '$firstWord начинается с мягкого переноса.';
-        const chapter = ReaderChapter(
-          index: 0,
-          title: 'Глава 1',
-          blocks: [ReaderBlock(index: 0, text: paragraph)],
-        );
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              databaseProvider.overrideWithValue(db),
-              bookOpenServiceProvider.overrideWithValue(
-                _FakeBookOpenService(db, chapter: chapter),
-              ),
-              readerSettingsProvider.overrideWith(
-                () => _TestReaderSettingsNotifier(const ReaderSettings()),
-              ),
-            ],
-            child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
-          ),
-        );
-        await tester.pumpAndSettle();
+    for (final hyphenation in [true, false]) {
+      testWidgets(
+        'keeps a soft-hyphenated first-word selection and paragraph anchor, hyphenation $hyphenation',
+        (tester) async {
+          tester.view.physicalSize = const ui.Size(1600, 1200);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          const firstWord = 'пре\u00adвращение';
+          await ReaderSettingsPersistence.save(ReaderSettings(hyphenation: hyphenation));
+          final shownWord = hyphenation ? firstWord : 'пре\u2060вращение';
+          const paragraph = '$firstWord начинается с мягкого переноса.';
+          const chapter = ReaderChapter(
+            index: 0,
+            title: 'Глава 1',
+            blocks: [ReaderBlock(index: 0, text: paragraph)],
+          );
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                databaseProvider.overrideWithValue(db),
+                bookOpenServiceProvider.overrideWithValue(
+                  _FakeBookOpenService(db, chapter: chapter),
+                ),
+                readerSettingsProvider.overrideWith(
+                  () => _TestReaderSettingsNotifier(ReaderSettings(hyphenation: hyphenation)),
+                ),
+              ],
+              child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+            ),
+          );
+          await tester.pumpAndSettle();
 
-        final renderParagraph = tester.renderObject<RenderParagraph>(
-          find.byWidgetPredicate(
-            (widget) => widget is RichText && widget.text.toPlainText().contains(firstWord),
-          ),
-        );
-        final caretOffset = renderParagraph.getOffsetForCaret(
-          const TextPosition(offset: 2),
-          const ui.Rect.fromLTWH(0, 0, 2, 20),
-        );
-        final gesture = await tester.startGesture(renderParagraph.localToGlobal(caretOffset));
-        addTearDown(gesture.removePointer);
-        await tester.pump(const Duration(milliseconds: 500));
-        await gesture.up();
-        await tester.pumpAndSettle();
+          final renderParagraph = tester.renderObject<RenderParagraph>(
+            find.byWidgetPredicate(
+              (widget) => widget is RichText && widget.text.toPlainText().contains(shownWord),
+            ),
+          );
+          final caretOffset = renderParagraph.getOffsetForCaret(
+            const TextPosition(offset: 2),
+            const ui.Rect.fromLTWH(0, 0, 2, 20),
+          );
+          final gesture = await tester.startGesture(renderParagraph.localToGlobal(caretOffset));
+          addTearDown(gesture.removePointer);
+          await tester.pump(const Duration(milliseconds: 500));
+          await gesture.up();
+          await tester.pumpAndSettle();
 
-        expect(renderParagraph.selections, hasLength(1));
-        final toolbar = tester.widget<ReaderSelectionToolbar>(
-          find.byType(ReaderSelectionToolbar),
-        );
-        expect(toolbar.selectedText, firstWord);
-        expect(toolbar.chapterIndex, 0);
-        expect(toolbar.paragraphIndex, 0);
+          expect(renderParagraph.selections, hasLength(1));
+          final toolbar = tester.widget<ReaderSelectionToolbar>(
+            find.byType(ReaderSelectionToolbar),
+          );
+          expect(toolbar.selectedText, firstWord);
+          expect(toolbar.chapterIndex, 0);
+          expect(toolbar.paragraphIndex, 0);
 
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pumpAndSettle();
-      },
-      variant: const TargetPlatformVariant(<TargetPlatform>{TargetPlatform.android}),
-    );
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        },
+        variant: const TargetPlatformVariant(<TargetPlatform>{TargetPlatform.android}),
+      );
+    }
   });
 
   testWidgets('RSVP skip controls work when the loaded chapter has no text', (tester) async {
@@ -1250,8 +1256,78 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final pageView = tester.widget<PageView>(find.byType(PageView));
-    expect(pageView.controller?.page, closeTo(2, 0.01));
+    // The first line of the paragraph, not a later page of it.
+    final top = tester.getRect(find.textContaining('Paragraph 2')).top;
+    final page = tester.getRect(find.byType(PageView));
+    expect(top, inInclusiveRange(page.top, page.bottom));
+  });
+
+  testWidgets('turning pages shows every line of a paragraph taller than the screen', (
+    tester,
+  ) async {
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+    final turns = StreamController<int>();
+    addTearDown(turns.close);
+    final text = List.generate(60, (i) => 'line $i').join('\n');
+
+    await tester.pumpWidget(
+      wrapInApp(
+        SizedBox(
+          width: 320,
+          height: 400,
+          child: ReaderContentBody(
+            metadata: const NormalizedBookMetadata(
+              id: 'tall',
+              title: 'Tall',
+              authors: [],
+              chapterCount: 1,
+              chapterTitles: [''],
+            ),
+            loadedChapters: {
+              0: ReaderChapter(
+                index: 0,
+                title: '',
+                blocks: [
+                  const ReaderBlock(index: 0, text: 'Before'),
+                  ReaderBlock(index: 1, text: text),
+                  const ReaderBlock(index: 2, text: 'After'),
+                ],
+              ),
+            },
+            settings: const ReaderSettings(),
+            scrollController: scrollController,
+            pageTurns: turns.stream,
+            onTap: _ignoreTap,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final pages = tester
+        .widget<PageView>(find.byType(PageView))
+        .childrenDelegate
+        .estimatedChildCount!;
+    var shown = 0.0;
+    var fullHeight = 0.0;
+    for (var i = 0; i < pages; i++) {
+      final paragraph = find.textContaining('line 30', findRichText: true);
+      if (paragraph.evaluate().isNotEmpty) {
+        final page = tester.getRect(find.byType(PageView));
+        final clip = tester.getRect(
+          find.ancestor(of: paragraph, matching: find.byType(ClipRect)).first,
+        );
+        final rect = tester.getRect(paragraph);
+        fullHeight = rect.height;
+        shown += rect.intersect(clip).intersect(page).height;
+      }
+      turns.add(1);
+      await tester.pumpAndSettle();
+    }
+    expect(pages, greaterThan(2));
+    expect(shown, closeTo(fullHeight, 2));
+    expect(find.textContaining('After'), findsOneWidget);
   });
 
   testWidgets('opens a fixed-layout EPUB at its restored spine page', (tester) async {
@@ -2119,20 +2195,24 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    final pageScroller = find.byWidgetPredicate(
-      (widget) => widget is SingleChildScrollView && widget.scrollDirection == Axis.vertical,
+    final pages = find.byType(PageView);
+    final count = tester.widget<PageView>(pages).childrenDelegate.estimatedChildCount!;
+    expect(count, greaterThan(1));
+    expect(
+      tester.getRect(find.textContaining('A very tall')).bottom,
+      greaterThan(tester.getRect(pages).bottom),
     );
-    expect(pageScroller, findsOneWidget);
 
-    final scrollable = tester.state<ScrollableState>(
-      find.descendant(of: pageScroller, matching: find.byType(Scrollable)),
+    for (var i = 1; i < count; i++) {
+      await tester.fling(pages, const Offset(-250, 0), 1500);
+      await tester.pumpAndSettle();
+    }
+
+    // The end of the block is on the last page.
+    expect(
+      tester.getRect(find.textContaining('A very tall')).bottom,
+      lessThanOrEqualTo(tester.getRect(pages).bottom),
     );
-    expect(scrollable.position.maxScrollExtent, greaterThan(0));
-
-    await tester.drag(pageScroller, const Offset(0, -120));
-    await tester.pumpAndSettle();
-
-    expect(scrollable.position.pixels, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 

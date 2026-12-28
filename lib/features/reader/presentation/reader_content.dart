@@ -737,14 +737,12 @@ Widget _buildReaderBlock(
       return Padding(
         padding: EdgeInsets.only(bottom: bottomPadding),
         child: blockHighlights != null && blockHighlights.isNotEmpty
-            ? Padding(
-                padding: EdgeInsetsDirectional.only(start: effectiveIndent),
-                child: HighlightedText(
-                  text: block.text,
-                  style: effectiveStyle,
-                  textAlign: effectiveAlign,
-                  highlights: blockHighlights,
-                ),
+            ? HighlightedText(
+                text: block.text,
+                style: effectiveStyle,
+                textAlign: effectiveAlign,
+                highlights: blockHighlights,
+                firstLineIndent: effectiveIndent,
               )
             : _readerHighlightedText(
                 ctx,
@@ -760,8 +758,11 @@ Widget _buildReaderBlock(
 
 /// False when the text itself starts with a heading that repeats the title.
 bool _needsChapterTitle(ReaderChapter chapter) {
-  String plain(String text) =>
-      text.replaceAll('\u00AD', '').replaceAll(RegExp(r'\s+'), ' ').trim().toLowerCase();
+  String plain(String text) => text
+      .replaceAll(RegExp('[\u00AD\u2060]'), '')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim()
+      .toLowerCase();
   final title = plain(chapter.title);
   if (title.isEmpty) return false;
   final first = chapter.blocks.firstOrNull;
@@ -1875,6 +1876,7 @@ class ReaderContentBody extends StatefulWidget {
     this.customColors,
     this.onLinkTap,
     this.onPageChanged,
+    this.onEndReached,
     this.onFocusPositionChanged,
     this.onChapterPositionsChanged,
     this.pageTurns,
@@ -1894,6 +1896,9 @@ class ReaderContentBody extends StatefulWidget {
   final ReaderColors? customColors;
   final ValueChanged<String>? onLinkTap;
   final ValueChanged<int>? onPageChanged;
+
+  /// The last page of the book is on screen.
+  final VoidCallback? onEndReached;
   final void Function(int chapterIndex, int paragraphIndex)? onFocusPositionChanged;
   final ValueChanged<List<double>>? onChapterPositionsChanged;
 
@@ -1948,20 +1953,18 @@ List<_ChapterRenderItem> _computeChapterRenderItems(
     if (block.text.length > 10 && block.text.contains('?')) {
       final endIdx = (i + 8).clamp(0, chapter.blocks.length);
       final texts = chapter.blocks.sublist(i, endIdx).map((b) => b.text).toList();
-      final quiz = QuizParser.tryParse(texts);
+      final length = QuizParser.testLength(texts);
+      final quiz = length == 0 ? null : QuizParser.tryParse(texts.sublist(0, length));
       if (quiz != null && quiz.isNotEmpty) {
         items.add(_QuizRenderItem(quiz, i));
-        skipUntil = i + texts.length - 1;
+        skipUntil = i + length - 1;
         continue;
       }
     }
-    if (block.text.contains('___') || block.text.contains('[') || block.text.contains('{')) {
-      final endIdx = (i + 4).clamp(0, chapter.blocks.length);
-      final texts = chapter.blocks.sublist(i, endIdx).map((b) => b.text).toList();
-      final fillable = QuizParser.tryParseFillable(texts);
+    if (QuizParser.hasGap(block.text)) {
+      final fillable = QuizParser.tryParseFillable([block.text]);
       if (fillable != null && fillable.isNotEmpty) {
         items.add(_FillableRenderItem(fillable, i));
-        skipUntil = i + texts.length - 1;
         continue;
       }
     }
@@ -1975,6 +1978,23 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   // LITHIUM-READ-005: chapter position measurement for viewport-based detection
   List<GlobalKey> _chapterKeys = const [];
   bool _scheduledMeasurement = false;
+
+  // Rebuilt only for new chapters: a new map makes the reader paginate again.
+  static final _unhyphenated = Expando<ReaderChapter>();
+  Map<int, ReaderChapter>? _hyphenatedChapters;
+  Map<int, ReaderChapter> _unhyphenatedChapters = const {};
+
+  Map<int, ReaderChapter> get _chapters {
+    if (widget.settings.hyphenation) return widget.loadedChapters;
+    if (!identical(_hyphenatedChapters, widget.loadedChapters)) {
+      _hyphenatedChapters = widget.loadedChapters;
+      _unhyphenatedChapters = widget.loadedChapters.map(
+        (index, chapter) =>
+            MapEntry(index, _unhyphenated[chapter] ??= chapter.withoutHyphenation()),
+      );
+    }
+    return _unhyphenatedChapters;
+  }
 
   bool _isFixedLayout() {
     final meta = widget.metadata.metadata;
@@ -2040,7 +2060,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     if (_isFixedLayout()) {
       return _FixedLayoutBody(
         metadata: widget.metadata,
-        loadedChapters: widget.loadedChapters,
+        loadedChapters: _chapters,
         settings: settings,
         initialPage: widget.initialPage,
         onTap: widget.onTap,
@@ -2051,7 +2071,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     if (settings.mode == ReaderMode.paginated) {
       return _PaginatedContentBody(
         metadata: widget.metadata,
-        loadedChapters: widget.loadedChapters,
+        loadedChapters: _chapters,
         settings: settings,
         onTap: widget.onTap,
         initialPage: widget.initialPage,
@@ -2063,6 +2083,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         onLinkTap: widget.onLinkTap,
         onPageChanged: widget.onPageChanged,
         onPositionChanged: widget.onFocusPositionChanged,
+        onEndReached: widget.onEndReached,
         pageTurns: widget.pageTurns,
       );
     }
@@ -2070,7 +2091,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     if (settings.mode == ReaderMode.focus) {
       return _FocusModeBody(
         metadata: widget.metadata,
-        loadedChapters: widget.loadedChapters,
+        loadedChapters: _chapters,
         settings: settings,
         initialChapterIndex: widget.initialPage,
         initialParagraphIndex: widget.initialParagraph,
@@ -2087,7 +2108,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     if (settings.mode == ReaderMode.rsvp) {
       return _RsvpModeBody(
         metadata: widget.metadata,
-        loadedChapters: widget.loadedChapters,
+        loadedChapters: _chapters,
         settings: settings,
         initialChapterIndex: widget.initialPage,
         customColors: widget.customColors,
@@ -2180,7 +2201,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
                           );
                         }
                         final chapterIndex = index - (hasCover ? 1 : 0);
-                        final chapter = widget.loadedChapters[chapterIndex];
+                        final chapter = _chapters[chapterIndex];
                         final isLast = chapterIndex == widget.metadata.chapterCount - 1;
                         final nextTitle = chapterIndex + 1 < widget.metadata.chapterTitles.length
                             ? widget.metadata.chapterTitles[chapterIndex + 1]
@@ -2200,7 +2221,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
                                 _getReaderStyle(settings),
                               ),
                             if (!isLast && chapter != null) ...[
-                              if (widget.loadedChapters[chapterIndex + 1] != null)
+                              if (_chapters[chapterIndex + 1] != null)
                                 Padding(
                                   padding: EdgeInsets.symmetric(
                                     vertical: settings.paragraphSpacing * 3,
@@ -2540,6 +2561,7 @@ class _PaginatedContentBody extends StatefulWidget {
     this.onLinkTap,
     this.onPageChanged,
     this.onPositionChanged,
+    this.onEndReached,
     this.pageTurns,
   });
 
@@ -2556,6 +2578,7 @@ class _PaginatedContentBody extends StatefulWidget {
   final ValueChanged<String>? onLinkTap;
   final ValueChanged<int>? onPageChanged;
   final void Function(int chapterIndex, int paragraphIndex)? onPositionChanged;
+  final VoidCallback? onEndReached;
   final Stream<int>? pageTurns;
 
   @override
@@ -2569,10 +2592,17 @@ class _PageContent {
   final bool showChapterTitle;
   final bool isCover;
 
+  /// A paragraph taller than the screen goes on over several pages: how much of
+  /// [blockStart] was shown before, and where this page ends (null: at the end).
+  final double top;
+  final double? height;
+
   const _PageContent({
     required this.chapterIndex,
     required this.blockStart,
     required this.blockEnd,
+    this.top = 0,
+    this.height,
     this.showChapterTitle = false,
     this.isCover = false,
   });
@@ -2604,6 +2634,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   late int _shownChapter = widget.initialPage;
   late int _shownParagraph = widget.initialParagraph;
   static const int _coverParagraph = -1;
+
+  // Pages between the start of the shown paragraph and the shown page.
+  int _shownPart = 0;
 
   @override
   void initState() {
@@ -2658,6 +2691,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       if (!isShown) {
         _shownChapter = widget.initialPage;
         _shownParagraph = widget.initialParagraph;
+        _shownPart = 0;
         _showPositionAfterFrame();
       }
     }
@@ -2670,6 +2704,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
 
   bool _isShown(int chapterIndex, int paragraphIndex) {
     if (_pages.isEmpty || !_pageController.hasClients) return false;
+    // The position this page has just reported.
+    if (chapterIndex == _shownChapter && paragraphIndex == _shownParagraph) return true;
     return _currentPage ==
         _pageForSemanticPosition(
           chapterIndex: chapterIndex,
@@ -2681,11 +2717,16 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   void _showPositionAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || !_pageController.hasClients || _pages.isEmpty) return;
-      final target = _pageForSemanticPosition(
+      var target = _pageForSemanticPosition(
         chapterIndex: _shownChapter,
         paragraphIndex: _shownParagraph,
         useTwoPageLayout: _twoPageLayout,
       );
+      for (var i = _twoPageLayout ? 0 : _shownPart; i > 0 && target + 1 < _pages.length; i--) {
+        final next = _pages[target + 1];
+        if (next.chapterIndex != _shownChapter || !next.contains(_shownParagraph)) break;
+        target++;
+      }
       // No animation: it would report every page on the way as the current one.
       if (target != _currentPage) _pageController.jumpToPage(target);
     });
@@ -2717,8 +2758,21 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       _shownChapter = page.chapterIndex;
       _shownParagraph = page.isCover ? _coverParagraph : page.blockStart;
     }
+    if (isLoaded) {
+      _shownPart =
+          index -
+          _pageForSemanticPosition(
+            chapterIndex: _shownChapter,
+            paragraphIndex: _shownParagraph,
+            useTwoPageLayout: useTwoPageLayout,
+          );
+    }
     widget.onPageChanged?.call(_shownChapter);
     widget.onPositionChanged?.call(_shownChapter, _shownParagraph);
+    final lastShown = useTwoPageLayout ? pageIndex + 1 : pageIndex;
+    if (page.chapterIndex == widget.metadata.chapterCount - 1 && lastShown >= _pages.length - 1) {
+      widget.onEndReached?.call();
+    }
   }
 
   int _pageForSemanticPosition({
@@ -2772,7 +2826,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final pages = <_PageContent>[];
     const minFillRatio = 0.35;
     final titleHeight = _needsChapterTitle(chapter)
-        ? settings.fontSize * 1.4 * settings.lineHeight + settings.paragraphSpacing * 2
+        ? _measureTitleHeight(chapter.title, settings, contentWidth, textScaler)
         : 0.0;
     var currentHeight = titleHeight;
     var pageStart = 0;
@@ -2809,7 +2863,11 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final remainingBlocks = blockCount - i;
         final remainingHeight = suffixSums[i];
         final isOrphanPage = remainingBlocks <= 1 && remainingHeight < availableHeight * 0.25;
-        final canBreak = currentHeight > availableHeight * minFillRatio && !isOrphanPage;
+        // A paragraph taller than the screen is cut anyway, so it starts at once.
+        final canBreak =
+            currentHeight > availableHeight * minFillRatio &&
+            blockHeight <= availableHeight &&
+            !isOrphanPage;
         if (canBreak && !(avoidBreak && currentHeight < availableHeight * 0.6)) {
           pages.add(_PageContent(chapterIndex: chIdx, blockStart: pageStart, blockEnd: i));
           pageStart = i;
@@ -2839,9 +2897,94 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       );
     }
 
-    _chapterPageCache[cacheKey] = pages;
+    final parts = [
+      for (final page in pages)
+        ..._splitTallPage(
+          page,
+          chapter,
+          availableHeight,
+          contentWidth,
+          textScaler,
+          startY: page.blockStart == 0 ? titleHeight : 0,
+        ),
+    ];
+    _chapterPageCache[cacheKey] = parts;
     _trimChapterCache();
-    return pages;
+    return parts;
+  }
+
+  double _measureTitleHeight(String title, ReaderSettings s, double width, TextScaler textScaler) {
+    final style = _getReaderStyle(s);
+    _reusablePainter
+      ..text = TextSpan(
+        text: title,
+        style: style.copyWith(
+          fontSize: (style.fontSize ?? 14.0) * 1.4,
+          fontWeight: FontWeight.bold,
+        ),
+      )
+      ..textScaler = textScaler
+      ..layout(maxWidth: (width - 32).clamp(1.0, double.infinity));
+    // The padding, border and margin of _buildChapterTitle.
+    return _reusablePainter.height + 17 + s.paragraphSpacing * 2;
+  }
+
+  /// Cuts a page that is taller than the screen between lines, so that turning
+  /// pages shows all of its text.
+  List<_PageContent> _splitTallPage(
+    _PageContent page,
+    ReaderChapter chapter,
+    double availableHeight,
+    double contentWidth,
+    TextScaler textScaler, {
+    required double startY,
+  }) {
+    final settings = widget.settings;
+    final blockTops = <double>[];
+    final breaks = <double>[];
+    var y = startY;
+    for (var i = page.blockStart; i < page.blockEnd; i++) {
+      final block = chapter.blocks[i];
+      if (i > page.blockStart && _blockNeedsExtraGap(chapter.blocks[i - 1].type, block.type)) {
+        y += settings.paragraphSpacing * 0.5;
+      }
+      blockTops.add(y);
+      final height = _estimateBlockHeight(block, settings, contentWidth, textScaler);
+      if (block.type == BlockType.paragraph && !block.hasDropCap) {
+        // The painter still holds the lines of this paragraph.
+        var lineY = y;
+        for (final line in _reusablePainter.computeLineMetrics()) {
+          breaks.add(lineY += line.height);
+        }
+      }
+      breaks.add(y += height);
+    }
+    // Spacing under the last paragraph may stay below the screen.
+    final end = y - settings.paragraphSpacing;
+    if (end <= availableHeight) return [page];
+
+    final parts = <_PageContent>[];
+    var top = 0.0;
+    while (true) {
+      final isLast = end - top <= availableHeight;
+      final limit = top + availableHeight;
+      final cut = isLast
+          ? y
+          : breaks.lastWhere((b) => b > top + 1 && b <= limit, orElse: () => limit);
+      final first = blockTops.lastIndexWhere((t) => t <= top + 0.5).clamp(0, blockTops.length);
+      final last = blockTops.lastIndexWhere((t) => t < cut - 0.5);
+      parts.add(
+        _PageContent(
+          chapterIndex: page.chapterIndex,
+          blockStart: page.blockStart + first,
+          blockEnd: page.blockStart + last + 1,
+          top: top == 0 ? 0 : top - blockTops[first],
+          height: isLast ? null : cut - top,
+        ),
+      );
+      if (isLast) return parts;
+      top = cut;
+    }
   }
 
   int _blockHeightCacheKey(
@@ -2977,6 +3120,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             blockStart: p.blockStart,
             blockEnd: p.blockEnd,
             isCover: p.isCover,
+            top: p.top,
+            height: p.height,
             showChapterTitle: identical(p, chapterPages.first),
           ),
         );
@@ -3081,6 +3226,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           ParagraphIndentMode.emptyLine => 0.0,
           ParagraphIndentMode.custom => settings.paragraphFirstLineIndent,
         };
+        final hanging = _hangingPunctuationOffset(block.text, settings.fontSize);
         final bottomPad = settings.paragraphIndentMode == ParagraphIndentMode.emptyLine
             ? ps * 2
             : ps;
@@ -3090,7 +3236,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
               colors,
               width,
               textScaler,
-              firstLineIndent: indent,
+              firstLineIndent: (indent - hanging).clamp(0.0, double.infinity),
             ) +
             bottomPad;
     }
@@ -3141,19 +3287,28 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       textSpan = TextSpan(text: block.text, style: textStyle);
     }
 
+    if (firstLineIndent > 0) {
+      textSpan = TextSpan(
+        children: [
+          WidgetSpan(child: SizedBox(width: firstLineIndent)),
+          textSpan,
+        ],
+      );
+    }
     _reusablePainter
       ..text = textSpan
       ..textDirection = dir
       ..locale = locale
       ..textScaler = textScaler;
-    // A WidgetSpan gives the first rendered line its indentation, but it
-    // cannot be used in a standalone TextPainter. Measuring against the
-    // first-line content width is conservative: it may put a page break a
-    // little earlier, but never lets text overflow a page.
-    final measurementWidth = firstLineIndent > 0
-        ? (maxWidth - firstLineIndent).clamp(1.0, maxWidth)
-        : maxWidth;
-    _reusablePainter.layout(maxWidth: measurementWidth);
+    if (firstLineIndent > 0) {
+      _reusablePainter.setPlaceholderDimensions([
+        PlaceholderDimensions(
+          size: Size(firstLineIndent, 0),
+          alignment: PlaceholderAlignment.bottom,
+        ),
+      ]);
+    }
+    _reusablePainter.layout(maxWidth: maxWidth);
     return _reusablePainter.height;
   }
 
@@ -3259,6 +3414,19 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       );
     }
 
+    final margin = _effectiveMargin(
+      settings,
+      settings.mode,
+      screenWidth: MediaQuery.sizeOf(context).width,
+    );
+    // The side margins are inside the clip: hyphens hang over the text edge.
+    final Widget body = Padding(
+      padding: EdgeInsets.only(left: margin.left, right: margin.right),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: content,
+      ),
+    );
     return SafeArea(
       key: ValueKey('page-$index'),
       top: false,
@@ -3270,20 +3438,24 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           bookTextDirection: _bookTextDirection(widget.metadata),
         ),
         child: Padding(
-          padding: _effectiveMargin(
-            settings,
-            settings.mode,
-            screenWidth: MediaQuery.sizeOf(context).width,
-          ),
-          // Blocks are deliberately kept intact by the paginator. When one
-          // exceeds a small viewport, retain the page boundary and make its
-          // remainder reachable instead of overflowing the PageView.
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: content,
-            ),
-          ),
+          padding: EdgeInsets.only(top: margin.top, bottom: margin.bottom),
+          child: page.top == 0 && page.height == null
+              // A page that is a little taller than measured stays reachable.
+              ? SingleChildScrollView(child: body)
+              : Align(
+                  alignment: Alignment.topCenter,
+                  child: ClipRect(
+                    child: SizedBox(
+                      height: page.height,
+                      child: OverflowBox(
+                        alignment: Alignment.topCenter,
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        child: Transform.translate(offset: Offset(0, -page.top), child: body),
+                      ),
+                    ),
+                  ),
+                ),
         ),
       ),
     );

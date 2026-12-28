@@ -20,51 +20,51 @@ class ChapterSplitRule {
 
   static const List<ChapterSplitRule> presets = [
     ChapterSplitRule(
-      id: 'chinese_standard',
-      name: 'Chinese Standard (第X章)',
-      pattern: r'^第[零一二三四五六七八九十百千万\d]+章',
-      isPreset: true,
-    ),
-    ChapterSplitRule(
-      id: 'chinese_volume',
-      name: 'Chinese Volume (第X卷)',
-      pattern: r'^第[零一二三四五六七八九十百千万\d]+卷',
-      isPreset: true,
-    ),
-    ChapterSplitRule(
       id: 'english_chapter',
-      name: 'English Chapter',
+      name: 'Английские главы: Chapter 1',
       pattern: r'^Chapter\s+\d+',
       isPreset: true,
     ),
     ChapterSplitRule(
       id: 'english_part',
-      name: 'English Part',
+      name: 'Английские части: Part 1',
       pattern: r'^Part\s+\d+',
       isPreset: true,
     ),
     ChapterSplitRule(
       id: 'number_dots',
-      name: 'Number with Dots (1. Title)',
+      name: 'Номер с точкой: 1. Название',
       pattern: r'^\d+\.\s+',
       isPreset: true,
     ),
     ChapterSplitRule(
       id: 'number_dash',
-      name: 'Number with Dash (1 - Title)',
+      name: 'Номер с тире: 1 - Название',
       pattern: r'^\d+\s*[-–—]\s+',
       isPreset: true,
     ),
     ChapterSplitRule(
       id: 'hash_number',
-      name: 'Hash Number (#1 Title)',
+      name: 'Номер с решёткой: #1 Название',
       pattern: r'^#\d+\s+',
       isPreset: true,
     ),
     ChapterSplitRule(
       id: 'separator',
-      name: 'Separator (--- or ===)',
+      name: 'Разделитель: --- или ===',
       pattern: r'^[-=]{3,}\s*$',
+      isPreset: true,
+    ),
+    ChapterSplitRule(
+      id: 'chinese_standard',
+      name: 'Китайские главы: 第1章',
+      pattern: r'^第[零一二三四五六七八九十百千万\d]+章',
+      isPreset: true,
+    ),
+    ChapterSplitRule(
+      id: 'chinese_volume',
+      name: 'Китайские тома: 第1卷',
+      pattern: r'^第[零一二三四五六七八九十百千万\d]+卷',
       isPreset: true,
     ),
   ];
