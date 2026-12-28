@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/platform/adaptive_context.dart';
+import '../../../core/services/opds_service.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/models/search_query.dart';
 import '../../../shared/widgets/book_card.dart';
 import '../../../shared/widgets/book_list_item.dart';
+import '../../catalog/presentation/opds_entry_tile.dart';
 import 'search_controller.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -28,6 +30,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Timer? _genreDebounce;
   Timer? _languageDebounce;
   bool _filtersExpanded = false;
+
+  /// Result sections shown in full.
+  final _expanded = <String>{};
+  static const _collapsedCount = 5;
 
   @override
   void initState() {
@@ -116,6 +122,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchControllerProvider);
+    ref.listen(searchControllerProvider.select((state) => state.lastQuery), (_, _) {
+      setState(_expanded.clear);
+    });
 
     return Scaffold(
       appBar: AppBar(
@@ -200,8 +209,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (state.filters.hasFilters) _buildActiveFilterChips(context, state),
-        if (state.isLoading) const LinearProgressIndicator(),
-        if (state.error != null) _buildErrorCard(context, state),
+        if (state.isSearching) const LinearProgressIndicator(),
+        if (state.allFailed) _buildErrorCard(context, state) else _buildNotes(context, state),
         Expanded(child: _buildResults(context, state)),
       ],
     );
@@ -487,8 +496,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Widget _buildResults(BuildContext context, SearchState state) {
-    if (state.books.isEmpty && state.authors.isEmpty) {
-      if (state.isLoading || state.error != null) return const SizedBox.shrink();
+    if (state.isEmpty) {
+      if (state.isSearching || state.allFailed) return const SizedBox.shrink();
       final searched = _searchController.text.trim().isNotEmpty && state.lastQuery.isNotEmpty;
       if (!searched && state.history.isNotEmpty) return _buildHistory(context, state);
       final theme = Theme.of(context);
@@ -515,24 +524,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           await ref.read(searchControllerProvider.notifier).search(query);
         }
       },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification is ScrollEndNotification &&
-              notification.metrics.pixels >= notification.metrics.maxScrollExtent - 200) {
-            unawaited(ref.read(searchControllerProvider.notifier).loadMore());
-          }
-          return false;
-        },
-        child: ListView.builder(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            MediaQuery.viewPaddingOf(context).bottom + 24,
-          ),
-          itemCount: resultChildren.length,
-          itemBuilder: (context, index) => resultChildren[index],
+      child: ListView.builder(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          8,
+          16,
+          MediaQuery.viewPaddingOf(context).bottom + 24,
         ),
+        itemCount: resultChildren.length,
+        itemBuilder: (context, index) => resultChildren[index],
       ),
     );
   }
@@ -560,21 +560,51 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
   }
 
+  /// Results by source, a few from each, so that a long answer of one source does
+  /// not hide the others.
   List<Widget> _buildResultChildren(BuildContext context, SearchState state) {
-    final children = <Widget>[];
+    final controller = ref.read(searchControllerProvider.notifier);
+    final mainName = ref.watch(opdsCatalogsProvider).first.name;
+    final format = state.filters.format;
 
-    if (state.authors.isNotEmpty) {
-      children.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+    List<T> visible<T>(String section, List<T> items) =>
+        _expanded.contains(section) ? items : items.take(_collapsedCount).toList();
+
+    Widget more(
+      String section,
+      int count, {
+      bool isLoading = false,
+      VoidCallback? loadNext,
+    }) {
+      final isCollapsed = !_expanded.contains(section) && count > _collapsedCount;
+      if (!isCollapsed && loadNext == null) return const SizedBox(height: 8);
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton(
+          onPressed: isCollapsed
+              ? () => setState(() => _expanded.add(section))
+              : isLoading
+              ? null
+              : () {
+                  _expanded.add(section);
+                  loadNext!();
+                },
           child: Text(
-            'Авторы',
-            style: Theme.of(context).textTheme.titleMedium,
+            isCollapsed
+                ? 'Показать ещё ${count - _collapsedCount}'
+                : isLoading
+                ? 'Загрузка…'
+                : 'Загрузить ещё',
           ),
         ),
       );
-      for (final author in state.authors) {
-        children.add(
+    }
+
+    final books = visible('main', state.books);
+    return [
+      if (state.authors.isNotEmpty) ...[
+        _sectionTitle(context, 'Авторы'),
+        for (final author in visible('authors', state.authors))
           Material(
             type: MaterialType.transparency,
             child: ListTile(
@@ -585,38 +615,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ),
               title: Text(author.name),
+              subtitle: Text(mainName),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => unawaited(context.push('/author/${author.id}')),
             ),
           ),
-        );
-      }
-      children.add(const SizedBox(height: 8));
-    }
-
-    if (state.books.isNotEmpty) {
-      if (state.authors.isNotEmpty) {
-        children.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              'Книги',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-        );
-      }
-      if (context.isCompact) {
-        for (final book in state.books) {
-          children.add(
+        more('authors', state.authors.length),
+      ],
+      if (state.books.isNotEmpty) ...[
+        _sectionTitle(context, mainName),
+        if (context.isCompact)
+          for (final book in books)
             BookListItem(
               book: book,
+              sourceName: mainName,
               onTap: () => unawaited(context.push('/reader/${book.id}')),
-            ),
-          );
-        }
-      } else {
-        children.add(
+            )
+        else
           GridView.builder(
             padding: EdgeInsets.zero,
             shrinkWrap: true,
@@ -627,37 +642,103 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               crossAxisSpacing: 16,
               childAspectRatio: 0.54,
             ),
-            itemCount: state.books.length,
+            itemCount: books.length,
             itemBuilder: (context, index) {
-              final book = state.books[index];
+              final book = books[index];
               return BookCard(
                 key: ValueKey(book.id),
                 book: book,
+                sourceName: mainName,
                 onTap: () => unawaited(context.push('/reader/${book.id}')),
               );
             },
           ),
-        );
-      }
-      if (state.hasMore) {
-        children.add(
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        );
-      }
-    }
-
-    if (state.isLoading && state.books.isEmpty && state.authors.isEmpty) {
-      children.add(
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator()),
+        more(
+          'main',
+          state.books.length,
+          isLoading: state.isLoading,
+          loadNext: state.hasMore ? () => unawaited(controller.loadMore()) : null,
         ),
-      );
-    }
+      ],
+      for (final (index, results) in state.catalogs.indexed)
+        if (_withFormat(results.entries, format) case final entries when entries.isNotEmpty) ...[
+          _sectionTitle(context, results.catalog.name),
+          for (final entry in visible('$index', entries))
+            Material(
+              type: MaterialType.transparency,
+              child: OpdsEntryTile(
+                entry: entry,
+                sourceName: results.catalog.name,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                onOpenSection: (title, url) =>
+                    unawaited(context.push('/opds', extra: (title: title, url: url))),
+              ),
+            ),
+          more(
+            '$index',
+            entries.length,
+            isLoading: results.isLoading,
+            loadNext: results.nextUrl == null
+                ? null
+                : () => unawaited(controller.loadMoreFromCatalog(index)),
+          ),
+        ],
+    ];
+  }
 
-    return children;
+  Widget _sectionTitle(BuildContext context, String title) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+    ),
+  );
+
+  /// Entries without a file stay: their formats are known only on their page.
+  List<OpdsEntry> _withFormat(List<OpdsEntry> entries, BookFormat? format) => format == null
+      ? entries
+      : entries
+            .where((entry) => entry.downloads.isEmpty || entry.downloads.containsKey(format))
+            .toList();
+
+  /// Which sources did not answer and which filters only the main one knows.
+  Widget _buildNotes(BuildContext context, SearchState state) {
+    final mainName = ref.watch(opdsCatalogsProvider).first.name;
+    final failed = [
+      if (state.error != null) mainName,
+      for (final results in state.catalogs)
+        if (results.failed) results.catalog.name,
+    ];
+    final filters = state.filters;
+    final hasMainOnlyFilters =
+        filters.genre != null ||
+        filters.language != null ||
+        filters.dateFrom != null ||
+        filters.dateTo != null;
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (failed.isNotEmpty)
+            Row(
+              children: [
+                Expanded(child: Text('Не ответили: ${failed.join(', ')}', style: style)),
+                TextButton(
+                  onPressed: () => unawaited(
+                    ref.read(searchControllerProvider.notifier).search(state.lastQuery),
+                  ),
+                  child: const Text('Повторить'),
+                ),
+              ],
+            ),
+          if (hasMainOnlyFilters && state.catalogs.any((results) => results.entries.isNotEmpty))
+            Text('Жанр, язык и дата учитываются только на «$mainName»', style: style),
+        ],
+      ),
+    );
   }
 }

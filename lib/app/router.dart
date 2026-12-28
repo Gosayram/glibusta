@@ -146,7 +146,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/opds',
         name: 'opds',
         parentNavigatorKey: rootNavigatorKey,
-        builder: (BuildContext context, GoRouterState state) => const OpdsCatalogScreen(),
+        builder: (BuildContext context, GoRouterState state) => OpdsCatalogScreen(
+          section: state.extra as OpdsSection?,
+        ),
       ),
       GoRoute(
         path: '/settings/diagnostics',

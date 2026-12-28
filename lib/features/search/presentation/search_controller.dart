@@ -181,12 +181,14 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
     final token = _catalogToken;
     final results = state.catalogs[index];
     final nextUrl = results.nextUrl;
+    final query = state.lastQuery;
     if (token == null || nextUrl == null || results.isLoading) return;
     _setCatalog(index, results.copyWith(isLoading: true, failed: false));
     await _loadCatalog(
       index,
       token,
-      (service, cancel) => service.fetchFeed(nextUrl, cancelToken: cancel),
+      (service, cancel) async =>
+          onlyMatching(await service.fetchFeed(nextUrl, cancelToken: cancel), query),
     );
   }
 
@@ -210,7 +212,10 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
       requestToken.cancel();
       // Only the number and the kind of error: the text may contain the address.
       if (!searchToken.isCancelled) {
-        _logger.warning('Catalogue ${index + 1} failed: ${e.runtimeType}', name: 'Search');
+        final reason = e is DioException
+            ? '${e.type.name} ${e.response?.statusCode ?? e.error.runtimeType}'
+            : '${e.runtimeType}';
+        _logger.warning('Catalogue ${index + 1} failed: $reason', name: 'Search');
       }
     }
     if (searchToken.isCancelled || !ref.mounted) return;

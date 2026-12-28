@@ -65,6 +65,32 @@ void main() {
     expect(noFile.coverUrl, isNull);
   });
 
+  test('answer to a search: entries that do not match the query are dropped', () {
+    const file = {BookFormat.fb2: 'https://lib.example/1'};
+    const feed = OpdsFeed(
+      nextUrl: 'https://lib.example/?page=2',
+      entries: [
+        OpdsEntry(title: 'Война и мир', author: 'Лев Толстой', downloads: file),
+        OpdsEntry(title: 'Рассказы Толстого', downloads: file),
+        OpdsEntry(title: 'Новинка недели', author: 'Другой Автор', downloads: file),
+        OpdsEntry(title: 'Ничего не найдено'),
+        OpdsEntry(
+          title: 'Поиск авторов',
+          sectionUrl: 'https://lib.example/authors?q=%D1%82%D0%BE%D0%BB%D1%81%D1%82%D0%BE%D0%B9',
+        ),
+      ],
+    );
+
+    final found = onlyMatching(feed, 'толстой');
+
+    expect(found.entries.map((entry) => entry.title), [
+      'Война и мир',
+      'Рассказы Толстого',
+      'Поиск авторов',
+    ]);
+    expect(found.nextUrl, feed.nextUrl);
+  });
+
   group('library site without OPDS', () {
     const menu =
         '<html><a href="/genre/7">Фантастика</a><a href="/genre/1">Триллер</a>'

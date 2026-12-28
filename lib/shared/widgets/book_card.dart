@@ -15,6 +15,9 @@ import 'book_cover_image.dart';
 class BookCard extends StatefulWidget {
   final Book book;
 
+  /// Site the book was found on, where results of several sites are in one list.
+  final String? sourceName;
+
   /// Off where one book can be on the screen twice.
   final bool useHero;
   final bool? isDownloaded;
@@ -28,6 +31,7 @@ class BookCard extends StatefulWidget {
     super.key,
     this.useHero = true,
     required this.book,
+    this.sourceName,
     this.isDownloaded,
     this.progress,
     this.onTap,
@@ -78,7 +82,8 @@ class _BookCardState extends State<BookCard> {
       child: Semantics(
         label:
             'Книга: ${widget.book.title.isEmpty ? 'Без названия' : widget.book.title}'
-            '${author.isNotEmpty ? ', $author' : ''}',
+            '${author.isNotEmpty ? ', $author' : ''}'
+            '${widget.sourceName == null ? '' : ', ${widget.sourceName}'}',
         button: true,
         child: Focus(
           focusNode: _focusNode,
@@ -181,7 +186,11 @@ class _BookCardState extends State<BookCard> {
                           ),
                           Flexible(
                             child: Text(
-                              [if (author.isNotEmpty) author, ?format].join(' · '),
+                              [
+                                ?widget.sourceName,
+                                if (author.isNotEmpty) author,
+                                ?format,
+                              ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(

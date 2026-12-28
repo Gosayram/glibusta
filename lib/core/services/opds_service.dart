@@ -293,6 +293,39 @@ String? _resolveTemplate(String feedUrl, String href) => _resolve(
 String searchUrl(String template, String query) =>
     template.replaceAll('{searchTerms}', Uri.encodeQueryComponent(query));
 
+/// The answer to [query] without entries that have nothing to do with it: some
+/// catalogues give their newest books when they find nothing or ignore the query.
+OpdsFeed onlyMatching(OpdsFeed feed, String query) {
+  List<String> words(String text) => text
+      .toLowerCase()
+      .replaceAll('ё', 'е')
+      .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+      .where((word) => word.isNotEmpty)
+      .toList();
+
+  final all = words(query);
+  final long = all.where((word) => word.length > 2).toList();
+  // Without the last letters, so that other word endings match too.
+  final stems = [
+    for (final word in long.isEmpty ? all : long)
+      if (word.length > 5) word.substring(0, word.length - 2) else word,
+  ];
+  final encoded = Uri.encodeQueryComponent(query);
+
+  bool matches(OpdsEntry entry) {
+    final section = entry.sectionUrl;
+    if (entry.downloads.isEmpty && section == null) return false;
+    // «Authors», «Books»: the same search in one section of the catalogue.
+    if (section != null && (section.contains(encoded) || section.contains(Uri.encodeFull(query)))) {
+      return true;
+    }
+    final found = words('${entry.title} ${entry.author ?? ''}');
+    return stems.any((stem) => found.any((word) => word.startsWith(stem)));
+  }
+
+  return OpdsFeed(entries: feed.entries.where(matches).toList(), nextUrl: feed.nextUrl);
+}
+
 class OpdsService {
   OpdsService(this._dio);
 
@@ -319,7 +352,29 @@ class OpdsService {
       rethrow;
     }
     if (template == null || (cancelToken?.isCancelled ?? false)) return null;
-    return fetchFeed(searchUrl(template, query), cancelToken: cancelToken);
+    final feed = onlyMatching(
+      await fetchFeed(searchUrl(template, query), cancelToken: cancelToken),
+      query,
+    );
+    // Some catalogues answer with «Authors» and «Books» instead of the books.
+    final books = feed.entries.length > 3
+        ? null
+        : feed.entries
+              .where(
+                (entry) =>
+                    entry.sectionUrl != null &&
+                    RegExp('книг|book', caseSensitive: false).hasMatch(entry.title),
+              )
+              .firstOrNull;
+    if (books == null || feed.entries.any((entry) => entry.downloads.isNotEmpty)) return feed;
+    final found = onlyMatching(
+      await fetchFeed(books.sectionUrl!, cancelToken: cancelToken),
+      query,
+    );
+    return OpdsFeed(
+      entries: [...found.entries, ...feed.entries.where((entry) => entry != books)],
+      nextUrl: found.nextUrl,
+    );
   }
 
   /// The search address of [feed], or null when the catalogue has no search.

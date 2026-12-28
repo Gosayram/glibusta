@@ -1,23 +1,25 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../core/logging/app_logger.dart';
 import '../../../core/services/opds_service.dart';
 import '../../../l10n/generated/app_localizations.dart';
-import '../../../shared/models/book.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
-import '../../book_details/presentation/widgets/format_selection_sheet.dart';
-import '../../downloads/presentation/download_queue.dart';
 import '../../settings/presentation/settings_group.dart';
+import 'opds_entry_tile.dart';
+
+/// A page of a catalogue: its title and address.
+typedef OpdsSection = ({String title, String url});
 
 class OpdsCatalogScreen extends ConsumerStatefulWidget {
-  const OpdsCatalogScreen({super.key});
+  const OpdsCatalogScreen({super.key, this.section});
+
+  /// Opened at once instead of the list of catalogues.
+  final OpdsSection? section;
 
   @override
   ConsumerState<OpdsCatalogScreen> createState() => _OpdsCatalogScreenState();
@@ -39,6 +41,16 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
   final _searchController = TextEditingController();
   final _pages = <_Page>[];
   String? _searchTemplate;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.section case (:final title, :final url)) {
+      final page = _Page(title, url)..isLoading = true;
+      _pages.add(page);
+      unawaited(_load(page, url));
+    }
+  }
 
   @override
   void dispose() {
@@ -97,41 +109,13 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
     _open('Поиск: ${query.trim()}', searchUrl(template, query.trim()));
   }
 
-  Future<void> _download(OpdsEntry entry) async {
-    final format = entry.downloads.length == 1
-        ? entry.downloads.keys.first
-        : await showModalBottomSheet<BookFormat>(
-            context: context,
-            isScrollControlled: true,
-            builder: (_) => FormatSelectionSheet(
-              bookTitle: entry.title,
-              formats: entry.downloads.keys.toList(),
-            ),
-          );
-    if (format == null) return;
-    final url = entry.downloads[format]!;
-    try {
-      await ref
-          .read(downloadQueueProvider)
-          .enqueue(
-            bookId: const Uuid().v5(Namespace.url.value, url),
-            bookTitle: entry.title,
-            format: format,
-            sourceUrl: url,
-          );
-      unawaited(SmartDialog.showToast('Загрузка: ${entry.title}'));
-    } on Object {
-      unawaited(SmartDialog.showToast('Не удалось начать загрузку'));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final page = _pages.lastOrNull;
 
     return PopScope(
-      canPop: page == null,
+      canPop: _pages.length <= (widget.section == null ? 0 : 1),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) setState(_pages.removeLast);
       },
@@ -242,7 +226,9 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
       padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
       itemCount: entries.length + (nextUrl == null ? 0 : 1),
       itemBuilder: (context, index) {
-        if (index < entries.length) return _buildEntry(entries[index]);
+        if (index < entries.length) {
+          return OpdsEntryTile(entry: entries[index], onOpenSection: _open);
+        }
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -255,51 +241,6 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildEntry(OpdsEntry entry) {
-    final sectionUrl = entry.sectionUrl;
-    final isBook = entry.downloads.isNotEmpty;
-    final placeholder = Icon(sectionUrl == null ? Icons.menu_book_outlined : Icons.folder_outlined);
-    final details = [
-      ?entry.author,
-      if (isBook)
-        entry.downloads.keys.map((format) => format.name.toUpperCase()).join(', ')
-      else if (sectionUrl == null)
-        'нет подходящего файла',
-    ].join(' · ');
-
-    return ListTile(
-      leading: SizedBox(
-        width: 40,
-        height: 56,
-        child: entry.coverUrl == null
-            ? placeholder
-            : ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: CachedNetworkImage(
-                  imageUrl: entry.coverUrl!,
-                  fit: BoxFit.cover,
-                  placeholder: (_, _) => placeholder,
-                  errorWidget: (_, _, _) => placeholder,
-                ),
-              ),
-      ),
-      title: Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: details.isEmpty
-          ? null
-          : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: isBook
-          ? const Icon(Icons.download)
-          : sectionUrl == null
-          ? null
-          : const Icon(Icons.chevron_right),
-      onTap: isBook
-          ? () => unawaited(_download(entry))
-          : sectionUrl == null
-          ? null
-          : () => _open(entry.title, sectionUrl),
     );
   }
 
