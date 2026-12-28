@@ -117,7 +117,6 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
 
   Future<void> _scanLibrary() async {
     try {
-      await _ensureStoragePermission();
       final scanner = ref.read(libraryScannerProvider);
       await scanner.scanLazy();
       if (mounted) {
@@ -126,23 +125,6 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
     } on Object catch (error, stackTrace) {
       AppLogger().warning(
         'Initial library scan failed: $error',
-        name: 'App',
-        error: error,
-        st: stackTrace,
-      );
-    }
-  }
-
-  Future<void> _ensureStoragePermission() async {
-    try {
-      final granted = await _platform.invokeMethod<bool>('checkStoragePermission');
-      if (granted == true) return;
-      await _platform.invokeMethod<bool>('requestStoragePermission');
-    } on MissingPluginException {
-      // Not on Android — ignore.
-    } on PlatformException catch (error, stackTrace) {
-      AppLogger().warning(
-        'Storage permission channel failed: ${error.message}',
         name: 'App',
         error: error,
         st: stackTrace,
