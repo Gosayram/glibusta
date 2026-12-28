@@ -1129,17 +1129,11 @@ class _HighlightPickerSheetState extends State<_HighlightPickerSheet> {
             subtitle: Text('Выберите цвет и стиль для сохранения фрагмента'),
           ),
           for (final _HighlightColor color in _highlightColors)
-            Semantics(
-              label: 'Цвет выделения: ${color.name}',
-              button: true,
-              child: ExcludeSemantics(
-                child: ListTile(
-                  leading: CircleAvatar(backgroundColor: color.value),
-                  title: Text(color.name),
-                  onTap: () => Navigator.of(context).pop(
-                    (color, _selectedDecoration),
-                  ),
-                ),
+            ListTile(
+              leading: CircleAvatar(backgroundColor: color.value),
+              title: Text(color.name, semanticsLabel: 'Цвет выделения: ${color.name}'),
+              onTap: () => Navigator.of(context).pop(
+                (color, _selectedDecoration),
               ),
             ),
           const Divider(),

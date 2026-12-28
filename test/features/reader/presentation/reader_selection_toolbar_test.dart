@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -349,6 +351,13 @@ void main() {
     expect(find.text('Зелёный'), findsOneWidget);
     await tester.ensureVisible(find.text('Синий'));
     expect(find.bySemanticsLabel('Цвет выделения: Синий'), findsOneWidget);
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Цвет выделения: Синий'))
+          .getSemanticsData()
+          .hasAction(SemanticsAction.tap),
+      isTrue,
+    );
     semantics.dispose();
   });
 }
