@@ -779,16 +779,16 @@ Widget _buildChapterTitle(
   TextAlign align,
   double paragraphSpacing,
 ) {
-  final isDark = ctx.brightness == Brightness.dark;
-  final bannerBg = isDark ? Colors.white.withValues(alpha: 0.08) : Colors.grey.shade100;
-  final borderColor = isDark ? Colors.white.withValues(alpha: 0.12) : Colors.grey.shade300;
+  // From the text color, so that it fits every page color.
+  final ink = baseStyle.color ?? Colors.black;
   return Container(
+    width: double.infinity,
     margin: EdgeInsets.only(bottom: paragraphSpacing * 2),
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     decoration: BoxDecoration(
-      color: bannerBg,
+      color: ink.withValues(alpha: 0.06),
       borderRadius: BorderRadius.circular(8),
-      border: Border(bottom: BorderSide(color: borderColor)),
+      border: Border(bottom: BorderSide(color: ink.withValues(alpha: 0.12))),
     ),
     child: Semantics(
       header: true,
