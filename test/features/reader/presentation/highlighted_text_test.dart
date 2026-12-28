@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
@@ -44,6 +45,53 @@ void main() {
     expect(left(1), 30);
     final secondLine = paragraph.getPositionForOffset(const Offset(0, 30)).offset;
     expect(left(secondLine), 0);
+  });
+
+  testWidgets('a highlight keeps italics and links of the paragraph', (tester) async {
+    final link = TapGestureRecognizer();
+    addTearDown(link.dispose);
+    const italic = TextStyle(fontStyle: FontStyle.italic);
+    const underlined = TextStyle(decoration: TextDecoration.underline);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HighlightedText(
+          text: 'plain italic link',
+          style: const TextStyle(),
+          textAlign: TextAlign.start,
+          spans: [
+            const TextSpan(text: 'plain ', style: TextStyle()),
+            const TextSpan(text: 'italic ', style: italic),
+            TextSpan(text: 'link', style: underlined, recognizer: link),
+          ],
+          highlights: [
+            TextHighlight(
+              id: 'h',
+              bookId: 'b',
+              chapterId: 'c',
+              chapterIndex: 0,
+              blockIndex: 0,
+              startOffset: 9,
+              endOffset: 15,
+              selectedText: 'lic li',
+              color: 'pink',
+              decoration: 'none',
+              isOrphaned: false,
+              createdAt: DateTime.utc(2026),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final parts = <TextSpan>[];
+    tester.renderObject<RenderParagraph>(find.byType(RichText)).text.visitChildren((span) {
+      if (span is TextSpan && span.text != null) parts.add(span);
+      return true;
+    });
+    expect(parts.map((part) => part.text), ['plain ', 'ita', 'lic ', 'li', 'nk']);
+    expect(parts[2].style!.fontStyle, FontStyle.italic);
+    expect(parts[3].style!.decoration, TextDecoration.underline);
+    expect(parts[3].recognizer, link);
   });
 
   testWidgets('lays out a Persian selection using RTL geometry', (tester) async {

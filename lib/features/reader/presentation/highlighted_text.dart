@@ -13,6 +13,7 @@ class HighlightedText extends StatefulWidget {
     required this.style,
     required this.textAlign,
     required this.highlights,
+    this.spans,
     this.firstLineIndent = 0,
     super.key,
   });
@@ -21,6 +22,9 @@ class HighlightedText extends StatefulWidget {
   final TextStyle style;
   final TextAlign textAlign;
   final List<TextHighlight> highlights;
+
+  /// [text] in parts with their own style and links; together they give [text].
+  final List<TextSpan>? spans;
   final double firstLineIndent;
 
   @override
@@ -45,7 +49,8 @@ class _HighlightedTextState extends State<HighlightedText> {
   @override
   void didUpdateWidget(covariant HighlightedText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.text != oldWidget.text ||
+    if (widget.spans != oldWidget.spans ||
+        widget.text != oldWidget.text ||
         widget.style != oldWidget.style ||
         widget.textAlign != oldWidget.textAlign ||
         widget.firstLineIndent != oldWidget.firstLineIndent ||
@@ -91,6 +96,34 @@ class _HighlightedTextState extends State<HighlightedText> {
     );
   }
 
+  List<TextSpan> get _parts => widget.spans ?? [TextSpan(text: widget.text, style: widget.style)];
+
+  /// The letters from [start] to [end], with [decoration] added to their own style.
+  List<TextSpan> _slice(int start, int end, [TextDecoration? decoration]) {
+    final result = <TextSpan>[];
+    var offset = 0;
+    for (final part in _parts) {
+      final text = part.text ?? '';
+      final from = (start - offset).clamp(0, text.length);
+      final to = (end - offset).clamp(0, text.length);
+      offset += text.length;
+      if (from == to) continue;
+      final own = part.style?.decoration;
+      result.add(
+        TextSpan(
+          text: text.substring(from, to),
+          style: decoration == null
+              ? part.style
+              : part.style?.copyWith(
+                  decoration: own == null ? decoration : TextDecoration.combine([own, decoration]),
+                ),
+          recognizer: part.recognizer,
+        ),
+      );
+    }
+    return result;
+  }
+
   /// Takes one character of the text, see [_HighlightBlockPainter.textStart].
   InlineSpan get _indent => WidgetSpan(child: SizedBox(width: widget.firstLineIndent));
 
@@ -113,19 +146,14 @@ class _HighlightedTextState extends State<HighlightedText> {
       final end = h.endOffset.clamp(start, widget.text.length);
       if (start == end) continue;
       if (start > current) {
-        spans.add(TextSpan(text: widget.text.substring(current, start), style: widget.style));
+        spans.addAll(_slice(current, start));
       }
       final deco = HighlightDecoration.fromDbValue(h.decoration);
-      spans.add(
-        TextSpan(
-          text: widget.text.substring(start, end),
-          style: widget.style.copyWith(decoration: deco.toTextDecoration()),
-        ),
-      );
+      spans.addAll(_slice(start, end, deco.toTextDecoration()));
       current = end;
     }
     if (current < widget.text.length) {
-      spans.add(TextSpan(text: widget.text.substring(current), style: widget.style));
+      spans.addAll(_slice(current, widget.text.length));
     }
 
     return Text.rich(
@@ -148,7 +176,7 @@ class _HighlightedTextState extends State<HighlightedText> {
       text: TextSpan(
         children: [
           if (hasIndent) _indent,
-          TextSpan(text: widget.text, style: widget.style),
+          ..._parts,
         ],
       ),
       textDirection: textDirection,

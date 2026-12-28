@@ -742,6 +742,7 @@ Widget _buildReaderBlock(
                 style: effectiveStyle,
                 textAlign: effectiveAlign,
                 highlights: blockHighlights,
+                spans: _highlightableSpans(ctx, block, effectiveStyle),
                 firstLineIndent: effectiveIndent,
               )
             : _readerHighlightedText(
@@ -1004,7 +1005,15 @@ List<InlineSpan> _readerRichTextSpans(
       // Pagination only needs the text metrics, so retain the smaller glyphs
       // while omitting the visual baseline translation used by the renderer.
       if (forMeasurement) {
-        spans.add(TextSpan(text: span.text, style: supStyle));
+        spans.add(
+          TextSpan(
+            text: span.text,
+            style: supStyle,
+            recognizer: span.href == null || onLinkTap == null
+                ? null
+                : (TapGestureRecognizer()..onTap = () => onLinkTap(span.href!)),
+          ),
+        );
         continue;
       }
       if (span.href != null && onLinkTap != null) {
@@ -1056,6 +1065,22 @@ List<InlineSpan> _readerRichTextSpans(
     }
   }
   return spans;
+}
+
+/// Styled parts of a paragraph with highlights. Highlights count letters, so
+/// superscripts stay text here: smaller, but not raised.
+List<TextSpan>? _highlightableSpans(ReaderCtx ctx, ReaderBlock block, TextStyle style) {
+  final richSpans = block.richSpans;
+  if (richSpans == null || richSpans.isEmpty) return null;
+  final spans = _readerRichTextSpans(
+    richSpans,
+    style,
+    ctx.linkColor,
+    onLinkTap: ctx.onLinkTap,
+    forMeasurement: true,
+    applyBookColors: _applyBookColors(ctx.settings, ctx.brightness),
+  ).cast<TextSpan>();
+  return spans.map((span) => span.text).join() == block.text ? spans : null;
 }
 
 bool _applyBookColors(ReaderSettings settings, Brightness brightness) {
