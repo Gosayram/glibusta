@@ -20,6 +20,9 @@ Future<void> main() async {
     // Async errors go to PlatformDispatcher.onError, set up by AppBootstrap.
     appRunner: () => runApp(
       ProviderScope(
+        // The HTTP layer has already tried every mirror. Riverpod's own retries hide the
+        // error behind a loading screen for minutes; screens have a retry button.
+        retry: (_, _) => null,
         overrides: [
           readerTelemetryProvider.overrideWithValue(
             ReaderTelemetry(AppBootstrap.prefs, AppLogger()),
