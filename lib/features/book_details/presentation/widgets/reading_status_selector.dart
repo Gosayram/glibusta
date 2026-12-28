@@ -45,18 +45,16 @@ class ReadingStatusSelector extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              for (var i = 0; i < statuses.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: _StatusChip(
-                    status: statuses[i],
-                    isSelected: currentStatus == statuses[i],
-                    onTap: () => _updateStatus(context, ref, statuses[i]),
-                  ),
+              for (final status in statuses)
+                _StatusChip(
+                  status: status,
+                  isSelected: currentStatus == status,
+                  onTap: () => _updateStatus(context, ref, status),
                 ),
-              ],
             ],
           ),
         ],
@@ -70,7 +68,11 @@ class ReadingStatusSelector extends ConsumerWidget {
       db.bookDao
           .updateReadingStatus(bookId, status.name)
           .then(
-            (_) {
+            (updated) {
+              if (updated == 0) {
+                unawaited(SmartDialog.showToast('Сначала скачайте книгу'));
+                return;
+              }
               ref.invalidate(savedBookProvider(bookId));
               ref.invalidate(libraryBooksProvider);
               unawaited(SmartDialog.showToast('Статус: ${status.label}'));
@@ -110,9 +112,9 @@ class _StatusChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 _statusIcon(status),

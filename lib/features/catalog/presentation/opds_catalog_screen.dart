@@ -267,7 +267,7 @@ class _OpdsCatalogScreenState extends ConsumerState<OpdsCatalogScreen> {
       if (isBook)
         entry.downloads.keys.map((format) => format.name.toUpperCase()).join(', ')
       else if (sectionUrl == null)
-        'файла нет',
+        'нет подходящего файла',
     ].join(' · ');
 
     return ListTile(

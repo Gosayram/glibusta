@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formats/format_capability.dart';
@@ -28,7 +27,9 @@ class BottomActionBar extends ConsumerWidget {
     final downloadState =
         downloadStateAsync.whenOrNull(data: (s) => s) ?? BookDownloadState.notDownloaded;
     final isDownloading = downloadState == BookDownloadState.downloading;
-    final isDownloaded = downloadState == BookDownloadState.downloaded;
+    final saved = ref.watch(savedBookProvider(book.id)).value;
+    final isDownloaded =
+        downloadState == BookDownloadState.downloaded || (saved != null && saved.deletedAt == null);
     final hasFormats = details.availableFormats.isNotEmpty;
     final bestFormat = book.availableFormats.isNotEmpty
         ? book.availableFormats.first
@@ -61,28 +62,24 @@ class BottomActionBar extends ConsumerWidget {
                 label: Text(readLabel),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: isDownloaded
-                  ? OutlinedButton.icon(
-                      onPressed: () => unawaited(context.push('/reader/${book.id}')),
-                      icon: Icon(isDocumentOnly ? Icons.description : Icons.play_arrow),
-                      label: Text(isDocumentOnly ? 'Открыть документ' : 'Открыть'),
-                    )
-                  : OutlinedButton.icon(
-                      onPressed: hasFormats && !isDownloading
-                          ? () => _startDownload(context, ref, book, details)
-                          : null,
-                      icon: isDownloading
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.download),
-                      label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
-                    ),
-            ),
+            if (!isDownloaded) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: hasFormats && !isDownloading
+                      ? () => _startDownload(context, ref, book, details)
+                      : null,
+                  icon: isDownloading
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.download),
+                  label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
+                ),
+              ),
+            ],
           ],
         ),
       ),

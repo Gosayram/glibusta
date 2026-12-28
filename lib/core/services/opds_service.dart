@@ -133,7 +133,9 @@ OpdsFeed parseHtmlLibrary(String body, String pageUrl) {
   for (final link in document.querySelectorAll('a[href*="/download/"]')) {
     final url = _resolve(pageUrl, link.attributes['href']!);
     final format = BookFormat.values.asNameMap()[url?.split('/').last];
-    if (url != null && format != null) downloads.putIfAbsent(format, () => url);
+    if (url != null && format != null && format != BookFormat.pdf) {
+      downloads.putIfAbsent(format, () => url);
+    }
   }
   if (downloads.isNotEmpty) {
     final cover = document.querySelector('img[src*="/cover."]')?.attributes['src'];
@@ -241,6 +243,7 @@ OpdsEntry _parseEntry(XmlElement entry, String feedUrl) {
   );
 }
 
+/// PDF is left out: the library does not import it yet.
 BookFormat? _formatForMime(String type) {
   const formats = {
     'fb2': BookFormat.fb2,
@@ -248,7 +251,6 @@ BookFormat? _formatForMime(String type) {
     'epub': BookFormat.epub,
     'mobi': BookFormat.mobi,
     'azw3': BookFormat.azw3,
-    'pdf': BookFormat.pdf,
     'djvu': BookFormat.djvu,
     'rtf': BookFormat.rtf,
     'text/plain': BookFormat.txt,

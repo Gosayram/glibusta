@@ -68,13 +68,13 @@ class BookDetailsScreen extends ConsumerWidget {
             ),
           ),
         ),
-        error: (Object e, _) => Center(
+        error: (_, _) => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.error_outline, size: 64),
               const SizedBox(height: 16),
-              Text('Ошибка загрузки: $e'),
+              const Text('Не удалось загрузить страницу книги'),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () => ref.invalidate(bookDetailsProvider(bookId)),
@@ -99,7 +99,7 @@ class BookDetailsContent extends ConsumerStatefulWidget {
 }
 
 class BookDetailsContentState extends ConsumerState<BookDetailsContent>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   TabController? _tabController;
   int _lastTabCount = 0;
 
@@ -149,8 +149,11 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
       tabViews.add(_QuotesTab(bookId: widget.bookId));
     }
 
-    tabs.add(const Tab(text: 'Комментарии'));
-    tabViews.add(_CommentsTab(bookId: widget.bookId));
+    // Comments live on the site; a library book has none.
+    if (ref.watch(savedBookProvider(widget.bookId)).value == null) {
+      tabs.add(const Tab(text: 'Комментарии'));
+      tabViews.add(_CommentsTab(bookId: widget.bookId));
+    }
 
     final tabCount = tabs.length;
     if (tabCount != _lastTabCount) {

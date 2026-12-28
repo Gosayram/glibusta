@@ -152,7 +152,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   ),
                   _QuickAccessTile(
                     icon: Icons.public,
-                    label: 'OPDS',
+                    label: 'Каталоги',
                     onTap: () => context.push('/opds'),
                   ),
                 ],

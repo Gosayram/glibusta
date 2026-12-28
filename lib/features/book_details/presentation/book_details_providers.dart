@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/tables.dart';
 import '../../../shared/models/download_task.dart';
+import '../../library/data/book_repository_impl.dart';
 import '../../reader/data/book_open_service.dart';
 import '../../reader/data/parsers/normalized_book.dart';
 import '../../search/data/composite_source.dart';
@@ -12,6 +13,16 @@ final bookDetailsProvider = FutureProvider.autoDispose.family<BookDetails, Strin
   ref,
   bookId,
 ) async {
+  // A library book has everything on the device, and no site knows its id.
+  final saved = await ref.watch(bookRepositoryProvider).getBookById(bookId);
+  if (saved != null) {
+    return BookDetails(
+      book: saved,
+      description: saved.description,
+      availableFormats: saved.availableFormats,
+      downloadUrls: const [],
+    );
+  }
   final source = ref.watch(bookSourceProvider);
   return source.getBookDetails(bookId);
 });

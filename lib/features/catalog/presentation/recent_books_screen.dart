@@ -18,7 +18,7 @@ class RecentBooksScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final asyncBooks = ref.watch(recentBooksProvider);
     return Scaffold(
-      appBar: AdaptiveAppBar(title: Text(l10n.recentlyAdded)),
+      appBar: const AdaptiveAppBar(title: Text('Новинки')),
       body: asyncBooks.when(
         data: (RecentBooksResponse response) {
           if (response.books.isEmpty) {
