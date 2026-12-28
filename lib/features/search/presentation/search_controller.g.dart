@@ -41,7 +41,7 @@ final class SearchControllerNotifierProvider
   }
 }
 
-String _$searchControllerNotifierHash() => r'0361ded8d85074e57824e4d9ad564c82cdd405fb';
+String _$searchControllerNotifierHash() => r'b8a606e9f902aa2198d36c3844eeaadaa287eda8';
 
 abstract class _$SearchControllerNotifier extends $Notifier<SearchState> {
   SearchState build();

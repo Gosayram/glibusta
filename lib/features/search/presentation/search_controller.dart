@@ -8,6 +8,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/http/http_client.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/services/opds_service.dart';
+import '../../../core/theme/app_duration.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/models/search_query.dart';
 import '../data/composite_source.dart';
@@ -20,6 +22,7 @@ part 'search_controller.freezed.dart';
 class SearchControllerNotifier extends _$SearchControllerNotifier {
   CancelToken? _currentToken;
   CancelToken? _authorToken;
+  CancelToken? _catalogToken;
   var _requestGeneration = 0;
   AppLogger get _logger => ref.read(appLoggerProvider);
 
@@ -30,6 +33,8 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
       _currentToken = null;
       _authorToken?.cancel();
       _authorToken = null;
+      _catalogToken?.cancel();
+      _catalogToken = null;
     });
     return const SearchState();
   }
@@ -52,13 +57,16 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
     final generation = ++_requestGeneration;
     _currentToken = CancelToken();
     _authorToken = CancelToken();
-    final localAuthorToken = _authorToken;
     state = state.copyWith(
       isLoading: true,
       lastQuery: normalized,
       error: null,
     );
+    await (_searchMainSource(normalized, generation), _searchCatalogs(normalized)).wait;
+  }
 
+  Future<void> _searchMainSource(String normalized, int generation) async {
+    final localAuthorToken = _authorToken;
     final searchQuery = SearchQuery(
       query: normalized,
       filters: state.filters,
@@ -138,16 +146,7 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
         error: bookError != null && bookResult.books.isEmpty ? bookError.toString() : null,
       );
       if (bookResult.books.isNotEmpty || authorResult.authors.isNotEmpty) {
-        try {
-          await _rememberSearch(normalized);
-        } on Object catch (e, st) {
-          _logger.warning(
-            'Failed to save search history: $e',
-            name: 'Search',
-            error: e,
-            st: st,
-          );
-        }
+        await _rememberSearch(normalized);
       }
     } on Object catch (e, st) {
       // A cancelled search is always followed by another one or by a reset.
@@ -155,6 +154,81 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
       _logger.severe('Search failed: $e', name: 'Search', error: e, st: st);
       state = state.copyWith(isLoading: false, error: e.toString());
     }
+  }
+
+  /// Asks every catalogue at once; each one has its own time limit and shows its
+  /// books as soon as it answers.
+  Future<void> _searchCatalogs(String query) async {
+    _catalogToken?.cancel();
+    final token = _catalogToken = CancelToken();
+    // The first catalogue is the main source, which has its own search.
+    final catalogs = ref.read(opdsCatalogsProvider).skip(1).toList();
+    state = state.copyWith(catalogs: [for (final catalog in catalogs) CatalogResults(catalog)]);
+    await Future.wait([
+      for (var i = 0; i < catalogs.length; i++)
+        _loadCatalog(
+          i,
+          token,
+          (service, cancel) => service.search(catalogs[i], query, cancelToken: cancel),
+        ),
+    ]);
+    if (token.isCancelled || !ref.mounted) return;
+    if (state.catalogs.any((results) => results.entries.isNotEmpty)) await _rememberSearch(query);
+  }
+
+  /// The next page of the catalogue number [index].
+  Future<void> loadMoreFromCatalog(int index) async {
+    final token = _catalogToken;
+    final results = state.catalogs[index];
+    final nextUrl = results.nextUrl;
+    if (token == null || nextUrl == null || results.isLoading) return;
+    _setCatalog(index, results.copyWith(isLoading: true, failed: false));
+    await _loadCatalog(
+      index,
+      token,
+      (service, cancel) => service.fetchFeed(nextUrl, cancelToken: cancel),
+    );
+  }
+
+  Future<void> _loadCatalog(
+    int index,
+    CancelToken searchToken,
+    Future<OpdsFeed?> Function(OpdsService service, CancelToken cancelToken) load,
+  ) async {
+    final requestToken = CancelToken();
+    unawaited(searchToken.whenCancel.then((_) => requestToken.cancel()));
+    OpdsFeed? feed;
+    var failed = false;
+    try {
+      feed = await Future.any([
+        load(ref.read(opdsServiceProvider), requestToken).timeout(AppDuration.catalogSearch),
+        // Dio may still be connecting: a new search does not wait for it.
+        searchToken.whenCancel.then((_) => null),
+      ]);
+    } on Object catch (e) {
+      failed = true;
+      requestToken.cancel();
+      // Only the number and the kind of error: the text may contain the address.
+      if (!searchToken.isCancelled) {
+        _logger.warning('Catalogue ${index + 1} failed: ${e.runtimeType}', name: 'Search');
+      }
+    }
+    if (searchToken.isCancelled || !ref.mounted) return;
+    final results = state.catalogs[index];
+    _setCatalog(
+      index,
+      results.copyWith(
+        entries: [...results.entries, ...?feed?.entries],
+        nextUrl: failed ? results.nextUrl : feed?.nextUrl,
+        isLoading: false,
+        failed: failed,
+        hasSearch: failed || feed != null,
+      ),
+    );
+  }
+
+  void _setCatalog(int index, CatalogResults results) {
+    state = state.copyWith(catalogs: [...state.catalogs]..[index] = results);
   }
 
   Future<void> loadMore() async {
@@ -200,6 +274,7 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
       filters: filters,
       books: const [],
       authors: const [],
+      catalogs: const [],
       isLoading: false,
       hasMore: false,
       currentPage: 0,
@@ -232,6 +307,14 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
   }
 
   Future<void> _rememberSearch(String query) async {
+    try {
+      await _saveSearch(query);
+    } on Object catch (e, st) {
+      _logger.warning('Failed to save search history: $e', name: 'Search', error: e, st: st);
+    }
+  }
+
+  Future<void> _saveSearch(String query) async {
     final normalized = query.trim();
     if (normalized.isEmpty) return;
 
@@ -271,9 +354,12 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
     _currentToken = null;
     _authorToken?.cancel();
     _authorToken = null;
+    _catalogToken?.cancel();
+    _catalogToken = null;
     state = state.copyWith(
       books: const [],
       authors: const [],
+      catalogs: const [],
       isLoading: false,
       error: null,
       hasMore: false,
@@ -282,12 +368,30 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
   }
 }
 
+/// What one catalogue answered to the current search.
+@freezed
+abstract class CatalogResults with _$CatalogResults {
+  const factory CatalogResults(
+    LibraryLink catalog, {
+    @Default([]) List<OpdsEntry> entries,
+    String? nextUrl,
+    @Default(true) bool isLoading,
+    @Default(false) bool failed,
+    @Default(true) bool hasSearch,
+  }) = _CatalogResults;
+}
+
 @freezed
 abstract class SearchState with _$SearchState {
   const factory SearchState({
     @Default([]) List<Book> books,
     @Default([]) List<SearchAuthorResult> authors,
+    @Default([]) List<CatalogResults> catalogs,
+
+    /// The main source is still loading; the catalogues have their own flag.
     @Default(false) bool isLoading,
+
+    /// The main source failed.
     String? error,
     @Default(false) bool hasMore,
     @Default(0) int currentPage,
@@ -297,4 +401,16 @@ abstract class SearchState with _$SearchState {
   }) = _SearchState;
 
   const SearchState._();
+
+  bool get isSearching => isLoading || catalogs.any((results) => results.isLoading);
+
+  bool get isEmpty =>
+      books.isEmpty && authors.isEmpty && catalogs.every((results) => results.entries.isEmpty);
+
+  /// No source answered, so there is nothing to say about the query itself.
+  bool get allFailed =>
+      error != null &&
+      !isSearching &&
+      isEmpty &&
+      catalogs.every((results) => results.failed || !results.hasSearch);
 }

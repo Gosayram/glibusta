@@ -297,11 +297,29 @@ class OpdsService {
   OpdsService(this._dio);
 
   final Dio _dio;
+  final _templates = <String, Future<String?>>{};
 
-  Future<OpdsFeed> fetchFeed(String url) async {
-    final body = await _get(url);
+  Future<OpdsFeed> fetchFeed(String url, {CancelToken? cancelToken}) async {
+    final body = await _get(url, cancelToken);
     final isHtml = RegExp(r'^\s*<(!doctype html|html)', caseSensitive: false).hasMatch(body);
     return isHtml ? parseHtmlLibrary(body, url) : parseOpdsFeed(body, url);
+  }
+
+  /// Searches [catalog]; null when it has no search. Its search address is looked
+  /// up once, and a cancelled search does not stop the lookup.
+  Future<OpdsFeed?> search(LibraryLink catalog, String query, {CancelToken? cancelToken}) async {
+    final Future<String?> lookup = _templates[catalog.url] ??= catalog.searchTemplate != null
+        ? Future.syncValue(catalog.searchTemplate)
+        : fetchFeed(catalog.url).then(searchTemplate);
+    final String? template;
+    try {
+      template = await lookup;
+    } on Object {
+      if (identical(_templates[catalog.url], lookup)) _templates.remove(catalog.url)?.ignore();
+      rethrow;
+    }
+    if (template == null || (cancelToken?.isCancelled ?? false)) return null;
+    return fetchFeed(searchUrl(template, query), cancelToken: cancelToken);
   }
 
   /// The search address of [feed], or null when the catalogue has no search.
@@ -323,11 +341,12 @@ class OpdsService {
     return null;
   }
 
-  Future<String> _get(String url) async {
+  Future<String> _get(String url, [CancelToken? cancelToken]) async {
     final [address, ...form] = url.split(_postMarker);
     final response = await _dio.request<List<int>>(
       address,
       data: form.firstOrNull,
+      cancelToken: cancelToken,
       options: Options(
         method: form.isEmpty ? 'GET' : 'POST',
         contentType: form.isEmpty ? null : Headers.formUrlEncodedContentType,
