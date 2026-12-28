@@ -11,6 +11,7 @@ import '../../../core/database/app_database.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../search/presentation/search_screen.dart' show searchLocation;
 import '../data/book_comments_service.dart';
 import 'book_details_providers.dart';
 import 'widgets/book_header.dart';
@@ -23,7 +24,11 @@ import 'widgets/series_info_section.dart';
 class BookDetailsScreen extends ConsumerWidget {
   final String bookId;
 
-  const BookDetailsScreen({super.key, required this.bookId});
+  /// Known from the list; lets the user look for the book elsewhere when the
+  /// site with this page does not answer.
+  final String? title;
+
+  const BookDetailsScreen({super.key, required this.bookId, this.title});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,12 +79,17 @@ class BookDetailsScreen extends ConsumerWidget {
             children: [
               const Icon(Icons.error_outline, size: 64),
               const SizedBox(height: 16),
-              const Text('Не удалось загрузить страницу книги'),
+              const Text('Не удалось загрузить страницу книги', textAlign: TextAlign.center),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () => ref.invalidate(bookDetailsProvider(bookId)),
                 child: const Text('Повторить'),
               ),
+              if (title case final title? when title.isNotEmpty)
+                TextButton(
+                  onPressed: () => context.go(searchLocation(title)),
+                  child: const Text('Искать в других источниках'),
+                ),
             ],
           ),
         ),

@@ -65,7 +65,7 @@ class _BookCardState extends State<BookCard> {
     if (onTap != null) {
       onTap();
     } else {
-      unawaited(context.push('/book/${widget.book.id}'));
+      unawaited(context.push('/book/${widget.book.id}', extra: widget.book.title));
     }
   }
 
@@ -260,7 +260,7 @@ class _BookCardState extends State<BookCard> {
   void _showContextMenu(BuildContext context, Offset position) {
     final items = <PopupMenuEntry<VoidCallback>>[
       PopupMenuItem<VoidCallback>(
-        value: () => context.push('/book/${widget.book.id}'),
+        value: () => context.push('/book/${widget.book.id}', extra: widget.book.title),
         child: const ListTile(
           leading: Icon(Icons.info_outline),
           title: Text('О книге'),

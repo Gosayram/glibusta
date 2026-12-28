@@ -142,7 +142,7 @@ class _AuthorDetailContentState extends State<_AuthorDetailContent> {
               return ListTile(
                 leading: CircleAvatar(child: Text('${index + 1}')),
                 title: Text(book.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                onTap: () => context.push('/book/${book.id}'),
+                onTap: () => context.push('/book/${book.id}', extra: book.name),
               );
             },
           ),
@@ -365,7 +365,7 @@ class _AuthorBookTile extends StatelessWidget {
       title: Text(book.name, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: _buildSubtitle(theme),
       trailing: _buildRatingBadge(theme),
-      onTap: () => context.push('/book/${book.id}'),
+      onTap: () => context.push('/book/${book.id}', extra: book.name),
     ).animate().authorListItemFadeIn(delay: (index * 30).ms);
   }
 

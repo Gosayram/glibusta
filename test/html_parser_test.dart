@@ -1,10 +1,41 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/http/http_client.dart';
+import 'package:glibusta/features/search/data/flibusta_source.dart';
 import 'package:html/parser.dart' show parse;
 
 void main() {
   group('Flibusta HTML Parser (fixture-based)', () {
+    test('a page without author and files is not a book', () {
+      final source = FlibustaHtmlSource(
+        HttpClient(Dio(BaseOptions(baseUrl: 'https://lib.example'))),
+      );
+
+      expect(
+        () => source.parseBookDetails('<div id="main"><h1>Книги</h1></div>', '1'),
+        throwsFormatException,
+      );
+    });
+
+    test('authors of found books are not found authors', () {
+      final source = FlibustaHtmlSource(
+        HttpClient(Dio(BaseOptions(baseUrl: 'https://lib.example'))),
+      );
+      const books = '<ul><li><a href="/b/1">1984</a> - <a href="/a/7">Автор книги</a></li></ul>';
+      const authors = '<ul><li><a href="/a/9">Найденный автор</a> (3 книги)</li></ul>';
+
+      List<String> names(String lists) => source
+          .parseAuthorSearchResults('<div id="main">$lists</div>')
+          .authors
+          .map((author) => author.name)
+          .toList();
+
+      expect(names(books), isEmpty);
+      expect(names(books + authors), ['Найденный автор']);
+    });
+
     group('Search results parsing', () {
       test('parses multiple search results from fixture', () async {
         final html = await File('test/fixtures/search/multiple_results.html').readAsString();

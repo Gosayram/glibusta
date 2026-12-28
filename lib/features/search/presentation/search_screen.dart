@@ -13,10 +13,15 @@ import '../../../shared/widgets/book_list_item.dart';
 import '../../catalog/presentation/opds_entry_tile.dart';
 import 'search_controller.dart';
 
+/// Address of the search that starts with [query].
+String searchLocation(String query) =>
+    Uri(path: '/catalog/search', queryParameters: {'q': query}).toString();
+
 class SearchScreen extends ConsumerStatefulWidget {
-  const SearchScreen({super.key, this.initialCategory});
+  const SearchScreen({super.key, this.initialCategory, this.initialQuery});
 
   final String? initialCategory;
+  final String? initialQuery;
 
   @override
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
@@ -45,6 +50,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (mounted) _setGenreFilter(widget.initialCategory!);
       });
     }
+    _submitInitialQuery();
+  }
+
+  @override
+  void didUpdateWidget(SearchScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialQuery != oldWidget.initialQuery) _submitInitialQuery();
+  }
+
+  void _submitInitialQuery() {
+    final query = widget.initialQuery;
+    if (query == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _submit(query);
+    });
   }
 
   @override
@@ -131,7 +151,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         titleSpacing: 0,
         title: TextField(
           controller: _searchController,
-          autofocus: true,
+          autofocus: widget.initialQuery == null,
           textInputAction: TextInputAction.search,
           style: Theme.of(context).textTheme.titleMedium,
           decoration: const InputDecoration(
@@ -210,7 +230,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       children: [
         if (state.filters.hasFilters) _buildActiveFilterChips(context, state),
         if (state.isSearching) const LinearProgressIndicator(),
-        if (state.allFailed) _buildErrorCard(context, state) else _buildNotes(context, state),
+        if (state.allFailed)
+          _buildErrorCard(context, state)
+        else if (state.isEmpty)
+          _buildNotes(context, state),
         Expanded(child: _buildResults(context, state)),
       ],
     );
@@ -515,7 +538,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
 
-    final resultChildren = _buildResultChildren(context, state);
+    // Notes come after the books: a silent site must not push them down.
+    final resultChildren = [
+      ..._buildResultChildren(context, state),
+      _buildNotes(context, state),
+    ];
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -629,7 +656,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             BookListItem(
               book: book,
               sourceName: mainName,
-              onTap: () => unawaited(context.push('/reader/${book.id}')),
+              onTap: () => unawaited(context.push('/book/${book.id}', extra: book.title)),
             )
         else
           GridView.builder(
@@ -649,7 +676,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 key: ValueKey(book.id),
                 book: book,
                 sourceName: mainName,
-                onTap: () => unawaited(context.push('/reader/${book.id}')),
+                onTap: () => unawaited(context.push('/book/${book.id}', extra: book.title)),
               );
             },
           ),
@@ -720,7 +747,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final style = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(horizontal: state.isEmpty ? 16 : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

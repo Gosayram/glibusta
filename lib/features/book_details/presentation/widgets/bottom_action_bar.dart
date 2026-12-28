@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formats/format_capability.dart';
@@ -12,6 +13,7 @@ import '../../../../shared/models/download_task.dart';
 import '../../../downloads/presentation/download_queue.dart';
 import '../../../search/data/composite_source.dart';
 import '../../../search/presentation/search_controller.dart';
+import '../../../search/presentation/search_screen.dart' show searchLocation;
 import '../book_details_providers.dart';
 import '../reading_launcher.dart';
 import 'format_selection_sheet.dart';
@@ -47,43 +49,50 @@ class BottomActionBar extends ConsumerWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: () => unawaited(
-                  startReading(
-                    context,
-                    ref,
-                    book,
-                    isDownloaded: isDownloaded,
-                    availableFormats: details.availableFormats,
+        // The site has the page but not the book, for example at the owner's request.
+        child: !isDownloaded && !hasFormats
+            ? FilledButton.icon(
+                onPressed: () => context.go(searchLocation(book.title)),
+                icon: const Icon(Icons.search),
+                label: const Text('Искать в других источниках'),
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => unawaited(
+                        startReading(
+                          context,
+                          ref,
+                          book,
+                          isDownloaded: isDownloaded,
+                          availableFormats: details.availableFormats,
+                        ),
+                      ),
+                      icon: Icon(isDocumentOnly ? Icons.description : Icons.play_arrow),
+                      label: Text(readLabel),
+                    ),
                   ),
-                ),
-                icon: Icon(isDocumentOnly ? Icons.description : Icons.play_arrow),
-                label: Text(readLabel),
+                  if (!isDownloaded) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: !isDownloading
+                            ? () => _startDownload(context, ref, book, details)
+                            : null,
+                        icon: isDownloading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.download),
+                        label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ),
-            if (!isDownloaded) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: hasFormats && !isDownloading
-                      ? () => _startDownload(context, ref, book, details)
-                      : null,
-                  icon: isDownloading
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.download),
-                  label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

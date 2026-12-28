@@ -60,13 +60,13 @@ class FlibustaHtmlSource extends BookSource {
     ];
     final searchUrl = '/booksearch?${params.join('&')}';
     final html = await client.getWithMirror(searchUrl, cancelToken: cancelToken, cached: true);
-    return _parseAuthorSearchResults(html);
+    return parseAuthorSearchResults(html);
   }
 
   @override
   Future<BookDetails> getBookDetails(String bookId) async {
     final html = await client.getWithMirror('/b/$bookId', cached: true);
-    return _parseBookDetails(html, bookId);
+    return parseBookDetails(html, bookId);
   }
 
   @override
@@ -709,7 +709,8 @@ class FlibustaHtmlSource extends BookSource {
     );
   }
 
-  SearchAuthorsResultPage _parseAuthorSearchResults(String html) {
+  @visibleForTesting
+  SearchAuthorsResultPage parseAuthorSearchResults(String html) {
     final document = parse(html);
     final authors = <SearchAuthorResult>[];
 
@@ -720,8 +721,9 @@ class FlibustaHtmlSource extends BookSource {
 
     Element? resultsUl;
     for (final ul in main.querySelectorAll('ul')) {
-      final links = ul.querySelectorAll('a[href^="/a/"]');
-      if (links.isNotEmpty) {
+      // In the list of books every book has a link to its author.
+      if (ul.querySelector('a[href^="/a/"]') != null &&
+          ul.querySelector('a[href^="/b/"]') == null) {
         resultsUl = ul;
         break;
       }
@@ -804,7 +806,8 @@ class FlibustaHtmlSource extends BookSource {
     return links;
   }
 
-  BookDetails _parseBookDetails(String html, String bookId) {
+  @visibleForTesting
+  BookDetails parseBookDetails(String html, String bookId) {
     final document = parse(html);
 
     String title = '';
@@ -875,6 +878,11 @@ class FlibustaHtmlSource extends BookSource {
           downloadUrls.add(href);
         }
       }
+    }
+
+    // The site answers with its common page when it has no such book.
+    if (authors.isEmpty && formats.isEmpty) {
+      throw const FormatException('Нет такой книги');
     }
 
     final rawBase = client.dio.options.baseUrl;

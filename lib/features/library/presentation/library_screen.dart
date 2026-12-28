@@ -424,7 +424,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       menuChildren: [
         MenuItemButton(
           leadingIcon: const Icon(Icons.info_outline),
-          onPressed: () => open((book) => context.push('/book/${book.id}')),
+          onPressed: () => open((book) => context.push('/book/${book.id}', extra: book.title)),
           child: const Text('О книге'),
         ),
         MenuItemButton(

@@ -89,7 +89,7 @@ class SeriesDetailScreen extends ConsumerWidget {
                     return BookCard(
                       key: ValueKey(book.id),
                       book: book,
-                      onTap: () => context.push('/book/${book.id}'),
+                      onTap: () => context.push('/book/${book.id}', extra: book.title),
                     ).animate().seriesBookCardTransition(delay: (index * 60).ms);
                   },
                 ),

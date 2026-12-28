@@ -75,7 +75,8 @@ class OnlineReadService {
     try {
       await _ref.read(httpClientProvider).download(url, savePath, onProgress: onProgress);
     } on Object catch (e) {
-      throw OnlineReadFailure(e.toString());
+      AppLogger().warning('Online read failed: $e', name: 'OnlineRead');
+      throw const OnlineReadFailure('Источник не отдал книгу. Попробуйте найти её в других.');
     }
 
     registry.register(bookId, savePath);

@@ -72,7 +72,7 @@ class GenreBooksScreen extends ConsumerWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      onTap: () => context.push('/book/${book.id}'),
+                      onTap: () => context.push('/book/${book.id}', extra: book.name),
                     ).animate().bookCardTransition(delay: (index * 40).ms);
                   },
                 ),

@@ -75,8 +75,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'search',
                     name: 'search',
-                    builder: (BuildContext context, GoRouterState state) =>
-                        SearchScreen(initialCategory: state.uri.queryParameters['category']),
+                    builder: (BuildContext context, GoRouterState state) => SearchScreen(
+                      initialCategory: state.uri.queryParameters['category'],
+                      initialQuery: state.uri.queryParameters['q'],
+                    ),
                   ),
                 ],
               ),
@@ -207,7 +209,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           final bookId = state.pathParameters['bookId'] ?? '';
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            child: BookDetailsScreen(bookId: bookId),
+            child: BookDetailsScreen(bookId: bookId, title: state.extra as String?),
             transitionsBuilder: (_, animation, second, child) {
               return FadeTransition(opacity: animation, child: child);
             },

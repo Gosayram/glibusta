@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/utils/format_utils.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/error_state_widget.dart';
+import '../../search/presentation/search_screen.dart' show searchLocation;
 import 'download_queue.dart';
 
 class DownloadsScreen extends ConsumerWidget {
@@ -134,6 +135,12 @@ class DownloadTile extends ConsumerWidget {
             ].join(' · '),
             style: TextStyle(color: failed ? scheme.error : null),
           ),
+          if (failed && title.isNotEmpty)
+            TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => context.go(searchLocation(title)),
+              child: const Text('Другие источники'),
+            ),
           if (inProgress)
             Padding(
               padding: const EdgeInsets.only(top: 8),
