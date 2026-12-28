@@ -178,7 +178,8 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     let mimetype = zip
         .read_file_limited("mimetype", 64)?
         .context("EPUB missing mimetype entry")?;
-    if mimetype != b"application/epub+zip" {
+    // Many books end the entry with a line break.
+    if mimetype.trim_ascii() != b"application/epub+zip" {
         bail!("EPUB has an invalid mimetype entry");
     }
 
@@ -222,11 +223,8 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     .map_or((None, None), |cover| (Some(cover.url), Some(cover.href)));
 
     let mut chapters: Vec<ReaderChapter> = Vec::new();
-    // Maps each spine document to its first rendered reader chapter. A single
-    // XHTML document may be split at CSS page breaks, while an empty or cover
-    // wrapper document intentionally has no reader chapter at all.
-    let mut spine_chapter_indices: HashMap<String, i32> = HashMap::new();
     // Link targets for the reader: "path" and "path#id" -> chapter and block.
+    // An empty or cover wrapper document has no reader chapter and no target.
     // Keys and shape are read by epub_anchor_resolver.dart.
     let mut chapter_paths: Vec<String> = Vec::new();
     let mut anchors = serde_json::Map::new();
@@ -250,7 +248,7 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         let matching_name = zip
             .entry_names()
             .iter()
-            .find(|name| name.eq_ignore_ascii_case(&item_href))
+            .find(|name| name.eq_ignore_ascii_case(&crate::book::percent_decode(&item_href)))
             .cloned();
         let xhtml_bytes = zip
             .read_file_limited(&item_href, crate::api::models::MAX_CHAPTER_SIZE)?
@@ -340,6 +338,19 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
             continue;
         }
 
+        // Different folders may hold images of the same name.
+        for block in &mut blocks {
+            if let Some(path) = block
+                .image_url
+                .as_deref()
+                .and_then(|src| resolve_epub_href(&item_href, src))
+                .map(|path| crate::book::percent_decode(&path))
+                .filter(|path| zip.entry_names().contains(path))
+            {
+                block.image_url = Some(path);
+            }
+        }
+
         // MD-1.4: split chapter at CSS page-break-before points
         let chapter_title = extract_chapter_title(&xhtml_text);
         let first_chapter_index = chapter_index;
@@ -380,16 +391,17 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         }
 
         if chapter_index > first_chapter_index {
-            chapter_paths.resize(chapter_index as usize, item_href.clone());
+            // Links are compared after decoding, whatever way the book writes them.
+            let path = crate::book::percent_decode(&item_href);
+            chapter_paths.resize(chapter_index as usize, path.clone());
             let parts = &chapters[first_chapter_index as usize..];
             for (id, block) in ids {
                 let (chapter, paragraph) = locate_block(parts, block);
                 anchors
-                    .entry(format!("{item_href}#{id}"))
+                    .entry(format!("{path}#{id}"))
                     .or_insert_with(|| link_target(first_chapter_index + chapter, paragraph));
             }
-            anchors.insert(item_href.clone(), link_target(first_chapter_index, 0));
-            spine_chapter_indices.insert(item_href, first_chapter_index);
+            anchors.insert(path, link_target(first_chapter_index, 0));
         }
     }
 
@@ -414,12 +426,12 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         .or(rendition_viewport)
         .or(rendition_orientation)
         .is_some();
-    let meta = if chapters.is_empty() && font_faces.is_empty() && !has_rendition {
+    let mut meta = if chapters.is_empty() && font_faces.is_empty() && !has_rendition {
         None
     } else {
         let mut obj = serde_json::json!({
             "epubChapterPaths": chapter_paths,
-            "epubAnchors": anchors,
+            "epubAnchors": &anchors,
         });
         if !font_faces.is_empty() {
             obj["fonts"] = serde_json::json!(font_faces);
@@ -437,14 +449,19 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     };
 
     // ---- TOC extraction ----
-    let toc = extract_epub_toc(
+    let (toc, reader_toc): (Vec<TocEntry>, Vec<serde_json::Value>) = extract_epub_toc(
         &mut zip,
         &manifest_items,
         &ncx_id,
         opf_dir,
         forced_encoding,
-        &spine_chapter_indices,
-    )?;
+        &anchors,
+    )?
+    .into_iter()
+    .unzip();
+    if let Some(meta) = meta.as_mut().filter(|_| !reader_toc.is_empty()) {
+        meta["epubToc"] = serde_json::json!(reader_toc);
+    }
 
     if cover_url.is_none() {
         warnings.push(crate::api::models::ParseWarning {
@@ -486,30 +503,17 @@ fn extract_epub_toc(
     ncx_id: &Option<String>,
     opf_dir: &str,
     forced_encoding: Option<&str>,
-    spine_chapter_indices: &HashMap<String, i32>,
-) -> Result<Vec<TocEntry>> {
+    anchors: &LinkTargets,
+) -> Result<Vec<ResolvedTocEntry>> {
     // Try EPUB 3 nav.xhtml first (preferred)
-    if let Some(toc) = try_parse_nav_xhtml(
-        zip,
-        manifest,
-        opf_dir,
-        forced_encoding,
-        spine_chapter_indices,
-    )? {
+    if let Some(toc) = try_parse_nav_xhtml(zip, manifest, opf_dir, forced_encoding, anchors)? {
         if !toc.is_empty() {
             return Ok(toc);
         }
     }
 
     // Fall back to EPUB 2 NCX
-    if let Some(toc) = try_parse_ncx(
-        zip,
-        manifest,
-        ncx_id,
-        opf_dir,
-        forced_encoding,
-        spine_chapter_indices,
-    )? {
+    if let Some(toc) = try_parse_ncx(zip, manifest, ncx_id, opf_dir, forced_encoding, anchors)? {
         return Ok(toc);
     }
 
@@ -521,8 +525,8 @@ fn try_parse_nav_xhtml(
     manifest: &HashMap<String, ManifestItem>,
     opf_dir: &str,
     forced_encoding: Option<&str>,
-    spine_chapter_indices: &HashMap<String, i32>,
-) -> Result<Option<Vec<TocEntry>>> {
+    anchors: &LinkTargets,
+) -> Result<Option<Vec<ResolvedTocEntry>>> {
     let Some(nav_item) = manifest.values().find(|item| {
         item.properties.iter().any(|p| p == "nav") && item.media_type == "application/xhtml+xml"
     }) else {
@@ -541,7 +545,8 @@ fn try_parse_nav_xhtml(
     Ok(Some(resolve_toc_entries(
         parse_nav_xhtml(&text),
         &nav_path,
-        spine_chapter_indices,
+        anchors,
+        0,
     )))
 }
 
@@ -551,8 +556,8 @@ fn try_parse_ncx(
     ncx_id: &Option<String>,
     opf_dir: &str,
     forced_encoding: Option<&str>,
-    spine_chapter_indices: &HashMap<String, i32>,
-) -> Result<Option<Vec<TocEntry>>> {
+    anchors: &LinkTargets,
+) -> Result<Option<Vec<ResolvedTocEntry>>> {
     // Find NCX: either by spine toc attribute or by media-type
     let ncx_item = ncx_id
         .as_ref()
@@ -578,7 +583,8 @@ fn try_parse_ncx(
     Ok(Some(resolve_toc_entries(
         parse_ncx(&text),
         &ncx_path,
-        spine_chapter_indices,
+        anchors,
+        0,
     )))
 }
 
@@ -1010,7 +1016,9 @@ fn parse_ncx(text: &str) -> Vec<ParsedTocEntry> {
                     "navPoint" => {
                         if let Some(mut entry) = pending_entries.pop() {
                             entry.title = entry.title.trim().to_string();
-                            if !entry.title.is_empty() && !entry.href.trim().is_empty() {
+                            if !entry.title.is_empty()
+                                && (!entry.href.trim().is_empty() || !entry.children.is_empty())
+                            {
                                 if let Some(parent) = pending_entries.last_mut() {
                                     parent.children.push(entry);
                                 } else {
@@ -1035,7 +1043,8 @@ fn parse_nav_xhtml(text: &str) -> Vec<ParsedTocEntry> {
     let mut entries = Vec::new();
     let mut pending_entries: Vec<ParsedTocEntry> = Vec::new();
     let mut in_toc_nav = false;
-    let mut in_a = false;
+    // The element whose text is the title: a link, or a span for a group.
+    let mut title_tag: Option<&str> = None;
 
     loop {
         match reader.read_event() {
@@ -1058,21 +1067,28 @@ fn parse_nav_xhtml(text: &str) -> Vec<ParsedTocEntry> {
                 } else if tag == "li" {
                     pending_entries.push(ParsedTocEntry::default());
                 } else if !pending_entries.is_empty() && tag == "a" {
-                    in_a = true;
+                    title_tag = Some("a");
                     if let Some(entry) = pending_entries.last_mut() {
                         entry.href = get_xml_attr(e, b"href").unwrap_or_default();
                     }
+                } else if tag == "span"
+                    && title_tag.is_none()
+                    && pending_entries
+                        .last()
+                        .is_some_and(|entry| entry.title.trim().is_empty())
+                {
+                    title_tag = Some("span");
                 }
             }
             Ok(Event::Text(ref e)) => {
                 let text = e.xml10_content().unwrap_or_default().to_string();
-                if in_a {
+                if title_tag.is_some() {
                     if let Some(entry) = pending_entries.last_mut() {
                         entry.title.push_str(&text);
                     }
                 }
             }
-            Ok(Event::GeneralRef(ref e)) if in_a => {
+            Ok(Event::GeneralRef(ref e)) if title_tag.is_some() => {
                 if let Some(entry) = pending_entries.last_mut() {
                     entry.title.push_str(&decode_general_ref(e));
                 }
@@ -1090,8 +1106,8 @@ fn parse_nav_xhtml(text: &str) -> Vec<ParsedTocEntry> {
                             }
                         }
                     }
-                } else if tag == "a" {
-                    in_a = false;
+                } else if title_tag == Some(tag.as_str()) {
+                    title_tag = None;
                 } else if tag == "nav" {
                     in_toc_nav = false;
                 }
@@ -1102,41 +1118,53 @@ fn parse_nav_xhtml(text: &str) -> Vec<ParsedTocEntry> {
     entries
 }
 
-/// Converts source-relative TOC links to reader chapter indices. Unknown,
-/// external, fragment-only, or non-spine links are deliberately omitted: a
-/// `TocEntry` cannot represent a non-navigable group without an invalid index.
+type LinkTargets = serde_json::Map<String, serde_json::Value>;
+
+/// The entry, and the same entry with its block for the reader.
+type ResolvedTocEntry = (TocEntry, serde_json::Value);
+
+/// Converts source-relative TOC links to reader chapters and blocks. A group
+/// without a page of its own leads to its first entry; other unknown, external
+/// or non-spine links are omitted.
 fn resolve_toc_entries(
     entries: Vec<ParsedTocEntry>,
     toc_document_href: &str,
-    spine_chapter_indices: &HashMap<String, i32>,
-) -> Vec<TocEntry> {
-    resolve_toc_entries_inner(entries, toc_document_href, spine_chapter_indices, 0)
-}
-
-fn resolve_toc_entries_inner(
-    entries: Vec<ParsedTocEntry>,
-    toc_document_href: &str,
-    spine_chapter_indices: &HashMap<String, i32>,
+    anchors: &LinkTargets,
     depth: usize,
-) -> Vec<TocEntry> {
+) -> Vec<ResolvedTocEntry> {
     if depth > 100 {
         return Vec::new();
     }
     entries
         .into_iter()
         .filter_map(|entry| {
-            let target = resolve_epub_href(toc_document_href, &entry.href)?;
-            let chapter_index = *spine_chapter_indices.get(&target)?;
-            Some(TocEntry {
-                title: entry.title,
+            let (children, reader_children): (Vec<TocEntry>, Vec<serde_json::Value>) =
+                resolve_toc_entries(entry.children, toc_document_href, anchors, depth + 1)
+                    .into_iter()
+                    .unzip();
+            let own = resolve_epub_href(toc_document_href, &entry.href).and_then(|path| {
+                let path = crate::book::percent_decode(&path);
+                let (_, id) = entry.href.split_once('#').unwrap_or_default();
+                let id = crate::book::percent_decode(id);
+                anchors
+                    .get(&format!("{path}#{id}"))
+                    .or_else(|| anchors.get(&path))
+            });
+            let target = own.or(reader_children.first())?;
+            let chapter_index = target["chapterIndex"].as_i64()? as i32;
+            let title = crate::book::collapse_whitespace(&entry.title.replace('\n', " "));
+            let reader_entry = serde_json::json!({
+                "title": &title,
+                "chapterIndex": chapter_index,
+                "paragraphIndex": &target["paragraphIndex"],
+                "children": reader_children,
+            });
+            let entry = TocEntry {
+                title,
                 chapter_index,
-                children: resolve_toc_entries_inner(
-                    entry.children,
-                    toc_document_href,
-                    spine_chapter_indices,
-                    depth + 1,
-                ),
-            })
+                children,
+            };
+            Some((entry, reader_entry))
         })
         .collect()
 }
@@ -3427,6 +3455,25 @@ mod tests {
     }
 
     #[test]
+    fn a_group_without_a_link_leads_to_its_first_entry() {
+        let parsed = parse_nav_xhtml(
+            r#"<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>
+                <li><span>Part
+                    One</span><ol>
+                  <li><a href="%D0%B0.xhtml#x"><span>1</span> First</a></li></ol></li>
+                <li><a href="gone.xhtml">Gone</a></li>
+            </ol></nav></body></html>"#,
+        );
+        let anchors = serde_json::json!({ "а.xhtml": super::link_target(2, 0) });
+        let toc = resolve_toc_entries(parsed, "nav.xhtml", anchors.as_object().unwrap(), 0);
+
+        assert_eq!(toc.len(), 1);
+        assert_eq!(toc[0].0.title, "Part One");
+        assert_eq!(toc[0].0.chapter_index, 2);
+        assert_eq!(toc[0].0.children[0].title, "1 First");
+    }
+
+    #[test]
     fn resolves_ncx_entries_to_rendered_spine_chapters() {
         let parsed = parse_ncx(
             r#"<ncx><navMap>
@@ -3441,13 +3488,22 @@ mod tests {
                 </navPoint>
             </navMap></ncx>"#,
         );
-        let chapter_indices = std::collections::HashMap::from([
-            ("OPS/Text/chapter-1.xhtml".to_owned(), 3),
-            ("OPS/Text/chapter-2.xhtml".to_owned(), 4),
-        ]);
+        let anchors = serde_json::json!({
+            "OPS/Text/chapter-1.xhtml": super::link_target(3, 0),
+            "OPS/Text/chapter-1.xhtml#part-2": super::link_target(3, 7),
+            "OPS/Text/chapter-2.xhtml": super::link_target(4, 0),
+        });
 
-        let toc = resolve_toc_entries(parsed, "OPS/Navigation/toc.ncx", &chapter_indices);
+        let (toc, reader): (Vec<_>, Vec<_>) = resolve_toc_entries(
+            parsed,
+            "OPS/Navigation/toc.ncx",
+            anchors.as_object().unwrap(),
+            0,
+        )
+        .into_iter()
+        .unzip();
 
+        assert_eq!(reader[0]["children"][0]["paragraphIndex"], 7);
         assert_eq!(toc.len(), 2);
         assert_eq!(toc[0].chapter_index, 3);
         assert_eq!(toc[0].children[0].chapter_index, 3);

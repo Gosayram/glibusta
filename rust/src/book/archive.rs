@@ -91,7 +91,10 @@ impl<'a> ZipFile<'a> {
         // non-UTF-8 filenames (for example CP866 Cyrillic names). `zip`
         // exposes a display string decoded as CP437, but that string cannot be
         // converted back to the original raw bytes for a name lookup.
-        let Some(index) = self.entry_names.iter().position(|entry| entry == name) else {
+        // EPUB documents write names as URLs: "Chapter%201.xhtml".
+        let position = |name: &str| self.entry_names.iter().position(|entry| entry == name);
+        let Some(index) = position(name).or_else(|| position(&crate::book::percent_decode(name)))
+        else {
             return Ok(None);
         };
         let mut file = self

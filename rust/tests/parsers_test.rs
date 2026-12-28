@@ -839,6 +839,49 @@ fn test_epub_svg_cover_wrapper_is_not_a_second_reader_chapter() {
 }
 
 #[test]
+fn test_epub_finds_files_whose_names_are_written_as_urls() {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut buf);
+    let options = zip::write::FileOptions::<()>::default();
+    let page = r#"<html><body><p>Text</p><img src="pic%201.png"/></body></html>"#;
+    for (name, content) in [
+        (
+            "META-INF/container.xml",
+            r#"<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>"#,
+        ),
+        (
+            "content.opf",
+            r#"<package><metadata/><manifest>
+            <item id="a" href="a/Chapter%201.xhtml" media-type="application/xhtml+xml"/>
+            <item id="b" href="b/%D0%93%D0%BB%D0%B0%D0%B2%D0%B0.xhtml" media-type="application/xhtml+xml"/>
+            </manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>"#,
+        ),
+        ("mimetype", "application/epub+zip\n"),
+        ("a/Chapter 1.xhtml", page),
+        ("a/pic 1.png", "one"),
+        ("b/Глава.xhtml", page),
+        ("b/pic 1.png", "two"),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+
+    let book = glibusta_core::book::epub::parse_epub(&buf.into_inner(), None).unwrap();
+    let images: Vec<_> = book
+        .chapters
+        .iter()
+        .flat_map(|chapter| &chapter.blocks)
+        .filter_map(|block| block.image_url.as_deref())
+        .collect();
+    assert_eq!(images, ["a/pic 1.png", "b/pic 1.png"]);
+    assert_eq!(
+        book.metadata.unwrap()["epubChapterPaths"],
+        serde_json::json!(["a/Chapter 1.xhtml", "b/Глава.xhtml"])
+    );
+}
+
+#[test]
 fn test_epub_gives_the_reader_its_link_targets() {
     let epub = create_epub_with_opf_and_chapter(
         true,

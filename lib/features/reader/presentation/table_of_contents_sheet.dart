@@ -122,9 +122,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
       return;
     }
 
-    final currentEntryIndex = visibleEntries.indexWhere(
-      (entry) => entry.index == widget.currentChapterIndex,
-    );
+    final currentEntryIndex = currentTocEntry(visibleEntries, widget.currentChapterIndex);
     if (currentEntryIndex < 0) {
       return;
     }
@@ -176,23 +174,9 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
     });
   }
 
-  // ponytail: shared with reader_side_panel via toc_hierarchy.dart
-  List<TocEntry> _buildHierarchy() {
-    final epubToc = widget.metadata.metadata?['epubToc'];
-    if (epubToc is List && epubToc.isNotEmpty) {
-      return buildTocFromEpubToc(epubToc.cast<Map<String, dynamic>>());
-    }
-    final defaultHierarchy = buildTocHierarchy(widget.metadata.chapterTitles);
-    final allFlat = defaultHierarchy.every((e) => e.depth == 0 && !e.isGroup);
-    if (allFlat && widget.loadedChapters.isNotEmpty) {
-      return buildTocFromHeadings(widget.metadata.chapterTitles, widget.loadedChapters);
-    }
-    return defaultHierarchy;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final entries = _buildHierarchy();
+    final entries = buildToc(widget.metadata, loadedChapters: widget.loadedChapters);
     final isSearching = _searchQuery.isNotEmpty;
     List<TocEntry> visibleEntries;
     if (isSearching) {
@@ -201,9 +185,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
           .where((e) => e.title.replaceAll('\u00AD', '').toLowerCase().contains(query))
           .toList();
     } else {
-      visibleEntries = entries
-          .where((e) => e.isGroup || !_collapsedGroups.contains(e.groupId))
-          .toList();
+      visibleEntries = visibleTocEntries(entries, _collapsedGroups);
     }
     _positionCurrentChapter(visibleEntries);
 
@@ -325,14 +307,14 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
         ),
       );
     }
-    final firstActive = visibleEntries.indexWhere((e) => e.index == widget.currentChapterIndex);
+    final firstActive = currentTocEntry(visibleEntries, widget.currentChapterIndex);
     return ListView.builder(
       controller: widget.scrollController,
       itemCount: visibleEntries.length,
       itemBuilder: (context, index) {
         final entry = visibleEntries[index];
         final title = entry.title.isNotEmpty ? entry.title : 'Глава ${entry.index + 1}';
-        final isActive = entry.index == widget.currentChapterIndex;
+        final isActive = index == firstActive;
         final isGroup = entry.isGroup;
         final isCollapsed = _collapsedGroups.contains(entry.groupId);
         final isLoaded = widget.loadedChapters.containsKey(entry.index);
@@ -480,19 +462,12 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
           dense: true,
           onTap: () {
             Navigator.of(context).pop();
-            final resolved = resolveTocAnchor(
-              metadata: widget.metadata.metadata,
-              anchor: entry.anchor,
-              chapterIndex: entry.index,
-            );
-            final targetChapter = resolved?.chapterIndex ?? entry.index;
-            final targetParagraph = resolved?.paragraphIndex ?? entry.blockIndex;
-            final progress = progressAtChapter(targetChapter, widget.metadata.chapterCount);
+            final progress = progressAtChapter(entry.index, widget.metadata.chapterCount);
             widget.onJumpToPosition(
               ReaderPosition(
                 bookId: widget.metadata.id,
-                chapterIndex: targetChapter,
-                paragraphIndex: targetParagraph,
+                chapterIndex: entry.index,
+                paragraphIndex: entry.blockIndex,
                 progressPercent: progress,
                 updatedAt: DateTime.now(),
               ),

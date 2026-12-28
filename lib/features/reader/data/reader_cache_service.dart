@@ -45,7 +45,7 @@ final class ReaderCacheService {
 
   static const int _splitCacheVersion = 2;
   // Bump when the parsers' output changes, so books are parsed again.
-  static const int _parserCacheVersion = 5;
+  static const int _parserCacheVersion = 6;
   static int _temporaryFileSequence = 0;
 
   Future<String> get booksCacheDir async {

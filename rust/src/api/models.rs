@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// Increment when NormalizedBook fields or the parsers' output change. Flutter compares this to invalidate cache.
-pub const NORMALIZED_BOOK_SCHEMA_VERSION: u32 = 3;
+pub const NORMALIZED_BOOK_SCHEMA_VERSION: u32 = 4;
 
 /// Safety limits for parsing.
 pub const MAX_FILE_SIZE: u64 = 500 * 1024 * 1024; // 500 MB

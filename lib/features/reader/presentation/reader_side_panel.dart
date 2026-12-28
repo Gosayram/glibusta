@@ -94,16 +94,14 @@ class _ReaderSidePanelState extends ConsumerState<ReaderSidePanel> {
   }
 
   Widget _buildTableOfContents(BuildContext context) {
-    final chapters = _buildHierarchy();
-    final visibleChapters = chapters
-        .where((item) => item.isGroup || !_collapsedGroups.contains(item.groupId))
-        .toList();
+    final visibleChapters = visibleTocEntries(buildToc(widget.metadata), _collapsedGroups);
+    final current = currentTocEntry(visibleChapters, widget.currentChapterIndex);
     return ListView.builder(
       itemCount: visibleChapters.length,
       itemBuilder: (context, index) {
         final item = visibleChapters[index];
         final title = item.title.isNotEmpty ? item.title : 'Глава ${item.index + 1}';
-        final isActive = item.index == widget.currentChapterIndex;
+        final isActive = index == current;
         final isGroup = item.isGroup;
         final isCollapsed = _collapsedGroups.contains(item.groupId);
         final groupToggleLabel = isCollapsed
@@ -164,9 +162,6 @@ class _ReaderSidePanelState extends ConsumerState<ReaderSidePanel> {
       },
     );
   }
-
-  // ponytail: shared with table_of_contents_sheet via toc_hierarchy.dart
-  List<TocEntry> _buildHierarchy() => buildTocHierarchy(widget.metadata.chapterTitles);
 
   Widget _buildBookmarks() {
     return StreamBuilder<List<Bookmark>>(

@@ -8,7 +8,6 @@ class TocEntry {
   final int depth;
   final bool isGroup;
   final int groupId;
-  final String? anchor;
   final int blockIndex;
 
   const TocEntry({
@@ -17,7 +16,6 @@ class TocEntry {
     required this.depth,
     required this.isGroup,
     required this.groupId,
-    this.anchor,
     this.blockIndex = 0,
   });
 }
@@ -86,61 +84,95 @@ String _chapterFallbackTitle(List<String> chapterTitles, int chapterIndex) {
   return 'Глава ${chapterIndex + 1}';
 }
 
-({int chapterIndex, int paragraphIndex})? resolveTocAnchor({
-  required Map<String, dynamic>? metadata,
-  required String? anchor,
-  required int chapterIndex,
+/// The contents list of the book: the publisher's own one when the book has it.
+List<TocEntry> buildToc(
+  NormalizedBookMetadata metadata, {
+  Map<int, ReaderChapter> loadedChapters = const {},
 }) {
-  if (anchor == null || anchor.isEmpty) return null;
-  final anchors = metadata?['epubAnchors'];
-  final chapterPaths = metadata?['epubChapterPaths'];
-  if (anchors is! Map || chapterPaths is! List) return null;
-  if (chapterIndex < 0 || chapterIndex >= chapterPaths.length) return null;
-  final sourcePath = chapterPaths[chapterIndex];
-  if (sourcePath is! String || sourcePath.isEmpty) return null;
-  final key = '$sourcePath#$anchor';
-  final value = anchors[key];
-  if (value is! Map) return null;
-  final resolvedChapter = value['chapterIndex'];
-  final resolvedParagraph = value['paragraphIndex'];
-  if (resolvedChapter is! int ||
-      resolvedParagraph is! int ||
-      resolvedChapter < 0 ||
-      resolvedParagraph < 0) {
-    return null;
+  final epubToc = metadata.metadata?['epubToc'];
+  if (epubToc is List) {
+    final entries = buildTocFromEpubToc(epubToc.cast<Map<String, dynamic>>());
+    // A single entry is a stub such as "Start", not a contents list.
+    if (entries.length > 1) return _withMissingChapters(entries, metadata);
   }
-  return (chapterIndex: resolvedChapter, paragraphIndex: resolvedParagraph);
+  final byTitles = buildTocHierarchy(metadata.chapterTitles);
+  final allFlat = byTitles.every((e) => e.depth == 0 && !e.isGroup);
+  return allFlat && loadedChapters.isNotEmpty
+      ? buildTocFromHeadings(metadata.chapterTitles, loadedChapters)
+      : byTitles;
+}
+
+/// Converted books often leave the main text out of their contents list. Adds the
+/// chapters it does not mention, unless they only continue under an old title.
+List<TocEntry> _withMissingChapters(List<TocEntry> entries, NormalizedBookMetadata metadata) {
+  final result = [...entries];
+  final listed = {for (final entry in entries) entry.index};
+  final titles = {metadata.title.trim(), for (final entry in entries) entry.title.trim()};
+  for (final (chapter, rawTitle) in metadata.chapterTitles.indexed) {
+    final title = rawTitle.trim();
+    if (title.isEmpty || !titles.add(title) || listed.contains(chapter)) continue;
+    final next = result.indexWhere((entry) => entry.index > chapter);
+    result.insert(
+      next < 0 ? result.length : next,
+      TocEntry(
+        index: chapter,
+        title: _truncateTitle(title),
+        depth: next < 0 ? 0 : result[next].depth,
+        isGroup: false,
+        groupId: next < 0 ? chapter : result[next].groupId,
+      ),
+    );
+  }
+  return result;
+}
+
+/// Entries that are not inside a collapsed group.
+List<TocEntry> visibleTocEntries(List<TocEntry> entries, Set<int> collapsedGroups) {
+  final visible = <TocEntry>[];
+  int? hiddenBelow;
+  for (final entry in entries) {
+    if (hiddenBelow != null && entry.depth > hiddenBelow) continue;
+    hiddenBelow = entry.isGroup && collapsedGroups.contains(entry.groupId) ? entry.depth : null;
+    visible.add(entry);
+  }
+  return visible;
+}
+
+/// The entry the reader is in: the first one of the nearest chapter that has any.
+int currentTocEntry(List<TocEntry> entries, int chapterIndex) {
+  final nearest = entries
+      .map((e) => e.index)
+      .where((index) => index <= chapterIndex)
+      .fold(-1, math.max);
+  return entries.indexWhere((e) => e.index == nearest);
 }
 
 List<TocEntry> buildTocFromEpubToc(
   List<Map<String, dynamic>> epubTocItems,
 ) {
   final result = <TocEntry>[];
-  void visit(List<Map<String, dynamic>> items, int depth) {
+  void visit(List<Map<String, dynamic>> items, int depth, int? parent) {
     for (final item in items) {
       final title = (item['title'] as String?) ?? '';
-      final href = (item['href'] as String?) ?? '';
-      final hashIndex = href.indexOf('#');
-      final anchor = hashIndex >= 0 ? href.substring(hashIndex + 1) : null;
       if (title.isEmpty) continue;
+      final id = result.length;
+      final children = item['children'];
+      final isGroup = children is List && children.isNotEmpty;
       result.add(
         TocEntry(
-          index: result.length,
+          index: (item['chapterIndex'] as int?) ?? 0,
           title: title,
           depth: depth,
-          isGroup: false,
-          groupId: result.length,
-          anchor: anchor,
+          isGroup: isGroup,
+          groupId: isGroup ? id : parent ?? id,
+          blockIndex: (item['paragraphIndex'] as int?) ?? 0,
         ),
       );
-      final children = item['children'];
-      if (children is List && children.isNotEmpty) {
-        visit(children.cast<Map<String, dynamic>>(), depth + 1);
-      }
+      if (isGroup) visit(children.cast<Map<String, dynamic>>(), depth + 1, id);
     }
   }
 
-  visit(epubTocItems, 0);
+  visit(epubTocItems, 0, null);
   return result;
 }
 

@@ -216,16 +216,87 @@ void main() {
     });
   });
 
-  group('buildTocFromEpubToc blockIndex', () {
-    test('epub entries default blockIndex to 0', () {
-      final items = [
-        {'title': 'Ch1', 'href': 'ch1.xhtml'},
-        {'title': 'Ch2', 'href': 'ch2.xhtml'},
-      ];
-      final result = buildTocFromEpubToc(items);
+  group('contents list of the book', () {
+    Map<String, dynamic> item(
+      String title,
+      int chapter, {
+      int paragraph = 0,
+      List<Map<String, dynamic>> children = const [],
+    }) => {
+      'title': title,
+      'chapterIndex': chapter,
+      'paragraphIndex': paragraph,
+      'children': children,
+    };
+    NormalizedBookMetadata book(
+      List<Map<String, dynamic>> toc, {
+      List<String> titles = const ['', '', '', '', ''],
+    }) => NormalizedBookMetadata(
+      id: 'book',
+      title: 'Book',
+      authors: const [],
+      chapterCount: 5,
+      chapterTitles: titles,
+      metadata: {'epubToc': toc},
+    );
+    final toc = [
+      item(
+        'Part 1',
+        1,
+        children: [
+          item('Chapter 1', 1, paragraph: 4, children: [item('Section', 2)]),
+          item('Chapter 2', 2, paragraph: 9),
+        ],
+      ),
+      item('Part 2', 4),
+    ];
 
-      expect(result[0].blockIndex, 0);
-      expect(result[1].blockIndex, 0);
+    test('keeps the nesting and leads to the exact block', () {
+      final entries = buildToc(book(toc));
+
+      expect(entries.map((e) => (e.title, e.depth, e.index, e.blockIndex, e.isGroup)), [
+        ('Part 1', 0, 1, 0, true),
+        ('Chapter 1', 1, 1, 4, true),
+        ('Section', 2, 2, 0, false),
+        ('Chapter 2', 1, 2, 9, false),
+        ('Part 2', 0, 4, 0, false),
+      ]);
+    });
+
+    test('a collapsed group hides everything inside it', () {
+      final entries = buildToc(book(toc));
+
+      List<String> visible(Set<int> collapsed) =>
+          visibleTocEntries(entries, collapsed).map((e) => e.title).toList();
+      expect(visible({0}), ['Part 1', 'Part 2']);
+      expect(visible({1}), ['Part 1', 'Chapter 1', 'Chapter 2', 'Part 2']);
+    });
+
+    test('a chapter without an entry belongs to the one before it', () {
+      final entries = buildToc(book(toc));
+
+      expect(currentTocEntry(entries, 0), -1);
+      expect(entries[currentTocEntry(entries, 3)].title, 'Section');
+      expect(entries[currentTocEntry(entries, 4)].title, 'Part 2');
+    });
+
+    test('a chapter the list does not mention is added in its place', () {
+      final entries = buildToc(
+        book(toc, titles: ['Book', 'Part 1', 'x', 'The story', 'Part 2']),
+      );
+
+      expect(entries.map((e) => (e.title, e.depth, e.index)), [
+        ('Part 1', 0, 1),
+        ('Chapter 1', 1, 1),
+        ('Section', 2, 2),
+        ('Chapter 2', 1, 2),
+        ('The story', 0, 3),
+        ('Part 2', 0, 4),
+      ]);
+    });
+
+    test('a stub with one entry gives way to the chapter titles', () {
+      expect(buildToc(book([item('Start', 0)])).length, 5);
     });
   });
 
