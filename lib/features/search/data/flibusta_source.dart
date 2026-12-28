@@ -77,9 +77,7 @@ class FlibustaHtmlSource extends BookSource {
 
   @override
   Future<String> getDownloadUrl(String bookId, BookFormat format) async {
-    final rawBase = client.dio.options.baseUrl;
-    final base = rawBase.endsWith('/') ? rawBase.substring(0, rawBase.length - 1) : rawBase;
-    return '$base/b/$bookId/${format.name}';
+    return '${client.sites.first}/b/$bookId/${format.name}';
   }
 
   // ── Genre List ────────────────────────────────────────────────────────────

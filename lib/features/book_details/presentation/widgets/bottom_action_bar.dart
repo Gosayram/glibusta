@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formats/format_capability.dart';
+import '../../../../core/http/http_client.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/services/opds_service.dart' show filesOfSameBook;
 import '../../../../shared/models/book.dart';
@@ -126,12 +127,16 @@ class BottomActionBar extends ConsumerWidget {
         bookTitle: book.title,
         format: selectedFormat,
         sourceUrl: url,
-        otherFiles: filesOfSameBook(
-          book.title,
-          book.authorNames.firstOrNull,
+        otherFiles: [
           // Empty unless the book was opened from the search.
-          ref.read(searchControllerProvider).catalogs.expand((results) => results.entries),
-        ),
+          ...filesOfSameBook(
+            book.title,
+            book.authorNames.firstOrNull,
+            ref.read(searchControllerProvider).catalogs.expand((results) => results.entries),
+          ),
+          for (final site in ref.read(httpClientProvider).sites)
+            (format: selectedFormat, url: url.replaceFirst(RegExp('^https?://[^/]+'), site)),
+        ],
       );
       if (context.mounted) {
         unawaited(SmartDialog.showToast('Загрузка ${book.title} (${selectedFormat.name})'));

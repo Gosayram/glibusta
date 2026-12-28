@@ -82,6 +82,7 @@ void main() {
       await client.getWithMirror('/b');
       expect(asked.last, 'works.test');
       expect(asked, hasLength(3));
+      expect(client.sites, ['https://works.test', 'https://silent.test']);
     });
 
     test('cancelling stops the wait at once', () async {

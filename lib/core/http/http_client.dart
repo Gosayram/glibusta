@@ -199,6 +199,15 @@ class HttpClient {
     );
   }
 
+  List<String> get _bases =>
+      _mirrors.map((url) => url.replaceFirst(RegExp(r'/$'), '')).toSet().toList();
+
+  /// Addresses of the main source and its mirrors, the one that answered last first.
+  List<String> get sites {
+    final bases = _bases;
+    return bases.remove(_lastGoodBase) ? [_lastGoodBase!, ...bases] : bases;
+  }
+
   /// Loads [path] from the first site that answers. With [cached] a page loaded
   /// a few minutes ago is given at once.
   Future<String> getWithMirror(
@@ -207,14 +216,12 @@ class HttpClient {
     bool cached = false,
   }) async {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
-    final bases = _mirrors.map((url) => url.replaceFirst(RegExp(r'/$'), '')).toSet().toList();
     // Another site has other books under the same path.
-    final key = '${bases.first}$normalizedPath';
+    final key = '${_bases.first}$normalizedPath';
     final page = cached ? _pages[key] : null;
     if (page != null && !page.isExpired(_pageLifetime)) return page.value;
-    if (bases.remove(_lastGoodBase)) bases.insert(0, _lastGoodBase!);
 
-    final (base, text) = await _firstAnswer(bases, normalizedPath, cancelToken);
+    final (base, text) = await _firstAnswer(sites, normalizedPath, cancelToken);
     _lastGoodBase = base;
     if (cached && text.isNotEmpty) {
       _pages.remove(key);
