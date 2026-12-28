@@ -124,7 +124,7 @@ class ReaderTopBar extends StatelessWidget {
       if (onBookInfo case final onPressed?)
         (icon: Icons.info_outline, label: 'О книге', onPressed: onPressed),
       if (onKaraoke case final onPressed?)
-        (icon: Icons.music_note, label: 'Аудиосинхронизация', onPressed: onPressed),
+        (icon: Icons.music_note, label: 'Синхронизация с аудио', onPressed: onPressed),
       if (onCycleTheme case final onPressed?)
         (
           icon: _themeIcon(settings.theme),

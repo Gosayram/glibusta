@@ -1816,7 +1816,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Аудиосинхронизация'),
+        title: const Text('Синхронизация с аудио'),
         content: const Text(
           'Для синхронизации нужна одна доступная аудиодорожка для текущей главы.',
         ),

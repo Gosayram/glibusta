@@ -89,7 +89,13 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                   labelColor: isEink ? Colors.black : null,
                   unselectedLabelColor: isEink ? Colors.black : null,
                   indicatorColor: isEink ? Colors.black : null,
-                  tabs: [for (final tab in _tabs) Tab(text: tab)],
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  tabs: [
+                    for (final tab in _tabs)
+                      Tab(
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(tab)),
+                      ),
+                  ],
                 ),
                 SizedBox(
                   height: MediaQuery.sizeOf(context).height * 0.5,
