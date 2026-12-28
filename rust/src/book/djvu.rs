@@ -65,10 +65,8 @@ fn visit_iff_chunks(
         let padded_end = data_end
             .checked_add(data_len & 1)
             .ok_or_else(|| anyhow::anyhow!("DjVu IFF padding overflow"))?;
-        if padded_end > body.len() {
-            bail!("truncated DjVu IFF chunk padding");
-        }
-        body = &body[padded_end..];
+        // Many encoders leave the padding byte out after the last chunk.
+        body = body.get(padded_end..).unwrap_or_default();
     }
     Ok(())
 }
@@ -448,5 +446,18 @@ mod tests {
                 .to_string()
                 .contains("component count")
         );
+    }
+
+    #[test]
+    fn last_chunk_may_come_without_the_padding_byte() {
+        let mut odd = chunk(b"ANTa", b"abc");
+        odd.pop();
+        let page = form(b"DJVU", &[chunk(b"INFO", &info(4, 4)), odd.clone()]);
+        assert_eq!(DjvuEngine::page_count(&page).unwrap(), 1);
+        DjvuEngine::render_page_to_png(&page, 0, 1080).expect("the page must render");
+
+        // In the middle there is no room for it: the next chunk header is shifted.
+        let shifted = form(b"DJVU", &[odd, chunk(b"INFO", &info(4, 4))]);
+        assert!(DjvuEngine::page_count(&shifted).is_err());
     }
 }
