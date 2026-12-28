@@ -315,6 +315,7 @@ pub fn parse_book(path: String) -> anyhow::Result<NormalizedBook> {
     if format == BookFormat::Txt {
         apply_txt_filename_author(&mut book, Path::new(&path));
     }
+    fill_metadata_json(&mut book);
     // Store in both caches
     memory_cache_store(fingerprint, book.clone());
     disk_cache_store(&cache_key, &book);
@@ -577,15 +578,24 @@ pub fn repair_book(path: String) -> anyhow::Result<NormalizedBook> {
     Ok(repair_normalized_book(parse_book(path)?))
 }
 
-fn repair_normalized_book(mut book: NormalizedBook) -> NormalizedBook {
-    // Auto-populate metadata_json from metadata for Dart-side access
-    if book.metadata_json.is_none() {
-        if let Some(ref m) = book.metadata {
-            if let Ok(json) = serde_json::to_string(m) {
-                book.metadata_json = Some(json);
-            }
-        }
+/// Dart cannot read `metadata` across the bridge, only this JSON copy.
+fn fill_metadata_json(book: &mut NormalizedBook) {
+    if book.metadata_json.is_some() {
+        return;
     }
+    let Some(mut metadata) = book.metadata.clone() else {
+        return;
+    };
+    if let Some(fields) = metadata.as_object_mut() {
+        // shortcut: the reader would set the whole text in the first font of
+        // this list, even a decorative one; pass it on once fonts are per block.
+        fields.remove("fonts");
+    }
+    book.metadata_json = serde_json::to_string(&metadata).ok();
+}
+
+fn repair_normalized_book(mut book: NormalizedBook) -> NormalizedBook {
+    fill_metadata_json(&mut book);
     // Remove empty chapters and re-index
     let mut new_chapters = Vec::new();
     let mut old_to_new: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
@@ -1208,6 +1218,7 @@ pub fn parse_book_legacy(
         _ => anyhow::bail!("Unsupported format: {}", format),
     }?;
     crate::book::postprocess_chapters(&mut book.chapters);
+    fill_metadata_json(&mut book);
     Ok(book)
 }
 

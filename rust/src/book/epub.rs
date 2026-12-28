@@ -226,6 +226,10 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     // XHTML document may be split at CSS page breaks, while an empty or cover
     // wrapper document intentionally has no reader chapter at all.
     let mut spine_chapter_indices: HashMap<String, i32> = HashMap::new();
+    // Link targets for the reader: "path" and "path#id" -> chapter and block.
+    // Keys and shape are read by epub_anchor_resolver.dart.
+    let mut chapter_paths: Vec<String> = Vec::new();
+    let mut anchors = serde_json::Map::new();
     let mut chapter_index = 0i32;
     let mut block_index = 0i32;
     let mut warnings: Vec<crate::api::models::ParseWarning> = Vec::new();
@@ -264,7 +268,7 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         for (family, src) in extract_font_faces(&xhtml_text) {
             font_faces.entry(family).or_insert(src);
         }
-        let (mut blocks, next_block_index, page_breaks_in_file) =
+        let (mut blocks, next_block_index, page_breaks_in_file, mut ids) =
             parse_xhtml_to_blocks(&xhtml_text, block_index, &css);
         // RCE-7.5: collapse empty div/span — remove blocks with no visible content
         let is_renderable = |b: &ReaderBlock| {
@@ -285,6 +289,13 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
                 (remapped_index > 0).then_some(remapped_index)
             })
             .collect();
+        for (_, block) in &mut ids {
+            *block = blocks
+                .iter()
+                .take(*block)
+                .filter(|block| is_renderable(block))
+                .count();
+        }
         blocks.retain(is_renderable);
         block_index = next_block_index;
 
@@ -304,6 +315,7 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
                 crate::book::html_parser::html_to_blocks(&xhtml_text, block_index);
             if !html5_blocks.is_empty() {
                 blocks = html5_blocks;
+                ids.clear(); // They count the blocks of the other parser.
                 block_index = html5_next;
                 // Apply CSS at tag level (no class info from simplified parser)
                 for b in &mut blocks {
@@ -368,6 +380,15 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         }
 
         if chapter_index > first_chapter_index {
+            chapter_paths.resize(chapter_index as usize, item_href.clone());
+            let parts = &chapters[first_chapter_index as usize..];
+            for (id, block) in ids {
+                let (chapter, paragraph) = locate_block(parts, block);
+                anchors
+                    .entry(format!("{item_href}#{id}"))
+                    .or_insert_with(|| link_target(first_chapter_index + chapter, paragraph));
+            }
+            anchors.insert(item_href.clone(), link_target(first_chapter_index, 0));
             spine_chapter_indices.insert(item_href, first_chapter_index);
         }
     }
@@ -393,10 +414,13 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         .or(rendition_viewport)
         .or(rendition_orientation)
         .is_some();
-    let meta = if font_faces.is_empty() && !has_rendition {
+    let meta = if chapters.is_empty() && font_faces.is_empty() && !has_rendition {
         None
     } else {
-        let mut obj = serde_json::json!({});
+        let mut obj = serde_json::json!({
+            "epubChapterPaths": chapter_paths,
+            "epubAnchors": anchors,
+        });
         if !font_faces.is_empty() {
             obj["fonts"] = serde_json::json!(font_faces);
         }
@@ -1919,11 +1943,49 @@ fn parse_css_length(value: &str) -> Option<f64> {
     }
 }
 
+fn link_target(chapter: i32, paragraph: usize) -> serde_json::Value {
+    serde_json::json!({ "chapterIndex": chapter, "paragraphIndex": paragraph })
+}
+
+/// Finds a block of a document that page breaks have split into `parts`.
+fn locate_block(parts: &[ReaderChapter], mut block: usize) -> (i32, usize) {
+    for (part, chapter) in parts.iter().enumerate() {
+        if block < chapter.blocks.len() {
+            return (part as i32, block);
+        }
+        block -= chapter.blocks.len();
+    }
+    // An id after the last block of the document.
+    let last = parts.len().saturating_sub(1);
+    let blocks = parts.last().map_or(0, |chapter| chapter.blocks.len());
+    (last as i32, blocks.saturating_sub(1))
+}
+
+/// Elements that hold text of their own when the book has no <p> inside.
+fn is_text_container(tag: &[u8]) -> bool {
+    matches!(
+        tag,
+        b"div"
+            | b"section"
+            | b"article"
+            | b"header"
+            | b"footer"
+            | b"figure"
+            | b"figcaption"
+            | b"center"
+            | b"address"
+            | b"dl"
+    )
+}
+
+/// Blocks, next block index, page breaks, and ids with their block.
+type ParsedXhtml = (Vec<ReaderBlock>, i32, Vec<usize>, Vec<(String, usize)>);
+
 fn parse_xhtml_to_blocks(
     text: &str,
     mut block_index: i32,
     css: &HashMap<String, HashMap<String, String>>,
-) -> (Vec<ReaderBlock>, i32, Vec<usize>) {
+) -> ParsedXhtml {
     let arena = Bump::new();
     let mut reader = Reader::from_str(text);
     // Keep text-node boundaries so an unresolved GeneralRef does not consume
@@ -1933,6 +1995,8 @@ fn parse_xhtml_to_blocks(
     reader.config_mut().allow_dangling_amp = true;
     let mut blocks: Vec<ReaderBlock> = Vec::new();
     let mut page_breaks: Vec<usize> = Vec::new();
+    // Every id with the index of the block it is in, or that follows it.
+    let mut ids: Vec<(String, usize)> = Vec::new();
     let mut current_text = String::new();
     let mut in_body = false;
     let mut in_block = false; // inside p, h1-h6, blockquote
@@ -1964,6 +2028,9 @@ fn parse_xhtml_to_blocks(
     // List state
     let mut in_list = false;
     let mut list_items: Vec<String> = Vec::new();
+    // Depth of <ul>/<ol>; nested lists are flattened into the outer one.
+    let mut list_depth = 0usize;
+    let mut list_ordered = false;
 
     // Pre-computed heading tag names (avoid format!("h{}", level) on every heading)
     const H_TAGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
@@ -1986,6 +2053,17 @@ fn parse_xhtml_to_blocks(
                 }
                 if hidden_depth > 0 {
                     continue;
+                }
+                if in_body && !in_block && !in_table && !in_list && is_text_container(name) {
+                    flush_block(
+                        &mut blocks,
+                        &mut current_text,
+                        &mut rich_spans,
+                        &mut block_index,
+                        BlockType::Paragraph,
+                        None,
+                        None,
+                    );
                 }
                 match name {
                     b"body" => in_body = true,
@@ -2035,7 +2113,12 @@ fn parse_xhtml_to_blocks(
                             });
                         }
                     }
-                    b"p" | b"pre" if in_body => {
+                    b"p" | b"pre" if in_table && !in_block => {
+                        if !span_text.trim().is_empty() {
+                            span_text.push('\n');
+                        }
+                    }
+                    b"p" | b"pre" | b"dt" | b"dd" if in_body => {
                         flush_rich_span(
                             &mut rich_spans,
                             &mut span_text,
@@ -2156,6 +2239,8 @@ fn parse_xhtml_to_blocks(
                         current_text.clear();
                         rich_spans.clear();
                         span_text.clear();
+                        // The open block ends here, or its text would be added twice.
+                        in_block = false;
                         in_table = true;
                         table_rows.clear();
                     }
@@ -2166,31 +2251,18 @@ fn parse_xhtml_to_blocks(
                         span_text.clear();
                         rich_spans.clear();
                     }
-                    b"ul" if in_body => {
-                        flush_rich_span(
-                            &mut rich_spans,
-                            &mut span_text,
-                            bold,
-                            italic,
-                            superscript,
-                            &href,
-                        );
-                        flush_block(
-                            &mut blocks,
-                            &mut current_text,
-                            &mut rich_spans,
-                            &mut block_index,
-                            block_type.clone(),
-                            heading_level,
-                            None,
-                        );
-                        current_text.clear();
-                        rich_spans.clear();
+                    b"ul" | b"ol" if in_list && !in_block => {
+                        // The text of the outer item before its nested list.
+                        let t = span_text.trim().to_string();
+                        if !t.is_empty() {
+                            list_items.push(t);
+                        }
                         span_text.clear();
-                        in_list = true;
-                        list_items.clear();
+                        list_depth += 1;
+                        // Numbers would count nested items too.
+                        list_ordered = false;
                     }
-                    b"ol" if in_body => {
+                    b"ul" | b"ol" if in_body => {
                         flush_rich_span(
                             &mut rich_spans,
                             &mut span_text,
@@ -2211,8 +2283,12 @@ fn parse_xhtml_to_blocks(
                         current_text.clear();
                         rich_spans.clear();
                         span_text.clear();
+                        // The open block ends here, or its text would be added twice.
+                        in_block = false;
                         in_list = true;
                         list_items.clear();
+                        list_depth = 1;
+                        list_ordered = name == b"ol";
                     }
                     b"li" if in_list => {
                         span_text.clear();
@@ -2299,6 +2375,9 @@ fn parse_xhtml_to_blocks(
                     }
                     _ => {}
                 }
+                if let Some(id) = get_normalized_xml_attr(e, b"id") {
+                    ids.push((id, blocks.len()));
+                }
             }
             Ok(Event::Text(ref e)) => {
                 if in_body && hidden_depth == 0 {
@@ -2355,6 +2434,17 @@ fn parse_xhtml_to_blocks(
                     }
                     continue;
                 }
+                if in_body && !in_block && !in_table && !in_list && is_text_container(name) {
+                    flush_block(
+                        &mut blocks,
+                        &mut current_text,
+                        &mut rich_spans,
+                        &mut block_index,
+                        BlockType::Paragraph,
+                        None,
+                        None,
+                    );
+                }
                 match name {
                     b"body" => in_body = false,
                     b"div" | b"section" if verse_depth > 0 => verse_depth -= 1,
@@ -2382,7 +2472,7 @@ fn parse_xhtml_to_blocks(
                         in_block = false;
                         block_type = BlockType::Paragraph;
                     }
-                    b"p" | b"pre"
+                    b"p" | b"pre" | b"dt" | b"dd"
                         if in_block
                             && matches!(block_type, BlockType::Paragraph | BlockType::Quote) =>
                     {
@@ -2419,7 +2509,7 @@ fn parse_xhtml_to_blocks(
                                 if verse_depth > 0 || class_matches_verse(block_class) {
                                     BlockType::Poem
                                 } else {
-                                    BlockType::Paragraph
+                                    block_type.clone()
                                 };
                             blocks.push(ReaderBlock {
                                 index: block_index,
@@ -2613,6 +2703,8 @@ fn parse_xhtml_to_blocks(
                                 rich_spans.clear();
                                 span_text.clear();
                                 in_block = false;
+                                block_type = BlockType::Paragraph;
+                                heading_level = None;
                                 in_pre = false;
                                 bold = false;
                                 italic = false;
@@ -2623,7 +2715,12 @@ fn parse_xhtml_to_blocks(
                             }
                         }
                     }
-                    b"blockquote" if in_block && block_type == BlockType::Quote => {
+                    b"blockquote" if !in_block => {
+                        // The paragraphs inside have already been added.
+                        blockquote_depth = blockquote_depth.saturating_sub(1);
+                        block_type = BlockType::Paragraph;
+                    }
+                    b"blockquote" if block_type == BlockType::Quote => {
                         flush_rich_span(
                             &mut rich_spans,
                             &mut span_text,
@@ -2725,7 +2822,8 @@ fn parse_xhtml_to_blocks(
                         }
                         span_text.clear();
                     }
-                    b"ul" if in_list => {
+                    b"ul" | b"ol" if in_list && list_depth > 1 => list_depth -= 1,
+                    b"ul" | b"ol" if in_list => {
                         in_list = false;
                         if !list_items.is_empty() {
                             let text = list_items.join("\n");
@@ -2760,57 +2858,7 @@ fn parse_xhtml_to_blocks(
                                 note_ref: None,
                                 rich_spans: None,
                                 heading_level: None,
-                                ordered: Some(false),
-                                list_items: Some(items),
-                                table_rows: None,
-                                image_alt: None,
-                                text_indent: None,
-                                text_align: None,
-                                note_id: None,
-                                page_break_before: false,
-                                page_break_inside_avoid: false,
-                                has_drop_cap: false,
-                            });
-                            block_index += 1;
-                            list_items.clear();
-                        }
-                    }
-                    b"ol" if in_list => {
-                        in_list = false;
-                        if !list_items.is_empty() {
-                            let text = list_items.join("\n");
-                            let items = list_items
-                                .iter()
-                                .enumerate()
-                                .map(|(i, item)| ReaderBlock {
-                                    index: block_index + i as i32,
-                                    text: item.clone(),
-                                    block_type: BlockType::Paragraph,
-                                    image_url: None,
-                                    note_ref: None,
-                                    rich_spans: None,
-                                    heading_level: None,
-                                    ordered: None,
-                                    list_items: None,
-                                    table_rows: None,
-                                    image_alt: None,
-                                    text_indent: None,
-                                    text_align: None,
-                                    note_id: None,
-                                    page_break_before: false,
-                                    page_break_inside_avoid: false,
-                                    has_drop_cap: false,
-                                })
-                                .collect();
-                            blocks.push(ReaderBlock {
-                                index: block_index,
-                                text,
-                                block_type: BlockType::List,
-                                image_url: None,
-                                note_ref: None,
-                                rich_spans: None,
-                                heading_level: None,
-                                ordered: Some(true),
+                                ordered: Some(list_ordered),
                                 list_items: Some(items),
                                 table_rows: None,
                                 image_alt: None,
@@ -2877,6 +2925,9 @@ fn parse_xhtml_to_blocks(
                 }
             }
             Ok(Event::Empty(ref e)) => {
+                if let Some(id) = get_normalized_xml_attr(e, b"id") {
+                    ids.push((id, blocks.len()));
+                }
                 let local_name = e.local_name();
                 let name = local_name.as_ref();
                 let element_is_hidden = hidden_depth > 0 || css_hides_element(e, name, css);
@@ -3047,7 +3098,7 @@ fn parse_xhtml_to_blocks(
         apply_css_props(block, tag, None, css);
     }
 
-    (blocks, block_index, page_breaks)
+    (blocks, block_index, page_breaks, ids)
 }
 
 /// Collapse formatting whitespace in ordinary XHTML text nodes while retaining
@@ -3405,7 +3456,7 @@ mod tests {
 
     #[test]
     fn preserves_numeric_in_book_links_as_regular_spans() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             r##"<html><body><p>See <a href="#12">12</a> and <a href="chapter.xhtml#verse-3">3</a>.</p></body></html>"##,
             0,
             &std::collections::HashMap::new(),
@@ -3427,7 +3478,7 @@ mod tests {
 
     #[test]
     fn drops_active_markup_and_non_archive_sources() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             r##"<html><body>
                 <p>Visible <script>alert(1)</script><iframe>frame fallback</iframe>
                 <a href="#note">Local</a><a href="https://example.test/reference">Web</a>
@@ -3460,7 +3511,7 @@ mod tests {
 
     #[test]
     fn preserves_dense_footnote_links_and_identifies_note_asides() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             r##"<html xmlns:epub="http://www.idpf.org/2007/ops"><body>
                 <p>One<a href="#note-1" epub:type="noteref"><sup>1</sup></a>, then
                 two<a href="#note-2" epub:type="noteref"><sup>2</sup></a>.</p>
@@ -3499,7 +3550,7 @@ mod tests {
 
     #[test]
     fn preserves_unknown_entities_as_literal_text() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             "<html><body><p>Before &unknown; after.</p></body></html>",
             0,
             &std::collections::HashMap::new(),
@@ -3511,7 +3562,7 @@ mod tests {
 
     #[test]
     fn preserves_non_breaking_spaces_in_epub_prose() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             "<html><body><p>В&#160;доме горел свет. И&nbsp;за окном дождь.</p></body></html>",
             0,
             &std::collections::HashMap::new(),
@@ -3526,7 +3577,7 @@ mod tests {
 
     #[test]
     fn preserves_br_as_a_rich_span_line_break() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             r##"<html><body><p><a href="#note">First<br/>second</a> line.</p></body></html>"##,
             0,
             &std::collections::HashMap::new(),
@@ -3549,7 +3600,7 @@ mod tests {
 
     #[test]
     fn preserves_br_inside_table_cells_and_list_items() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             "<html><body><table><tr><td>First<br/>second</td></tr></table><ul><li>Third<br></br>fourth</li></ul></body></html>",
             0,
             &std::collections::HashMap::new(),
@@ -3588,7 +3639,7 @@ mod tests {
 
     #[test]
     fn falls_back_for_malformed_xhtml_after_a_complete_block() {
-        let (blocks, _, _) = parse_xhtml_to_blocks(
+        let (blocks, ..) = parse_xhtml_to_blocks(
             "<html><body><p>First paragraph.</p><p>Second paragraph.",
             0,
             &std::collections::HashMap::new(),
@@ -3627,7 +3678,7 @@ mod tests {
     #[test]
     fn drop_cap_detected_from_inline_style_first_letter() {
         let html = r#"<html><body><p style="font-variant:small-caps; ::first-letter { font-size: 3em }">Once upon a time there was a story.</p></body></html>"#;
-        let (blocks, _, _) = parse_xhtml_to_blocks(html, 0, &std::collections::HashMap::new());
+        let (blocks, ..) = parse_xhtml_to_blocks(html, 0, &std::collections::HashMap::new());
         assert_eq!(blocks.len(), 1);
         assert!(blocks[0].has_drop_cap);
     }
@@ -3635,14 +3686,14 @@ mod tests {
     #[test]
     fn drop_cap_detected_from_inline_style_float_left() {
         let html = r#"<html><body><p style="float: left; font-size: 2em">A</p><p>Once upon a time.</p></body></html>"#;
-        let (blocks, _, _) = parse_xhtml_to_blocks(html, 0, &std::collections::HashMap::new());
+        let (blocks, ..) = parse_xhtml_to_blocks(html, 0, &std::collections::HashMap::new());
         assert!(blocks.iter().any(|b| b.has_drop_cap));
     }
 
     #[test]
     fn no_drop_cap_without_style() {
         let html = r#"<html><body><p>Normal paragraph without drop cap.</p></body></html>"#;
-        let (blocks, _, _) = parse_xhtml_to_blocks(html, 0, &std::collections::HashMap::new());
+        let (blocks, ..) = parse_xhtml_to_blocks(html, 0, &std::collections::HashMap::new());
         assert_eq!(blocks.len(), 1);
         assert!(!blocks[0].has_drop_cap);
     }
@@ -3698,5 +3749,89 @@ mod tests {
         </package>"#;
         let refs = super::parse_opf_guide(opf);
         assert!(refs.is_empty());
+    }
+
+    fn blocks_of(body: &str) -> Vec<(BlockType, String)> {
+        let xhtml = format!("<html><body>{body}</body></html>");
+        parse_xhtml_to_blocks(&xhtml, 0, &std::collections::HashMap::new())
+            .0
+            .into_iter()
+            .map(|block| (block.block_type, block.text))
+            .collect()
+    }
+
+    fn paragraph(text: &str) -> (BlockType, String) {
+        (BlockType::Paragraph, text.to_string())
+    }
+
+    #[test]
+    fn definition_list_entries_are_separate_blocks_with_links() {
+        let xhtml = r#"<html><body><dl><dt><a href="a.html">One</a></dt><dd><p>About one</p></dd><dt>Two</dt></dl></body></html>"#;
+        let (blocks, ..) = parse_xhtml_to_blocks(xhtml, 0, &std::collections::HashMap::new());
+        let texts: Vec<_> = blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["One", "About one", "Two"]);
+        let spans = blocks[0].rich_spans.as_ref().expect("link span");
+        assert_eq!(spans[0].href.as_deref(), Some("a.html"));
+    }
+
+    #[test]
+    fn text_directly_in_divs_is_split_and_is_not_a_heading() {
+        assert_eq!(
+            blocks_of("<h1>Title</h1><div>First</div><div>Second<div>Third</div>Tail</div>"),
+            [
+                (BlockType::Heading, "Title".to_string()),
+                paragraph("First"),
+                paragraph("Second"),
+                paragraph("Third"),
+                paragraph("Tail"),
+            ]
+        );
+    }
+
+    #[test]
+    fn nested_list_keeps_every_item() {
+        let xhtml = "<html><body><ul><li>A</li><li>B<ul><li>B1</li></ul></li><li>C</li></ul><p>End</p></body></html>";
+        let (blocks, ..) = parse_xhtml_to_blocks(xhtml, 0, &std::collections::HashMap::new());
+        assert_eq!(blocks.len(), 2);
+        let items = blocks[0].list_items.as_ref().expect("list items");
+        let texts: Vec<_> = items.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["A", "B", "B1", "C"]);
+        assert_eq!(blocks[1].text, "End");
+    }
+
+    #[test]
+    fn paragraphs_in_table_cells_stay_in_the_table() {
+        let xhtml = "<html><body><table><tr><td><p>Genre</p></td><td><p>sf</p><p>horror</p></td></tr></table><p>End</p></body></html>";
+        let (blocks, ..) = parse_xhtml_to_blocks(xhtml, 0, &std::collections::HashMap::new());
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(
+            blocks[0].table_rows,
+            Some(vec![vec!["Genre".to_string(), "sf\nhorror".to_string()]])
+        );
+        assert_eq!(blocks[1].text, "End");
+    }
+
+    #[test]
+    fn quote_paragraphs_are_quotes_only_inside_the_quote() {
+        assert_eq!(
+            blocks_of("<blockquote><p>Said</p></blockquote><p>After</p>"),
+            [(BlockType::Quote, "Said".to_string()), paragraph("After")]
+        );
+    }
+
+    #[test]
+    fn mixed_markup_keeps_every_word_once() {
+        let xhtml = "<html><body>w1<div>w2 <b>w3</b><p>w4</p>w5</div><ol><li>w6<ul><li>w7</li></ul>w8</li></ol>\
+            <blockquote>w9<p>w10</p>w11</blockquote><h2>w12</h2>w13<table><tr><td><div>w14</div></td></tr></table>\
+            <dl><dt>w15</dt><dd>w16<ul><li>w17</li></ul></dd></dl><section>w18</section>w19</body></html>";
+        let (blocks, ..) = parse_xhtml_to_blocks(xhtml, 0, &std::collections::HashMap::new());
+        let text = blocks
+            .iter()
+            .map(|block| block.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let words: Vec<_> = text.split_whitespace().collect();
+        let expected: Vec<_> = (1..=19).map(|n| format!("w{n}")).collect();
+        assert_eq!(words, expected);
     }
 }

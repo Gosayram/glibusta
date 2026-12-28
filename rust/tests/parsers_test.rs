@@ -839,6 +839,50 @@ fn test_epub_svg_cover_wrapper_is_not_a_second_reader_chapter() {
 }
 
 #[test]
+fn test_epub_gives_the_reader_its_link_targets() {
+    let epub = create_epub_with_opf_and_chapter(
+        true,
+        MINIMAL_EPUB_OPF,
+        br##"<html xmlns="http://www.w3.org/1999/xhtml"><head><style>.new { page-break-before: always; }</style></head>
+<body><p id="first">One</p><p> </p><p>Two <span id="inline">words</span></p>
+<p class="new">Three</p><a id="before"/><p>Four</p><a id="end"/></body></html>"##,
+    );
+    let book = glibusta_core::book::epub::parse_epub(&epub, None).unwrap();
+    let metadata = book.metadata.expect("link targets");
+    let paths = metadata["epubChapterPaths"].as_array().unwrap();
+    assert_eq!(paths.len(), book.chapters.len());
+
+    let path = paths[0].as_str().unwrap();
+    let text_at = |key: String| {
+        let target = &metadata["epubAnchors"][&key];
+        let chapter = target["chapterIndex"].as_u64().expect("chapter") as usize;
+        let block = target["paragraphIndex"].as_u64().expect("block") as usize;
+        book.chapters[chapter].blocks[block]
+            .text
+            .replace('\u{ad}', "")
+    };
+    assert_eq!(text_at(path.to_string()), "One");
+    assert_eq!(text_at(format!("{path}#first")), "One");
+    assert_eq!(text_at(format!("{path}#inline")), "Two words");
+    assert_eq!(text_at(format!("{path}#before")), "Four");
+    assert_eq!(text_at(format!("{path}#end")), "Four");
+
+    // Dart gets the metadata only as JSON, from both entry points.
+    let legacy =
+        glibusta_core::api::api::parse_book_legacy(epub.clone(), "epub".into(), None).unwrap();
+    let file = std::env::temp_dir().join(format!("glibusta-links-{}.epub", std::process::id()));
+    std::fs::write(&file, &epub).unwrap();
+    let from_path =
+        glibusta_core::api::api::parse_book(file.to_string_lossy().into_owned()).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    for book in [legacy, from_path] {
+        let json: serde_json::Value =
+            serde_json::from_str(&book.metadata_json.expect("metadata for Dart")).unwrap();
+        assert_eq!(json["epubAnchors"], metadata["epubAnchors"]);
+    }
+}
+
+#[test]
 fn test_epub_hidden_css_content_is_not_emitted() {
     let epub = create_epub_with_opf_and_chapter(
         true,
