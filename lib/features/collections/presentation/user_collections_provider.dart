@@ -4,16 +4,18 @@ import '../../../core/database/app_database.dart';
 import '../../../shared/models/book.dart';
 import '../../library/data/book_repository_impl.dart';
 
-final userCollectionsProvider = FutureProvider<List<Collection>>((ref) async {
-  final db = ref.watch(databaseProvider);
-  return db.collectionDao.getAllCollections();
-});
+final userCollectionsProvider = StreamProvider<List<Collection>>(
+  (ref) => ref.watch(databaseProvider).collectionDao.watchAllCollections(),
+);
 
-final collectionProvider = FutureProvider.family<Collection?, String>((ref, collectionId) async {
+final collectionProvider = FutureProvider.autoDispose.family<Collection?, String>((
+  ref,
+  collectionId,
+) async {
   return ref.watch(databaseProvider).collectionDao.getCollectionById(collectionId);
 });
 
-final collectionBooksProvider = FutureProvider.family<List<Book>, String>((
+final collectionBooksProvider = FutureProvider.autoDispose.family<List<Book>, String>((
   ref,
   collectionId,
 ) async {

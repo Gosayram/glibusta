@@ -24,4 +24,8 @@ abstract class DownloadRepository {
     required String format,
     required String filePath,
   });
+
+  /// Points a finished download at the library copy of the book, whose id
+  /// differs from the id in the catalogue.
+  Future<void> linkToLibrary(String taskId, String bookId);
 }

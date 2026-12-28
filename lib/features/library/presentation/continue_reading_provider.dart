@@ -28,6 +28,13 @@ Future<List<ContinueReadingBook>> continueReading(Ref ref) async {
       await (db.select(db.readingProgress)
             ..where((t) => t.progressPercent.isBiggerThanValue(0))
             ..where((t) => t.progressPercent.isSmallerThanValue(1))
+            ..where(
+              (t) => t.bookId.isInQuery(
+                db.selectOnly(db.savedBooks)
+                  ..addColumns([db.savedBooks.id])
+                  ..where(db.savedBooks.deletedAt.isNull()),
+              ),
+            )
             ..orderBy([(t) => OrderingTerm.desc(t.lastRead)])
             ..limit(6))
           .get();

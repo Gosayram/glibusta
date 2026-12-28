@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:archive/archive.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/tables.dart';
 import '../../../core/errors/failures.dart';
+import '../../../core/formats/archive_safety.dart';
 import '../../../core/formats/book_file_size_policy.dart';
 import '../../../core/formats/format_capability.dart';
 import '../../../core/logging/app_logger.dart';
@@ -101,7 +103,13 @@ class BookImportService {
   ///
   /// A book that is in the trash is restored, unless [restoreTrashed] is false:
   /// background scans must not bring back what the user deleted.
-  Future<ImportResult> importFile(String filePath, {bool restoreTrashed = true}) async {
+  ///
+  /// [fallbackTitle] names a book whose file has no title of its own.
+  Future<ImportResult> importFile(
+    String filePath, {
+    bool restoreTrashed = true,
+    String? fallbackTitle,
+  }) async {
     final ext = filePath.split('.').last.toLowerCase();
     if (!importableExtensions.contains(ext)) {
       return ImportResult.failure('Формат не поддерживается: .$ext');
@@ -120,19 +128,53 @@ class BookImportService {
     }
     return _coalesceImport(filePath, () async {
       if (format.isDocumentOnly) {
-        return _doDocumentImport(
-          BookFileInspectionResult(
-            path: filePath,
-            format: format,
-            decision: ImportDecision.importAsDocument,
-            hash: '',
-            fileSize: size,
-          ),
-          restoreTrashed: restoreTrashed,
-        );
+        final File? unpacked;
+        try {
+          unpacked = await _unpackDocument(filePath, ext);
+        } on Object catch (e) {
+          _logger.warning('Cannot unpack $filePath: $e', name: 'Import', error: e);
+          return ImportResult.failure('Не удалось распаковать файл');
+        }
+        try {
+          return await _doDocumentImport(
+            BookFileInspectionResult(
+              path: unpacked?.path ?? filePath,
+              format: format,
+              decision: ImportDecision.importAsDocument,
+              hash: '',
+              title: fallbackTitle,
+              fileSize: size,
+            ),
+            restoreTrashed: restoreTrashed,
+          );
+        } finally {
+          if (unpacked != null) await unpacked.parent.delete(recursive: true);
+        }
       }
-      return _doImport(filePath, restoreTrashed: restoreTrashed);
+      return _doImport(filePath, restoreTrashed: restoreTrashed, fallbackTitle: fallbackTitle);
     });
+  }
+
+  /// Catalogues send some PDF and DjVu books inside a ZIP. Returns the document
+  /// from it, or null when the file is the document itself.
+  Future<File?> _unpackDocument(String path, String ext) async {
+    final head = await File(path).openRead(0, 4).expand((b) => b).toList();
+    if (!listEquals(head, const [0x50, 0x4B, 0x03, 0x04])) return null;
+    // Stored as is by an older version: unpacking would add a second book.
+    if (await _findByHash(await rust_api.calculateHash(path: path)) != null) return null;
+
+    final bytes = await Isolate.run(() {
+      final archive = ZipDecoder().decodeBytes(File(path).readAsBytesSync());
+      ArchiveSafety.validateZip(archive);
+      // Long names come cut: "Yuzhnaya_Ukraina-djvu".
+      final files = archive.files.where((f) => f.isFile);
+      final document = files.length == 1
+          ? files.single
+          : files.firstWhere((f) => f.name.toLowerCase().endsWith('.$ext'));
+      return ArchiveSafety.readEntryBytes(document, maxBytes: ArchiveSafety.maxSingleEntryBytes);
+    });
+    final dir = await Directory.systemTemp.createTemp('book_');
+    return File('${dir.path}/${path.split('/').last}').writeAsBytes(bytes);
   }
 
   /// Shares one in-flight import result among requests for the same local file.
@@ -203,9 +245,11 @@ class BookImportService {
     String filePath, {
     String? forcedEncoding,
     bool restoreTrashed = true,
+    String? fallbackTitle,
   }) async {
     final ctx = _ImportCtx(
       filePath: filePath,
+      title: fallbackTitle,
       forcedEncoding: forcedEncoding,
       restoreTrashed: restoreTrashed,
     );
@@ -234,7 +278,7 @@ class BookImportService {
     }
 
     _scheduleCoverExtraction(ctx);
-    return ImportResult.success(ctx.book!.title);
+    return ImportResult.success(ctx.book!.title, bookId: ctx.bookId);
   }
 
   Future<ImportResult> _doDocumentImport(
@@ -274,7 +318,7 @@ class BookImportService {
       return ImportResult.failure(_friendlyImportError(e));
     }
 
-    return ImportResult.success(ctx.title!);
+    return ImportResult.success(ctx.title!, bookId: ctx.bookId);
   }
 
   Future<ImportResult?> _inspect(_ImportCtx ctx) async {
@@ -346,7 +390,7 @@ class BookImportService {
   Future<ImportResult?> _restoreFromTrash(SavedBook book) async {
     await _database.bookDao.restoreBook(book.id);
     if (!await File(book.filePath).exists()) return null;
-    return ImportResult.success(book.title);
+    return ImportResult.success(book.title, bookId: book.id);
   }
 
   Future<ImportResult?> _parseMetadata(_ImportCtx ctx) async {
@@ -363,6 +407,21 @@ class BookImportService {
         if (ctx.ext != 'zip') rethrow;
         ctx.book = await _parseBook(_parserFor(BookFormat.cbz), ctx);
         ctx.format = BookFormat.cbz;
+      }
+
+      final book = ctx.book!;
+      final fileName = ctx.filePath.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+      if (ctx.title != null && (book.title.trim().isEmpty || book.title == fileName)) {
+        ctx.book = NormalizedBook(
+          id: book.id,
+          title: ctx.title!,
+          authors: book.authors,
+          description: book.description,
+          coverUrl: book.coverUrl,
+          chapters: book.chapters,
+          metadata: book.metadata,
+          fonts: book.fonts,
+        );
       }
 
       ctx.coverBytes = _coverBytesForBook(ctx.book!);
@@ -949,6 +1008,7 @@ class _ImportCtx {
     this.forcedEncoding,
     this.inspection,
     this.restoreTrashed = true,
+    this.title,
   });
 
   final String filePath;
@@ -1001,6 +1061,7 @@ class ImportResult {
   final String? error;
   final String? hash;
   final String? suggestedEncoding;
+  final String? bookId;
   final String? existingBookId;
 
   ImportResult._({
@@ -1011,10 +1072,12 @@ class ImportResult {
     this.error,
     this.hash,
     this.suggestedEncoding,
+    this.bookId,
     this.existingBookId,
   });
 
-  factory ImportResult.success(String title) => ImportResult._(isSuccess: true, title: title);
+  factory ImportResult.success(String title, {String? bookId}) =>
+      ImportResult._(isSuccess: true, title: title, bookId: bookId);
   factory ImportResult.duplicate(String title, String hash, {String? existingBookId}) =>
       ImportResult._(isDuplicate: true, title: title, hash: hash, existingBookId: existingBookId);
   factory ImportResult.failure(String error) => ImportResult._(error: error);

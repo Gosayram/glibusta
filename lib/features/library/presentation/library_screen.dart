@@ -227,6 +227,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget build(BuildContext context) {
     // The list is loaded in pages, so a change made elsewhere has to reload it.
     ref.listen(libraryBooksProvider, (previous, next) {
+      ref.invalidate(continueReadingProvider);
       if ((previous?.hasValue ?? false) && next.hasValue && !next.isLoading) _reload();
     });
     final hasRunningTasks = ref.watch(
@@ -239,47 +240,56 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       unawaited(_loadNextPage());
     }
 
-    return Scaffold(
-      appBar: _selectionMode ? _buildSelectionAppBar(ref) : _buildNormalAppBar(ref),
-      floatingActionButton: _showTrash || _selectionMode
-          ? null
-          : FloatingActionButton(
-              // The default tag flies into buttons of other screens and leaves this one hidden.
-              heroTag: null,
-              tooltip: 'Добавить книги',
-              onPressed: () => _showImportSheet(context, ref),
-              child: const Icon(Icons.add),
-            ),
-      body: Column(
-        children: [
-          if (hasRunningTasks)
-            Material(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              child: SizedBox(
-                height: 3,
-                child: LinearProgressIndicator(
-                  backgroundColor: Colors.transparent,
-                  color: Theme.of(context).colorScheme.primary,
+    return PopScope(
+      canPop: !_selectionMode && !_isSearchOpen && !_showTrash,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_selectionMode) return _exitSelectionMode();
+        if (_showTrash) return setState(() => _showTrash = false);
+        _toggleSearch();
+      },
+      child: Scaffold(
+        appBar: _selectionMode ? _buildSelectionAppBar(ref) : _buildNormalAppBar(ref),
+        floatingActionButton: _showTrash || _selectionMode
+            ? null
+            : FloatingActionButton(
+                // The default tag flies into buttons of other screens and leaves this one hidden.
+                heroTag: null,
+                tooltip: 'Добавить книги',
+                onPressed: () => _showImportSheet(context, ref),
+                child: const Icon(Icons.add),
+              ),
+        body: Column(
+          children: [
+            if (hasRunningTasks)
+              Material(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                child: SizedBox(
+                  height: 3,
+                  child: LinearProgressIndicator(
+                    backgroundColor: Colors.transparent,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
               ),
-            ),
-          if (!_showTrash) _buildFilterBar(context),
-          Expanded(
-            child: _showTrash
-                ? _buildTrashView(context, ref)
-                : BookDropZone(
-                    onBooksDropped: (paths) => _handleBooksDropped(ref, paths),
-                    child: RefreshIndicator(
-                      onRefresh: () async {
-                        _resetPagination();
-                        ref.invalidate(libraryBooksProvider);
-                        await _loadNextPage();
-                      },
-                      child: _buildPagedContent(context, ref),
+            if (!_showTrash) _buildFilterBar(context),
+            Expanded(
+              child: _showTrash
+                  ? _buildTrashView(context, ref)
+                  : BookDropZone(
+                      onBooksDropped: (paths) => _handleBooksDropped(ref, paths),
+                      child: RefreshIndicator(
+                        onRefresh: () async {
+                          _resetPagination();
+                          ref.invalidate(libraryBooksProvider);
+                          await _loadNextPage();
+                        },
+                        child: _buildPagedContent(context, ref),
+                      ),
                     ),
-                  ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -350,19 +360,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           IconButton(
             icon: Icon(_isSearchOpen ? Icons.close : Icons.search),
             tooltip: _isSearchOpen ? 'Закрыть поиск' : 'Поиск',
-            onPressed: () {
-              setState(() {
-                _isSearchOpen = !_isSearchOpen;
-                if (!_isSearchOpen) {
-                  _searchController.clear();
-                  _searchQuery = '';
-                  _resetPagination();
-                  unawaited(_loadNextPage());
-                } else {
-                  _searchFocusNode.requestFocus();
-                }
-              });
-            },
+            onPressed: _toggleSearch,
           ),
           _buildViewMenu(),
         ],
@@ -383,7 +381,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         tooltip: 'Отмена',
         onPressed: _exitSelectionMode,
       ),
-      title: Text('${_selectedBookIds.length} выбрано'),
+      title: Text(
+        '${_selectedBookIds.length}',
+        semanticsLabel: '${_selectedBookIds.length} выбрано',
+      ),
       actions: [
         IconButton(
           icon: const Icon(Icons.select_all),
@@ -399,6 +400,42 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           icon: const Icon(Icons.delete_outline),
           tooltip: 'Удалить',
           onPressed: () => _batchDelete(context, ref),
+        ),
+        if (_selectedBookIds.length == 1) _buildBookMenu(_selectedBookIds.single),
+      ],
+    );
+  }
+
+  /// What a right click on a book offers, for touch screens.
+  Widget _buildBookMenu(String bookId) {
+    Future<void> open(void Function(Book book) action) async {
+      final book = await ref.read(bookRepositoryProvider).getBookById(bookId);
+      if (book == null || !mounted) return;
+      _exitSelectionMode();
+      action(book);
+    }
+
+    return MenuAnchor(
+      builder: (_, menu, _) => IconButton(
+        icon: const Icon(Icons.more_vert),
+        tooltip: 'Действия с книгой',
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+      menuChildren: [
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.info_outline),
+          onPressed: () => open((book) => context.push('/book/${book.id}')),
+          child: const Text('О книге'),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.folder_outlined),
+          onPressed: () => open((book) => _showCollectionPicker(context, ref, book)),
+          child: const Text('В коллекцию'),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.edit_outlined),
+          onPressed: () => open((book) => _showEditMetadata(context, ref, book)),
+          child: const Text('Редактировать'),
         ),
       ],
     );
@@ -520,6 +557,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     });
   }
 
+  void _toggleSearch() {
+    setState(() {
+      _isSearchOpen = !_isSearchOpen;
+      if (!_isSearchOpen) {
+        _searchDebounce?.cancel();
+        _searchController.clear();
+        _searchQuery = '';
+        _resetPagination();
+        unawaited(_loadNextPage());
+      } else {
+        _searchFocusNode.requestFocus();
+      }
+    });
+  }
+
   void _exitSelectionMode() {
     setState(() => _selectedBookIds.clear());
   }
@@ -556,8 +608,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Удалить $count ${_pluralBooks(count)}?'),
-        content: const Text('Книги будут перемещены в корзину'),
+        title: Text(count == 1 ? 'Удалить книгу?' : 'Удалить $count ${_pluralBooks(count)}?'),
+        content: Text(count == 1 ? 'Она переместится в корзину' : 'Они переместятся в корзину'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -602,7 +654,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: Text('$count ${_pluralBooks(count)} удалено'),
+          content: Text(
+            count == 1 ? 'Книга в корзине' : '$count ${_pluralBooks(count)} в корзине',
+          ),
+          persist: false,
           action: SnackBarAction(
             label: 'Отменить',
             onPressed: () {
@@ -655,12 +710,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (format == null || !context.mounted) return;
 
     final db = ref.read(databaseProvider);
-    final booksAsync = ref.read(libraryBooksProvider);
-    final allBooks = switch (booksAsync) {
-      AsyncData(:final value) => value,
-      _ => <Book>[],
-    };
-    final selectedBooks = allBooks.where((Book b) => _selectedBookIds.contains(b.id)).toList();
+    final selectedBooks = await ref
+        .read(bookRepositoryProvider)
+        .getBooksByIds(_selectedBookIds.toList());
 
     final allHighlights = <TextHighlight>[];
     final allBookmarks = <Bookmark>[];

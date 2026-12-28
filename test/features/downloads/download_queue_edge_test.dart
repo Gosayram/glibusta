@@ -111,6 +111,72 @@ void main() {
     });
   });
 
+  group('finished downloads', () {
+    const saved = DownloadTask(
+      id: 'task-1',
+      bookId: 'remote',
+      bookTitle: 'Book',
+      format: BookFormat.epub,
+      sourceUrl: 'https://example.com/b1.epub',
+      targetPath: '/tmp/glib_missing.epub',
+      status: DownloadStatus.canceled,
+      downloadedBytes: 0,
+      totalBytes: 0,
+    );
+    late DownloadQueue queue;
+
+    setUp(() {
+      queue = DownloadQueue(
+        mockRepo,
+        mockBgDownload,
+        mockNotificationService,
+        mockBookImport,
+        mockTaskQueue,
+      );
+      when(() => mockRepo.getAllDownloads()).thenAnswer((_) async => [saved]);
+      when(() => mockRepo.getDownloadById('task-1')).thenAnswer((_) async => saved);
+    });
+
+    tearDown(() => queue.dispose());
+
+    test('a cancelled download is not imported', () async {
+      await queue.onDownloadComplete('task-1');
+
+      verifyZeroInteractions(mockTaskQueue);
+      verifyNever(() => mockRepo.updateStatus(any(), DownloadStatus.completed));
+    });
+
+    test('retry replaces the old entry with a new download', () async {
+      when(
+        () => mockRepo.getAllDownloads(),
+      ).thenAnswer((_) async => [saved, saved.copyWith(id: 'older')]);
+      when(() => mockBgDownload.cancel(any())).thenAnswer((_) async {});
+      when(
+        () => mockRepo.startDownload(
+          bookId: 'remote',
+          bookTitle: 'Book',
+          format: BookFormat.epub,
+          sourceUrl: saved.sourceUrl,
+        ),
+      ).thenAnswer((_) async => saved.copyWith(id: 'task-2', status: DownloadStatus.queued));
+      when(
+        () => mockBgDownload.enqueue(
+          taskId: 'task-2',
+          bookId: 'remote',
+          bookTitle: 'Book',
+          format: BookFormat.epub,
+          sourceUrl: saved.sourceUrl,
+        ),
+      ).thenAnswer((_) async => 'task-2');
+      await queue.onDownloadsChanged.first;
+
+      await queue.retry('task-1');
+
+      expect((await queue.onDownloadsChanged.first).map((t) => t.id), ['task-2', 'older']);
+      verify(() => mockRepo.removeDownload('task-1')).called(1);
+    });
+  });
+
   group('onDownloadsChanged', () {
     test('emits empty list initially', () async {
       final queue = DownloadQueue(

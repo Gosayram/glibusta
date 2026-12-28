@@ -158,6 +158,12 @@ class DownloadTile extends ConsumerWidget {
               tooltip: 'Продолжить',
               onPressed: () => queue.resume(task.id),
             ),
+          if (failed || task.status == DownloadStatus.canceled)
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Скачать снова',
+              onPressed: () => queue.retry(task.id),
+            ),
           if (inProgress || task.status == DownloadStatus.queued)
             IconButton(
               icon: const Icon(Icons.close),

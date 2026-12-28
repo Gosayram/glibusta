@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
@@ -16,6 +18,7 @@ import 'package:glibusta/features/reader/data/parsers/book_parser.dart';
 import 'package:glibusta/features/reader/data/parsers/format_detector.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/shared/models/book.dart';
+import 'package:glibusta/src/rust/api/api/api.dart' as rust_api;
 
 void main() {
   late AppDatabase db;
@@ -53,6 +56,55 @@ void main() {
       expect(result.isSuccess, isTrue);
       expect(parser.parseFileCalls, 1);
       expect(parser.parseCalls, 0);
+    });
+
+    test('a file without its own title takes the given one', () async {
+      final file = File('${tempDir.path}/26d2e96f.djvu');
+      await file.writeAsBytes(List<int>.filled(200, 1));
+
+      final result = await service.importFile(file.path, fallbackTitle: 'Южная Украина');
+
+      expect(result.title, 'Южная Украина');
+      expect((await db.bookDao.getAllBooks()).single.title, 'Южная Украина');
+    });
+
+    test('a document sent inside a ZIP is unpacked', () async {
+      final document = Uint8List.fromList(List<int>.generate(300, (i) => i % 251));
+      final file = File('${tempDir.path}/book.djvu');
+      await file.writeAsBytes(
+        ZipEncoder().encode(Archive()..addFile(ArchiveFile.bytes('Long_name-djvu', document))),
+      );
+
+      final result = await service.importFile(file.path, fallbackTitle: 'Книга');
+
+      expect(result.isSuccess, isTrue, reason: result.error);
+      final stored = (await db.bookDao.getAllBooks()).single;
+      expect(await File(stored.filePath).readAsBytes(), document);
+      expect((await service.importFile(file.path)).isDuplicate, isTrue);
+    });
+
+    test('a ZIP stored as is by an older version gets no second book', () async {
+      final file = File('${tempDir.path}/old.djvu');
+      await file.writeAsBytes(
+        ZipEncoder().encode(Archive()..addFile(ArchiveFile.bytes('a.djvu', Uint8List(300)))),
+      );
+      final hash = await rust_api.calculateHash(path: file.path);
+      await db
+          .into(db.savedBooks)
+          .insert(
+            SavedBooksCompanion.insert(
+              id: hash,
+              title: 'Старая книга',
+              authorIds: const Value([]),
+              contentHash: Value(hash),
+              filePath: Value(file.path),
+            ),
+          );
+
+      final result = await service.importFile(file.path);
+
+      expect(result.isDuplicate, isTrue);
+      expect(await db.bookDao.getAllBooks(), hasLength(1));
     });
 
     test('returns failure for unsupported extension', () async {

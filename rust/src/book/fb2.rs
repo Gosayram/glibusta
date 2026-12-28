@@ -19,41 +19,11 @@ enum Fb2RootPhase {
 
 const MAX_FB2_SECTION_DEPTH: usize = 64;
 
-#[derive(Default)]
-struct Fb2SectionStructure {
-    has_nested_section: bool,
-    has_streaming_content: bool,
-}
-
 #[derive(serde::Serialize)]
 struct Fb2SequenceMetadata {
     name: Option<String>,
     number: Option<String>,
     children: Vec<Fb2SequenceMetadata>,
-}
-
-fn enter_fb2_section(stack: &mut Vec<Fb2SectionStructure>) -> Result<()> {
-    if stack.len() >= MAX_FB2_SECTION_DEPTH {
-        bail!("FB2 section nesting exceeds the maximum depth of {MAX_FB2_SECTION_DEPTH}");
-    }
-    if let Some(parent) = stack.last_mut() {
-        if parent.has_streaming_content {
-            bail!("FB2 section cannot mix nested sections with streaming content");
-        }
-        parent.has_nested_section = true;
-    }
-    stack.push(Fb2SectionStructure::default());
-    Ok(())
-}
-
-fn mark_fb2_section_content(stack: &mut [Fb2SectionStructure]) -> Result<()> {
-    if let Some(section) = stack.last_mut() {
-        if section.has_nested_section {
-            bail!("FB2 section cannot mix nested sections with streaming content");
-        }
-        section.has_streaming_content = true;
-    }
-    Ok(())
 }
 
 fn validate_fb2_root_child(
@@ -247,7 +217,6 @@ fn parse_fb2_xml(
     let mut current_table_row: Vec<String> = Vec::new();
     let mut current_table_cell = String::new();
     let mut section_depth = 0i32;
-    let mut section_structure: Vec<Fb2SectionStructure> = Vec::new();
     let mut current_binary_id: Option<String> = None;
     let mut current_binary_media_type: Option<String> = None;
     let mut cover_media_type: Option<String> = None;
@@ -358,7 +327,11 @@ fn parse_fb2_xml(
                             if language.is_none() {
                                 language = get_xml_attr(e, b"xml:lang");
                             }
-                            enter_fb2_section(&mut section_structure)?;
+                            if section_depth as usize >= MAX_FB2_SECTION_DEPTH {
+                                bail!(
+                                    "FB2 section nesting exceeds the maximum depth of {MAX_FB2_SECTION_DEPTH}"
+                                );
+                            }
                             section_depth += 1;
                             if section_depth == 1 {
                                 if !body_blocks.is_empty() {
@@ -372,7 +345,6 @@ fn parse_fb2_xml(
                         }
                     }
                     b"table" if in_body && !in_notes_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_table = true;
                         table_rows.clear();
                     }
@@ -385,9 +357,6 @@ fn parse_fb2_xml(
                         current_table_cell.clear();
                     }
                     b"p" if in_body => {
-                        if !in_notes_body {
-                            mark_fb2_section_content(&mut section_structure)?;
-                        }
                         if in_table_cell {
                             if !current_table_cell.is_empty() {
                                 current_table_cell.push('\n');
@@ -397,26 +366,21 @@ fn parse_fb2_xml(
                         }
                     }
                     b"title" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_content_title = true;
                     }
                     b"subtitle" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_subtitle = true;
                     }
                     b"epigraph" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_epigraph = true;
                     }
                     b"empty-line" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_empty_line = true;
                     }
                     b"image" if in_coverpage => {
                         cover_image_ref = get_fb2_href(e);
                     }
                     b"image" if in_body && !in_coverpage => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_image = true;
                         current_image_ref = get_fb2_href(e);
                         current_image_alt =
@@ -424,11 +388,9 @@ fn parse_fb2_xml(
                         current_image_id = get_xml_attr(e, b"id");
                     }
                     b"text-author" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_text_author = true;
                     }
                     b"poem" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_poem = true;
                         poem_had_stanza = false;
                     }
@@ -473,18 +435,15 @@ fn parse_fb2_xml(
                         }
                     }
                     b"cite" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_cite = true;
                     }
                     b"pre" if in_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_pre = true;
                     }
                     // `<code>` is not part of the core FB2 schema, but occurs in
                     // real-world books as a block extension. Treat it like `<pre>`
                     // when it is not inline paragraph content.
                     b"code" if in_body && !in_p => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         in_pre = true;
                     }
                     b"strong" if in_p || in_subtitle => {
@@ -857,7 +816,6 @@ fn parse_fb2_xml(
                                 current_note_text.clear();
                             }
                         } else {
-                            section_structure.pop();
                             if section_depth > 0 {
                                 section_depth -= 1;
                             }
@@ -1132,7 +1090,6 @@ fn parse_fb2_xml(
                         in_pre = false;
                     }
                     b"empty-line" if in_body && !in_notes_body => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         body_blocks.push(ReaderBlock {
                             index: block_index,
                             text: String::new(),
@@ -1363,7 +1320,6 @@ fn parse_fb2_xml(
                         cover_image_ref = get_fb2_href(e);
                     }
                     b"image" if in_body && !in_coverpage => {
-                        mark_fb2_section_content(&mut section_structure)?;
                         let href = get_fb2_href(e).unwrap_or_default();
                         let key = href.trim_start_matches('#').to_string();
                         body_blocks.push(ReaderBlock {
@@ -2369,14 +2325,22 @@ mod tests {
     }
 
     #[test]
-    fn rejects_mixed_nested_sections_and_streaming_content() {
-        let error = parse_fb2(
-            br#"<FictionBook><description/><body><section><section><p>Child</p></section><p>Parent stream</p></section></body></FictionBook>"#,
+    fn keeps_text_mixed_with_nested_sections_in_order() {
+        let book = parse_fb2(
+            br#"<FictionBook><description/><body><section><p>Before</p><section><p>Child</p></section><p>After</p></section></body></FictionBook>"#,
             Some("utf-8"),
         )
-        .expect_err("mixed section content must be rejected");
+        .expect("parse text around a nested section");
 
-        assert!(error.to_string().contains("cannot mix nested sections"));
+        assert_eq!(book.chapters.len(), 1);
+        assert_eq!(
+            book.chapters[0]
+                .blocks
+                .iter()
+                .map(|block| block.text.as_str())
+                .collect::<Vec<_>>(),
+            ["Before", "Child", "After"]
+        );
     }
 
     #[test]

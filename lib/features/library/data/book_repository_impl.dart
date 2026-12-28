@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/database/app_database.dart';
 import '../../../shared/models/book.dart';
 import '../domain/book_repository.dart';
+import 'book_import_service.dart';
 
 final bookRepositoryProvider = Provider<BookRepository>((ref) {
   final db = ref.watch(databaseProvider);
@@ -141,10 +142,20 @@ class BookRepositoryImpl implements BookRepository {
 
   @override
   Future<void> updateBook(Book book) async {
+    // Books refer to authors by id, and a name typed by hand may have none yet.
+    var authorIds = book.authorIds;
+    if (book.authorNames.isNotEmpty) {
+      authorIds = [];
+      for (final name in book.authorNames) {
+        final id = await BookImportService.generateAuthorId(name);
+        await _db.authorDao.insertAuthor(AuthorsCompanion.insert(id: id, name: name));
+        authorIds.add(id);
+      }
+    }
     await _db.bookDao.updateBook(
       bookId: book.id,
       title: book.title,
-      authorIds: book.authorIds,
+      authorIds: authorIds,
       genreIds: book.genreIds,
       description: book.description,
     );
@@ -179,6 +190,9 @@ class BookRepositoryImpl implements BookRepository {
     return rows.map((row) => _rowToBook(row, nameMap)).toList();
   }
 
+  /// Some files have an id instead of a title: 26d2e96f-4d89-5093-a637-5cb5b3ab0faa.
+  static final _fileIdTitle = RegExp(r'^[0-9a-f-]{32,}$', caseSensitive: false);
+
   Book _rowToBook(SavedBook row, [Map<String, String>? authorNames]) {
     final authorIds = row.authorIds;
     final genreIds = row.genreIds;
@@ -194,7 +208,7 @@ class BookRepositoryImpl implements BookRepository {
 
     return Book(
       id: row.id,
-      title: row.title,
+      title: _fileIdTitle.hasMatch(row.title) ? 'Без названия' : row.title,
       authorIds: authorIds,
       authorNames: names,
       genreIds: genreIds,

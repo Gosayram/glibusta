@@ -46,6 +46,13 @@ class DownloadListener {
           .where((t) => t.status == DownloadStatus.running || t.status == DownloadStatus.queued)
           .toList();
       if (stale.isEmpty) return;
+      // The system may still be downloading them, and new ones start meanwhile.
+      final live = {
+        for (final task in await bd.FileDownloader().allTasks(allGroups: true))
+          BackgroundDownloadService.extractTaskId(task),
+      };
+      stale.removeWhere((t) => live.contains(t.id));
+      if (stale.isEmpty) return;
       _logger.info(
         'Recovering ${stale.length} stale download(s)',
         name: 'DownloadListener',
@@ -66,7 +73,6 @@ class DownloadListener {
             'Stale download file complete, completing: ${task.id}',
             name: 'DownloadListener',
           );
-          await _repository.updateStatus(task.id, DownloadStatus.completed);
           unawaited(_queue.onDownloadComplete(task.id));
         } else {
           final reason = fileExists ? 'incomplete' : 'missing';
@@ -99,7 +105,6 @@ class DownloadListener {
     switch (update.status) {
       case bd.TaskStatus.complete:
         _logger.info('Download complete: $taskId', name: 'DownloadListener');
-        unawaited(_repository.updateStatus(taskId, DownloadStatus.completed));
         unawaited(_queue.onDownloadComplete(taskId));
 
       case bd.TaskStatus.canceled:

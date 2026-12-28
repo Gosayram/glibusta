@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:background_downloader/background_downloader.dart' as bd;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_settings.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/models/book.dart';
 import '../domain/download_repository.dart';
@@ -22,6 +23,15 @@ String sanitizeBookId(String id) {
 
 final backgroundDownloadServiceProvider = Provider<BackgroundDownloadService>((ref) {
   final repository = ref.watch(downloadRepositoryProvider);
+  ref.listen(
+    appSettingsControllerProvider.select((s) => s.maxConcurrentDownloads),
+    (_, limit) => unawaited(
+      bd.FileDownloader().configure(
+        globalConfig: (bd.Config.holdingQueue, (limit, null, null)),
+      ),
+    ),
+    fireImmediately: true,
+  );
   return BackgroundDownloadService(repository);
 });
 
@@ -30,7 +40,6 @@ final backgroundDownloadServiceProvider = Provider<BackgroundDownloadService>((r
 class BackgroundDownloadService {
   BackgroundDownloadService(this._repository);
 
-  // ignore: unused_field // ponytail: kept for future use (book metadata)
   final DownloadRepository _repository;
   final _logger = AppLogger();
   final _fileDownloader = bd.FileDownloader();
@@ -48,33 +57,55 @@ class BackgroundDownloadService {
     required BookFormat format,
     required String sourceUrl,
   }) async {
-    final fileName = '${sanitizeBookId(bookId)}.${format.name}';
-
-    final bdTask = bd.DownloadTask(
-      url: sourceUrl,
-      filename: fileName,
-      baseDirectory: bd.BaseDirectory.applicationSupport,
-      directory: 'glibusta/downloads',
-      updates: bd.Updates.statusAndProgress,
-      allowPause: true,
-      retries: 3,
-      metaData: jsonEncode({
-        'taskId': taskId,
-        'bookId': bookId,
-        'bookTitle': bookTitle,
-        'format': format.name,
-      }),
-    );
-
+    final bdTask = _task(taskId, bookId, bookTitle, format, sourceUrl);
     _bdTasks[taskId] = bdTask;
     await _fileDownloader.enqueue(bdTask);
     _logger.info('Enqueued download: $taskId (${format.name})', name: 'BackgroundDownload');
     return taskId;
   }
 
+  bd.DownloadTask _task(
+    String taskId,
+    String bookId,
+    String? bookTitle,
+    BookFormat format,
+    String sourceUrl,
+  ) => bd.DownloadTask(
+    taskId: taskId,
+    url: sourceUrl,
+    filename: '${sanitizeBookId(bookId)}.${format.name}',
+    baseDirectory: bd.BaseDirectory.applicationSupport,
+    directory: 'glibusta/downloads',
+    updates: bd.Updates.statusAndProgress,
+    allowPause: true,
+    retries: 3,
+    metaData: jsonEncode({
+      'taskId': taskId,
+      'bookId': bookId,
+      'bookTitle': bookTitle,
+      'format': format.name,
+    }),
+  );
+
+  /// The task with this id. After a restart it is built again from the database:
+  /// the downloader knows its tasks by id.
+  Future<bd.DownloadTask?> _find(String taskId) async {
+    final known = _bdTasks[taskId];
+    if (known != null) return known;
+    final saved = await _repository.getDownloadById(taskId);
+    if (saved == null) return null;
+    return _bdTasks[taskId] = _task(
+      taskId,
+      saved.bookId,
+      saved.bookTitle,
+      saved.format,
+      saved.sourceUrl,
+    );
+  }
+
   /// Pause a running download.
   Future<void> pause(String taskId) async {
-    final bdTask = _bdTasks[taskId];
+    final bdTask = await _find(taskId);
     if (bdTask == null) return;
     await _fileDownloader.pause(bdTask);
     _logger.info('Paused download: $taskId', name: 'BackgroundDownload');
@@ -82,15 +113,16 @@ class BackgroundDownloadService {
 
   /// Resume a paused download.
   Future<void> resume(String taskId) async {
-    final bdTask = _bdTasks[taskId];
+    final bdTask = await _find(taskId);
     if (bdTask == null) return;
-    await _fileDownloader.resume(bdTask);
+    // Nothing saved to continue from: start over.
+    if (!await _fileDownloader.resume(bdTask)) await _fileDownloader.enqueue(bdTask);
     _logger.info('Resumed download: $taskId', name: 'BackgroundDownload');
   }
 
   /// Cancel a download.
   Future<void> cancel(String taskId) async {
-    final bdTask = _bdTasks[taskId];
+    final bdTask = await _find(taskId);
     if (bdTask == null) return;
     await _fileDownloader.cancel(bdTask);
     _bdTasks.remove(taskId);

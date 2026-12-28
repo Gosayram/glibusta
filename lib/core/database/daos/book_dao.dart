@@ -47,14 +47,33 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     return query.get();
   }
 
-  Future<List<SavedBook>> searchBooks(String query) async {
-    final lower = '%$query%';
-    return (select(savedBooks)
-          ..where(
-            (t) => (t.title.like(lower) | t.description.like(lower)) & t.deletedAt.isNull(),
-          )
-          ..orderBy([(t) => OrderingTerm.asc(t.title)]))
-        .get();
+  /// Matches titles, authors and descriptions. LIKE in SQLite ignores case only
+  /// for Latin letters, so the comparison is done here.
+  Future<List<SavedBook>> searchBooks(String query, {String? formatFilter}) async {
+    final text = query.trim().toLowerCase();
+    final books =
+        await (select(savedBooks)
+              ..where(
+                (t) =>
+                    t.deletedAt.isNull() &
+                    (formatFilter != null
+                        ? t.filePath.like('%.$formatFilter')
+                        : const Constant(true)),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.title)]))
+            .get();
+    final authors = {
+      for (final author in await attachedDatabase.authorDao.getAllAuthors())
+        if (author.name.toLowerCase().contains(text)) author.id,
+    };
+    return books
+        .where(
+          (b) =>
+              b.title.toLowerCase().contains(text) ||
+              (b.description?.toLowerCase().contains(text) ?? false) ||
+              b.authorIds.any(authors.contains),
+        )
+        .toList();
   }
 
   Future<List<SavedBook>> searchBooksPaged(
@@ -62,19 +81,8 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     required int limit,
     int offset = 0,
     String? formatFilter,
-  }) async {
-    final lower = '%$query%';
-    return (select(savedBooks)
-          ..where(
-            (t) =>
-                (t.title.like(lower) | t.description.like(lower)) &
-                t.deletedAt.isNull() &
-                (formatFilter != null ? t.filePath.like('%.$formatFilter') : const Constant(true)),
-          )
-          ..orderBy([(t) => OrderingTerm.asc(t.title)])
-          ..limit(limit, offset: offset))
-        .get();
-  }
+  }) async =>
+      (await searchBooks(query, formatFilter: formatFilter)).skip(offset).take(limit).toList();
 
   Future<SavedBook?> getBookById(String id) async =>
       (select(savedBooks)..where((t) => t.id.equals(id))).getSingleOrNull();
@@ -154,6 +162,15 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
       return (delete(savedBooks)..where((t) => t.deletedAt.isNotNull())).go();
     });
   }
+
+  Future<String?> getBookIdByPath(String path) async =>
+      (await (select(
+                  savedBooks,
+                )
+                ..where((t) => t.filePath.equals(path))
+                ..limit(1))
+              .getSingleOrNull())
+          ?.id;
 
   Future<int> updateReadingStatus(String bookId, String status) =>
       (update(savedBooks)..where((t) => t.id.equals(bookId))).write(
@@ -270,8 +287,7 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         session.startedAt.month,
         session.startedAt.day,
       );
-      final end = session.endedAt ?? DateTime.now();
-      final minutes = end.difference(session.startedAt).inMinutes;
+      final minutes = session.endedAt?.difference(session.startedAt).inMinutes ?? 0;
       dailyMinutes[day] = (dailyMinutes[day] ?? 0) + minutes;
     }
 

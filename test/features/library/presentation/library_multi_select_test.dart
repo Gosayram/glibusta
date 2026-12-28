@@ -128,7 +128,7 @@ void main() {
       await tester.longPress(find.byKey(const ValueKey('book-1')).first);
       await tester.pumpAndSettle();
 
-      expect(find.text('1 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 выбрано'), findsOneWidget);
     });
 
     testWidgets('tap toggles selection when in selection mode', (tester) async {
@@ -138,15 +138,15 @@ void main() {
 
       await tester.longPress(find.byKey(const ValueKey('book-1')).first);
       await tester.pumpAndSettle();
-      expect(find.text('1 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 выбрано'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('book-2')).first);
       await tester.pumpAndSettle();
-      expect(find.text('2 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('2 выбрано'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('book-1')).first);
       await tester.pumpAndSettle();
-      expect(find.text('1 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 выбрано'), findsOneWidget);
     });
 
     testWidgets('select all selects every book', (tester) async {
@@ -160,7 +160,7 @@ void main() {
       await tester.tap(find.byTooltip('Выбрать все'));
       await tester.pumpAndSettle();
 
-      expect(find.text('3 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('3 выбрано'), findsOneWidget);
     });
 
     testWidgets('cancel exits selection mode', (tester) async {
@@ -170,13 +170,13 @@ void main() {
 
       await tester.longPress(find.byKey(const ValueKey('book-1')).first);
       await tester.pumpAndSettle();
-      expect(find.text('1 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 выбрано'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Отмена'));
       await tester.pumpAndSettle();
 
       expect(find.text('Библиотека'), findsOneWidget);
-      expect(find.text('1 выбрано'), findsNothing);
+      expect(find.bySemanticsLabel('1 выбрано'), findsNothing);
     });
 
     testWidgets('delete button shows confirmation dialog', (tester) async {
@@ -190,7 +190,7 @@ void main() {
       await tester.tap(find.byTooltip('Удалить'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Удалить 1 книга?'), findsOneWidget);
+      expect(find.text('Удалить книгу?'), findsOneWidget);
       expect(find.text('Удалить'), findsWidgets);
       expect(find.text('Отмена'), findsOneWidget);
     });
@@ -211,7 +211,7 @@ void main() {
       await tester.tap(find.text('Отмена').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('1 выбрано'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 выбрано'), findsOneWidget);
     });
   });
 }

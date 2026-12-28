@@ -46,4 +46,4 @@ final class ContinueReadingProvider
   }
 }
 
-String _$continueReadingHash() => r'57faa0cd5d097dbda5b9d1304ad725bf42239e4e';
+String _$continueReadingHash() => r'6b4cca08f65dee7b8944485fad92bd86517bd0c6';

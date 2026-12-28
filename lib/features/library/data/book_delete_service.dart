@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
@@ -46,14 +47,20 @@ class BookDeleteService {
   Future<List<SavedBook>> getTrashBooks() => _db.bookDao.getDeletedBooks();
 
   Future<void> deleteBookCompletely(String bookId) async {
-    String? targetPath;
+    final targetPaths = <String>{};
 
     await _db.transaction(() async {
-      final download = await (_db.select(
-        _db.downloads,
-      )..where((d) => d.bookId.equals(bookId))).getSingleOrNull();
+      final filePath = (await _db.bookDao.getBookById(bookId))?.filePath ?? '';
+      // A catalogue download keeps the id of its source and points at the library file.
+      final downloads =
+          await (_db.delete(_db.downloads)..where(
+                (d) =>
+                    d.bookId.equals(bookId) |
+                    (filePath.isEmpty ? const Constant(false) : d.targetPath.equals(filePath)),
+              ))
+              .goAndReturn();
+      targetPaths.addAll(downloads.map((d) => d.targetPath).nonNulls);
 
-      await (_db.delete(_db.downloads)..where((d) => d.bookId.equals(bookId))).go();
       await (_db.delete(_db.readingProgress)..where((t) => t.bookId.equals(bookId))).go();
       await (_db.delete(_db.bookmarks)..where((t) => t.bookId.equals(bookId))).go();
       await (_db.delete(_db.quotes)..where((t) => t.bookId.equals(bookId))).go();
@@ -66,14 +73,12 @@ class BookDeleteService {
       await (_db.delete(_db.perBookSettings)..where((t) => t.bookId.equals(bookId))).go();
       await _db.bookDao.deleteBook(bookId);
 
-      targetPath = download?.targetPath;
-
       _logger.info('Deleted completely: $bookId', name: 'BookDelete');
     });
 
-    if (targetPath != null) {
+    for (final targetPath in targetPaths) {
       try {
-        final file = File(targetPath!);
+        final file = File(targetPath);
         if (await file.exists()) {
           await file.delete();
           _logger.info('Deleted file: $targetPath', name: 'BookDelete');

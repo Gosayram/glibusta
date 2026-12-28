@@ -124,6 +124,15 @@ class DownloadRepositoryImpl implements DownloadRepository {
         );
   }
 
+  @override
+  Future<void> linkToLibrary(String taskId, String bookId) async {
+    final book = await _db.bookDao.getBookById(bookId);
+    if (book == null) return;
+    await (_db.update(_db.downloads)..where((d) => d.id.equals(taskId))).write(
+      DownloadsCompanion(targetPath: Value(book.filePath)),
+    );
+  }
+
   DownloadTask _rowToTask(Download row) {
     return DownloadTask(
       id: row.id,

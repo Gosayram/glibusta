@@ -126,7 +126,12 @@ class DownloadQueue {
       sourceUrl: sourceUrl,
     );
 
-    _tasks[task.id] = task;
+    // Newest first, as after a restart.
+    final older = {..._tasks};
+    _tasks
+      ..clear()
+      ..[task.id] = task
+      ..addAll(older);
     _emitUpdate();
 
     // Enqueue in background_downloader.
@@ -229,10 +234,26 @@ class DownloadQueue {
     _emitUpdate();
   }
 
+  /// Starts a failed or cancelled download again, in place of the old entry.
+  Future<void> retry(String taskId) async {
+    final task = _tasks[taskId];
+    if (task == null || _isActive(task.status) || task.status == DownloadStatus.completed) return;
+    await remove(taskId);
+    await enqueue(
+      bookId: task.bookId,
+      bookTitle: task.bookTitle ?? '',
+      format: task.format,
+      sourceUrl: task.sourceUrl,
+    );
+  }
+
   Future<void> remove(String taskId) async {
     final task = _tasks[taskId];
     await _bgDownload.cancel(taskId);
-    if (task != null) await _tryDeleteFile(task.targetPath);
+    // A finished download points at the library copy: only the entry goes away.
+    if (task != null && task.status != DownloadStatus.completed) {
+      await _tryDeleteFile(task.targetPath);
+    }
     _tasks.remove(taskId);
     _bgDownload.removeTask(taskId);
     await _repository.removeDownload(taskId);
@@ -259,21 +280,30 @@ class DownloadQueue {
     }
 
     if (task.status == DownloadStatus.completed) return;
+    // The last bytes can arrive after the user has cancelled.
+    if (task.status == DownloadStatus.canceled) {
+      await _tryDeleteFile(task.targetPath);
+      return;
+    }
 
     _tasks[taskId] = task.copyWith(status: DownloadStatus.completed);
     _bgDownload.removeTask(taskId);
+    unawaited(_repository.updateStatus(taskId, DownloadStatus.completed));
     _emitUpdate();
 
     unawaited(_notificationService.showCompleted(task));
 
     if (task.targetPath != null) {
       final targetPath = task.targetPath!;
+      final bookTitle = task.bookTitle;
       try {
         final result = await _taskQueue.run<ImportResult>(
           type: BackgroundTaskType.import,
           message: 'Импорт: ${task.bookTitle ?? targetPath.split('/').last}',
-          task: () => _bookImport.importFile(targetPath),
+          task: () => _bookImport.importFile(targetPath, fallbackTitle: bookTitle),
         );
+        final libraryId = result.bookId ?? result.existingBookId;
+        if (libraryId != null) await _repository.linkToLibrary(taskId, libraryId);
         if (result.isSuccess) {
           _logger.info(
             'Book imported after download: ${result.title}',
