@@ -27,7 +27,11 @@ final backgroundDownloadServiceProvider = Provider<BackgroundDownloadService>((r
     appSettingsControllerProvider.select((s) => s.maxConcurrentDownloads),
     (_, limit) => unawaited(
       bd.FileDownloader().configure(
-        globalConfig: (bd.Config.holdingQueue, (limit, null, null)),
+        globalConfig: [
+          (bd.Config.holdingQueue, (limit, null, null)),
+          // A silent site must soon give way to the next source.
+          (bd.Config.requestTimeout, const Duration(seconds: 20)),
+        ],
       ),
     ),
     fireImmediately: true,
@@ -78,7 +82,7 @@ class BackgroundDownloadService {
     directory: 'glibusta/downloads',
     updates: bd.Updates.statusAndProgress,
     allowPause: true,
-    retries: 3,
+    retries: 1,
     metaData: jsonEncode({
       'taskId': taskId,
       'bookId': bookId,

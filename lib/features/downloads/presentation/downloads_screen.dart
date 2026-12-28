@@ -28,7 +28,7 @@ class DownloadsScreen extends ConsumerWidget {
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.only(right: 16),
-                        child: Text('$active активных'),
+                        child: Text('В работе: $active'),
                       ),
                     )
                   : const SizedBox.shrink();
