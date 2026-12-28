@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' as io;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,71 @@ void main() {
     test('message is required', () {
       const e = HttpException(message: 'test');
       expect(e.message, 'test');
+    });
+  });
+
+  test('the page of a server error is an error, not data', () async {
+    await io.HttpOverrides.runZoned(() async {
+      final server = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) {
+        request.response
+          ..statusCode = 404
+          ..write('<h1>Not found</h1>');
+        unawaited(request.response.close());
+      });
+      final client = HttpClient(Dio(BaseOptions(baseUrl: 'http://127.0.0.1:${server.port}/')));
+
+      await expectLater(
+        client.getWithMirror('/b/1'),
+        throwsA(isA<HttpException>().having((e) => e.statusCode, 'statusCode', 404)),
+      );
+    }, createHttpClient: (context) => _RealHttpClientFactory().create(context));
+  });
+
+  group('getWithMirror', () {
+    test('a silent site does not hold back a working mirror, a repeat is instant', () async {
+      final asked = <String>[];
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              asked.add(options.uri.host);
+              if (options.uri.host == 'silent.test') return;
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: Uint8List.fromList('page'.codeUnits),
+                ),
+              );
+            },
+          ),
+        );
+      final client = HttpClient(dio, mirrors: ['https://silent.test/', 'https://works.test/']);
+
+      expect(await client.getWithMirror('/a', cached: true), 'page');
+      expect(asked, ['silent.test', 'works.test']);
+
+      await client.getWithMirror('/a', cached: true);
+      expect(asked, hasLength(2));
+
+      // The site that has answered is asked first now.
+      await client.getWithMirror('/b');
+      expect(asked.last, 'works.test');
+      expect(asked, hasLength(3));
+    });
+
+    test('cancelling stops the wait at once', () async {
+      final dio = Dio()..interceptors.add(InterceptorsWrapper(onRequest: (_, _) {}));
+      final token = CancelToken();
+      final page = HttpClient(
+        dio,
+        mirrors: ['https://silent.test'],
+      ).getWithMirror('/c', cancelToken: token);
+      token.cancel();
+
+      await expectLater(page, throwsA(predicate(isCancellation)));
     });
   });
 

@@ -14,7 +14,7 @@ void main() {
     });
 
     test('network timeouts', () {
-      expect(AppDuration.httpConnect, const Duration(seconds: 10));
+      expect(AppDuration.httpConnect, const Duration(seconds: 5));
       expect(AppDuration.httpReceive, const Duration(seconds: 30));
     });
 

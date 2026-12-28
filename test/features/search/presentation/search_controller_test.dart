@@ -33,6 +33,24 @@ void main() {
     expect(state.isLoading, isFalse);
   });
 
+  test('authors are shown while the books are still loading', () async {
+    final source = _DelayedFailingBookSource(
+      authors: const [SearchAuthorResult(id: '1', name: 'A')],
+    );
+    final container = ProviderContainer(
+      overrides: [bookSourceProvider.overrideWithValue(source)],
+    );
+    addTearDown(container.dispose);
+    container.listen(searchControllerProvider, (_, _) {});
+
+    unawaited(container.read(searchControllerProvider.notifier).search('query'));
+    await pumpEventQueue();
+
+    final state = container.read(searchControllerProvider);
+    expect(state.authors, hasLength(1));
+    expect(state.isLoading, isTrue);
+  });
+
   test('keeps distinct recent searches when one query is repeated', () async {
     final database = AppDatabase.forTesting(NativeDatabase.memory());
     final source = _SuccessfulBookSource();
@@ -79,6 +97,9 @@ void main() {
 }
 
 class _DelayedFailingBookSource extends BookSource {
+  _DelayedFailingBookSource({this.authors = const []});
+
+  final List<SearchAuthorResult> authors;
   final _books = Completer<SearchResultPage>();
 
   void completeWithError(Object error) => _books.completeError(error);
@@ -91,7 +112,7 @@ class _DelayedFailingBookSource extends BookSource {
   Future<SearchAuthorsResultPage> searchAuthors(
     SearchQuery query, {
     CancelToken? cancelToken,
-  }) async => const SearchAuthorsResultPage(authors: []);
+  }) async => SearchAuthorsResultPage(authors: authors);
 
   @override
   Future<BookDetails> getBookDetails(String bookId) => Future.error(UnimplementedError());

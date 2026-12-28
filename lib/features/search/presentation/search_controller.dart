@@ -65,38 +65,52 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
     );
 
     try {
-      SearchResultPage bookResult;
-      SearchAuthorsResultPage authorResult;
-
       final bookToken = CancelToken();
       _currentToken = bookToken;
 
       Object? bookError;
+      var booksShown = const <Book>[];
+      var authorsShown = const <SearchAuthorResult>[];
 
-      try {
-        bookResult = await _source.searchBooks(searchQuery, cancelToken: bookToken);
-      } on Object catch (e) {
-        if (isCancellation(e)) return;
-        bookError = e;
-        _logger.warning('Book search failed: $e', name: 'Search', error: e);
-        bookResult = SearchResultPage(
-          books: const [],
-          totalCount: 0,
-          currentPage: searchQuery.page,
-          totalPages: 0,
-          hasNextPage: false,
-        );
+      // Both at once, and what comes first is shown first.
+      Future<SearchResultPage> loadBooks() async {
+        try {
+          final result = await _source.searchBooks(searchQuery, cancelToken: bookToken);
+          if (_isCurrentRequest(generation) && result.books.isNotEmpty) {
+            booksShown = result.books;
+            state = state.copyWith(books: result.books, authors: authorsShown);
+          }
+          return result;
+        } on Object catch (e) {
+          if (isCancellation(e)) rethrow;
+          bookError = e;
+          _logger.warning('Book search failed: $e', name: 'Search', error: e);
+          return SearchResultPage(
+            books: const [],
+            totalCount: 0,
+            currentPage: searchQuery.page,
+            totalPages: 0,
+            hasNextPage: false,
+          );
+        }
       }
 
-      if (!_isCurrentRequest(generation)) return;
-
-      try {
-        authorResult = await _source.searchAuthors(searchQuery, cancelToken: localAuthorToken);
-      } on Object catch (e) {
-        if (isCancellation(e)) return;
-        _logger.warning('Author search failed: $e', name: 'Search', error: e);
-        authorResult = const SearchAuthorsResultPage(authors: []);
+      Future<SearchAuthorsResultPage> loadAuthors() async {
+        try {
+          final result = await _source.searchAuthors(searchQuery, cancelToken: localAuthorToken);
+          if (_isCurrentRequest(generation) && result.authors.isNotEmpty) {
+            authorsShown = result.authors;
+            state = state.copyWith(books: booksShown, authors: result.authors);
+          }
+          return result;
+        } on Object catch (e) {
+          if (isCancellation(e)) rethrow;
+          _logger.warning('Author search failed: $e', name: 'Search', error: e);
+          return const SearchAuthorsResultPage(authors: []);
+        }
       }
+
+      final (bookResult, authorResult) = await (loadBooks(), loadAuthors()).wait;
 
       if (!_isCurrentRequest(generation)) return;
 
@@ -136,7 +150,7 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
         }
       }
     } on Object catch (e, st) {
-      if (isCancellation(e)) return;
+      // A cancelled search is always followed by another one or by a reset.
       if (!_isCurrentRequest(generation)) return;
       _logger.severe('Search failed: $e', name: 'Search', error: e, st: st);
       state = state.copyWith(isLoading: false, error: e.toString());

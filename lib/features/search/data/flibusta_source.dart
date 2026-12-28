@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:html/dom.dart' show Document, Element;
 import 'package:html/parser.dart' show parse;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -40,7 +41,7 @@ class FlibustaHtmlSource extends BookSource {
       );
     }
     final searchUrl = _buildSearchUrl(query);
-    final html = await client.getWithMirror(searchUrl, cancelToken: cancelToken);
+    final html = await client.getWithMirror(searchUrl, cancelToken: cancelToken, cached: true);
     return _parseSearchResults(html, query);
   }
 
@@ -58,13 +59,13 @@ class FlibustaHtmlSource extends BookSource {
       'cha=on',
     ];
     final searchUrl = '/booksearch?${params.join('&')}';
-    final html = await client.getWithMirror(searchUrl, cancelToken: cancelToken);
+    final html = await client.getWithMirror(searchUrl, cancelToken: cancelToken, cached: true);
     return _parseAuthorSearchResults(html);
   }
 
   @override
   Future<BookDetails> getBookDetails(String bookId) async {
-    final html = await client.getWithMirror('/b/$bookId');
+    final html = await client.getWithMirror('/b/$bookId', cached: true);
     return _parseBookDetails(html, bookId);
   }
 
@@ -84,7 +85,7 @@ class FlibustaHtmlSource extends BookSource {
   // ── Genre List ────────────────────────────────────────────────────────────
 
   Future<GenreListResponse> getGenreList({CancelToken? cancelToken}) async {
-    final html = await client.getWithMirror('g', cancelToken: cancelToken);
+    final html = await client.getWithMirror('g', cancelToken: cancelToken, cached: true);
     return _parseGenreListResponse(html);
   }
 
@@ -115,6 +116,7 @@ class FlibustaHtmlSource extends BookSource {
     final html = await client.getWithMirror(
       'g/$genreId?order=$order',
       cancelToken: cancelToken,
+      cached: true,
     );
     return _parseGenreBooksResponse(html, genreId);
   }
@@ -205,7 +207,7 @@ class FlibustaHtmlSource extends BookSource {
   // ── Author Detail ─────────────────────────────────────────────────────────
 
   Future<AuthorDetailResponse> getAuthorDetail(String authorId, {CancelToken? cancelToken}) async {
-    final html = await client.getWithMirror('a/$authorId', cancelToken: cancelToken);
+    final html = await client.getWithMirror('a/$authorId', cancelToken: cancelToken, cached: true);
     return _parseAuthorDetailResponse(html, authorId);
   }
 
@@ -378,7 +380,11 @@ class FlibustaHtmlSource extends BookSource {
   // ── Series Detail ─────────────────────────────────────────────────────────
 
   Future<SeriesDetailResponse> getSeriesDetail(String seriesId, {CancelToken? cancelToken}) async {
-    final html = await client.getWithMirror('sequence/$seriesId', cancelToken: cancelToken);
+    final html = await client.getWithMirror(
+      'sequence/$seriesId',
+      cancelToken: cancelToken,
+      cached: true,
+    );
     return _parseSeriesDetailResponse(html, seriesId);
   }
 
@@ -774,6 +780,30 @@ class FlibustaHtmlSource extends BookSource {
     return match != null ? int.tryParse(match.group(1) ?? '') : null;
   }
 
+  /// "Анна Каренина (fb2)"
+  static final _fileTypeInTitle = RegExp(
+    r'\s*\((fb2|epub|mobi|pdf|djvu|docx?|rtf|txt|html?|chm)\)$',
+    caseSensitive: false,
+  );
+
+  /// Links to the authors of the book. They stand between its title and the next
+  /// heading; the menu and the comments below link to authors and readers too.
+  @visibleForTesting
+  static List<Element> bookAuthorLinks(Document document) {
+    final links = <Element>[];
+    var inBook = false;
+    for (final e in document.querySelectorAll('h1, h2, a')) {
+      if (e.localName == 'h1') {
+        inBook = e.text.trim().isNotEmpty && e.text.trim() != 'Флибуста';
+      } else if (e.localName == 'h2') {
+        if (inBook) break;
+      } else if (inBook && RegExp(r'^/a/\d+$').hasMatch(e.attributes['href'] ?? '')) {
+        links.add(e);
+      }
+    }
+    return links;
+  }
+
   BookDetails _parseBookDetails(String html, String bookId) {
     final document = parse(html);
 
@@ -782,7 +812,7 @@ class FlibustaHtmlSource extends BookSource {
     for (final h1 in h1Tags) {
       final text = h1.text.trim();
       if (text.isNotEmpty && text != 'Флибуста') {
-        title = text;
+        title = text.replaceFirst(_fileTypeInTitle, '');
         break;
       }
     }
@@ -808,7 +838,7 @@ class FlibustaHtmlSource extends BookSource {
     final coverImg = document.querySelector('img[src*="cover"]');
     final coverUrl = coverImg?.attributes['src'];
 
-    final authorElements = document.querySelectorAll('a[href^="/a/"]');
+    final authorElements = bookAuthorLinks(document);
     final authors = authorElements.map((a) => a.text.trim()).where((t) => t.isNotEmpty).toList();
     final authorIds = authorElements
         .map((a) {

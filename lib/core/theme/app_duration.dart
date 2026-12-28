@@ -7,7 +7,7 @@ class AppDuration {
 
   static const Duration readerProgressSave = Duration(seconds: 5);
 
-  static const Duration httpConnect = Duration(seconds: 10);
+  static const Duration httpConnect = Duration(seconds: 5);
   static const Duration httpReceive = Duration(seconds: 30);
   static const Duration httpIdle = Duration.zero;
   static const Duration httpDownloadResponse = Duration(minutes: 10);

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../shared/utils/cache_entry.dart';
 import '../config/app_settings.dart';
 import '../encoding/encoding_detection.dart';
 import '../logging/app_logger.dart';
@@ -27,6 +28,15 @@ class HttpClient {
   final _encodingDetector = BookEncodingDetector();
   final _logger = AppLogger();
   Map<String, String> _sessionCookies = {};
+
+  /// How long a silent site may keep the next mirror waiting.
+  static const _mirrorHeadStart = Duration(seconds: 3);
+  static const _pageLifetime = Duration(minutes: 10);
+  static const _maxPages = 50;
+
+  // Static: the provider makes a new client for almost every request.
+  static final _pages = <String, CacheEntry<String>>{};
+  static String? _lastGoodBase;
 
   HttpClient(this._dio, {List<String> mirrors = const []})
     : _mirrors = mirrors.isEmpty ? [_dio.options.baseUrl] : mirrors;
@@ -64,7 +74,8 @@ class HttpClient {
     try {
       return await getUri(uri, cancelToken: cancelToken);
     } on HttpException catch (e) {
-      if (e.message == 'Cancelled') rethrow;
+      // The site has answered: the same request again only loads it more.
+      if (e.message == 'Cancelled' || e.statusCode != null) rethrow;
       return _rawGet(uri, cancelToken: cancelToken);
     }
   }
@@ -146,6 +157,14 @@ class HttpClient {
         cancelToken,
       );
 
+      // Otherwise the page of the error is read as a book or a list of books.
+      if (response.statusCode >= 400) {
+        throw HttpException(
+          message: 'Request failed',
+          statusCode: response.statusCode,
+          url: uri.toString(),
+        );
+      }
       if (rawBytes.isEmpty) return '';
       final detected = await _encodingDetector.detect(rawBytes);
       return detected.text;
@@ -180,28 +199,83 @@ class HttpClient {
     );
   }
 
-  Future<String> getWithMirror(String path, {CancelToken? cancelToken}) async {
+  /// Loads [path] from the first site that answers. With [cached] a page loaded
+  /// a few minutes ago is given at once.
+  Future<String> getWithMirror(
+    String path, {
+    CancelToken? cancelToken,
+    bool cached = false,
+  }) async {
     final normalizedPath = path.startsWith('/') ? path : '/$path';
-    final seen = <String>{};
-    final urls = <String>[];
-    for (final raw in _mirrors) {
-      final base = raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
-      final url = '$base$normalizedPath';
-      if (seen.add(url)) urls.add(url);
+    final bases = _mirrors.map((url) => url.replaceFirst(RegExp(r'/$'), '')).toSet().toList();
+    // Another site has other books under the same path.
+    final key = '${bases.first}$normalizedPath';
+    final page = cached ? _pages[key] : null;
+    if (page != null && !page.isExpired(_pageLifetime)) return page.value;
+    if (bases.remove(_lastGoodBase)) bases.insert(0, _lastGoodBase!);
+
+    final (base, text) = await _firstAnswer(bases, normalizedPath, cancelToken);
+    _lastGoodBase = base;
+    if (cached && text.isNotEmpty) {
+      _pages.remove(key);
+      if (_pages.length >= _maxPages) _pages.remove(_pages.keys.first);
+      _pages[key] = CacheEntry(text);
+    }
+    return text;
+  }
+
+  /// Asks the next site when the previous one failed or stays silent for
+  /// [_mirrorHeadStart]; the first answer wins and the other requests stop.
+  Future<(String, String)> _firstAnswer(
+    List<String> bases,
+    String path,
+    CancelToken? cancelToken,
+  ) async {
+    final answer = Completer<(String, String)>();
+    final tokens = <CancelToken>[];
+    Timer? timer;
+    var failed = 0;
+
+    void askNext() {
+      timer?.cancel();
+      if (answer.isCompleted || tokens.length == bases.length) return;
+      final base = bases[tokens.length];
+      final token = CancelToken();
+      tokens.add(token);
+      timer = Timer(_mirrorHeadStart, askNext);
+      unawaited(
+        getUriWithFallback(Uri.parse('$base$path'), cancelToken: token).then(
+          (text) {
+            if (!answer.isCompleted) answer.complete((base, text));
+          },
+          onError: (Object e, StackTrace st) {
+            if (answer.isCompleted) return;
+            if (++failed == bases.length) {
+              answer.completeError(e, st);
+            } else {
+              askNext();
+            }
+          },
+        ),
+      );
     }
 
-    HttpException? lastError;
-    for (final url in urls) {
-      try {
-        final uri = Uri.parse(url);
-        return await getUriWithFallback(uri, cancelToken: cancelToken);
-      } on HttpException catch (e) {
-        if (e.message == 'Cancelled') rethrow;
-        lastError = e;
-        continue;
+    unawaited(
+      cancelToken?.whenCancel.then((_) {
+        if (!answer.isCompleted) {
+          answer.completeError(const HttpException(message: 'Cancelled'));
+        }
+      }),
+    );
+    askNext();
+    try {
+      return await answer.future;
+    } finally {
+      timer?.cancel();
+      for (final token in tokens) {
+        token.cancel();
       }
     }
-    throw lastError ?? const HttpException(message: 'No mirrors available');
   }
 
   Future<void> download(

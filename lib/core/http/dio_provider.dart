@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -33,7 +34,10 @@ Dio dio(Ref ref) {
     ),
   );
 
-  dio.httpClientAdapter = NativeAdapter();
+  // Cronet cannot start on Android: the build leaves out cronet-shared, which
+  // clashes with Play Services (android/app/build.gradle.kts). Every request
+  // failed there, so Android keeps the default dart:io adapter.
+  if (!Platform.isAndroid) dio.httpClientAdapter = NativeAdapter();
 
   dio.interceptors.addAll([
     const _UserAgentInterceptor(),
@@ -66,7 +70,8 @@ class _UserAgentInterceptor extends Interceptor {
     options.headers['User-Agent'] = ua;
     options.headers['Accept'] = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
     options.headers['Accept-Language'] = 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7';
-    options.headers['Accept-Encoding'] = 'gzip, deflate, br';
+    // dart:io asks for gzip itself and cannot unpack the others.
+    if (!Platform.isAndroid) options.headers['Accept-Encoding'] = 'gzip, deflate, br';
     options.headers['Sec-Fetch-Dest'] = 'document';
     options.headers['Sec-Fetch-Mode'] = 'navigate';
     options.headers['Sec-Fetch-Site'] = 'none';
@@ -155,6 +160,11 @@ class _RetryInterceptor extends Interceptor {
 
   bool _shouldNotRetry(DioException err) {
     if (err.type == DioExceptionType.cancel) return true;
+    // A silent site: three more waits would leave the user without an answer.
+    if (err.type == DioExceptionType.receiveTimeout ||
+        err.type == DioExceptionType.connectionTimeout) {
+      return true;
+    }
     final method = err.requestOptions.method.toUpperCase();
     final isSafeRetryMethod = method == 'GET' || method == 'HEAD' || method == 'OPTIONS';
     final retryOptIn = err.requestOptions.extra['retryable'] == true;
