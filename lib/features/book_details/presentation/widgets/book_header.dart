@@ -81,6 +81,7 @@ class BookHeader extends StatelessWidget {
                   builder: (context) {
                     return Wrap(
                       spacing: 6,
+                      runSpacing: 6,
                       children: details.availableFormats.map((f) {
                         final warning = f.warningLabel();
                         final isSupported = warning == null;
