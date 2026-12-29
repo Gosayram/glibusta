@@ -39,7 +39,6 @@ class BookHeader extends StatelessWidget {
               child: BookCoverImage(
                 book: book,
                 memCacheWidth: 260,
-                memCacheHeight: 380,
               ),
             ),
           ),

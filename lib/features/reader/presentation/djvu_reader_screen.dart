@@ -237,7 +237,6 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
                       _currentImage!,
                       fit: BoxFit.contain,
                       cacheWidth: _cacheDim(context, MediaQuery.sizeOf(context).width),
-                      cacheHeight: _cacheDim(context, MediaQuery.sizeOf(context).height),
                       errorBuilder: (_, _, _) => const Center(
                         child: Text('Ошибка рендеринга страницы'),
                       ),

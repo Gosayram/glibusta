@@ -30,8 +30,9 @@ class BookCoverImage extends StatelessWidget {
   final Book book;
   final double? width;
   final double? height;
+
+  /// Width only: with a height too Flutter stretches the picture to that shape.
   final int? memCacheWidth;
-  final int? memCacheHeight;
   final BoxFit fit;
   final bool useHero;
 
@@ -41,7 +42,6 @@ class BookCoverImage extends StatelessWidget {
     this.width,
     this.height,
     this.memCacheWidth,
-    this.memCacheHeight,
     this.fit = BoxFit.cover,
     this.useHero = true,
   });
@@ -57,11 +57,6 @@ class BookCoverImage extends StatelessWidget {
           (width != null
               ? (width! * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0)).round()
               : null);
-      final cacheH =
-          memCacheHeight ??
-          (height != null
-              ? (height! * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0)).round()
-              : null);
 
       final imageWidget = Stack(
         fit: StackFit.expand,
@@ -73,7 +68,6 @@ class BookCoverImage extends StatelessWidget {
             height: height,
             fit: fit,
             cacheWidth: cacheW,
-            cacheHeight: cacheH,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         ],
@@ -97,11 +91,6 @@ class BookCoverImage extends StatelessWidget {
         (width != null
             ? (width! * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0)).round()
             : null);
-    final cacheH =
-        memCacheHeight ??
-        (height != null
-            ? (height! * MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0)).round()
-            : null);
 
     final imageWidget = Stack(
       fit: StackFit.expand,
@@ -113,7 +102,6 @@ class BookCoverImage extends StatelessWidget {
           height: height,
           fit: fit,
           memCacheWidth: cacheW,
-          memCacheHeight: cacheH,
           placeholder: (context, url) => const SizedBox.shrink(),
           errorWidget: (context, url, error) => const SizedBox.shrink(),
         ),
