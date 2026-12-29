@@ -734,6 +734,36 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('the search keeps the typed query when the layers above it change', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db)),
+            readerSettingsProvider.overrideWith(
+              () => _TestReaderSettingsNotifier(const ReaderSettings()),
+            ),
+          ],
+          child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester.widget<ReaderTopBar>(find.byType(ReaderTopBar)).onSearch!();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'текст');
+
+      // A screen reader adds page buttons.
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        accessibleNavigation: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await tester.pump();
+
+      expect(find.widgetWithText(TextField, 'текст'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('a finished book can be opened again', (tester) async {
       await db.bookDao.upsertReadingProgress(
         ReadingProgressCompanion.insert(

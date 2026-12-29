@@ -1274,6 +1274,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           ),
         if (readerState.isSearchOpen && readerState.metadata != null)
           Positioned.fill(
+            // The layers above come and go: without a key the typed query is lost.
+            key: const ValueKey('reader-search'),
             child: Builder(
               builder: (context) {
                 final searchService = _ctrl.createSearchService();

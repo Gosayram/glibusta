@@ -262,11 +262,13 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.chevron_left),
+                    tooltip: 'Предыдущая страница',
                     onPressed: _currentPage > 1 ? () => _goToPage(_currentPage - 1) : null,
                   ),
                   Text('$_currentPage / $_totalPages'),
                   IconButton(
                     icon: const Icon(Icons.chevron_right),
+                    tooltip: 'Следующая страница',
                     onPressed: _currentPage < _totalPages
                         ? () => _goToPage(_currentPage + 1)
                         : null,
