@@ -54,7 +54,11 @@ impl<'a> ZipFile<'a> {
             );
         }
         for i in 0..archive.len() {
-            let file = archive.by_index(i).context("Failed to read ZIP entry")?;
+            // An entry that cannot be opened cannot unpack either: the others are read.
+            let Ok(file) = archive.by_index(i) else {
+                entry_names.push(String::new());
+                continue;
+            };
             let name = file.name().to_string();
             let size = file.size();
             let compressed_size = file.compressed_size();

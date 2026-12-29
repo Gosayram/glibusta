@@ -1128,30 +1128,51 @@ fn test_epub_allows_idpf_and_adobe_font_obfuscation() {
 }
 
 #[test]
-fn test_epub_without_mimetype_is_rejected() {
-    let error =
+fn test_epub_without_mimetype_is_read() {
+    let book =
         glibusta_core::book::epub::parse_epub(&create_epub_with_opf(false, MINIMAL_EPUB_OPF), None)
-            .expect_err("EPUB without a mimetype entry must not be accepted");
+            .expect("the container leads to the book without the mimetype entry");
 
-    assert!(error.to_string().contains("mimetype"));
+    assert!(!book.chapters.is_empty());
 }
 
 #[test]
-fn test_epub_with_uppercase_mimetype_entry_is_rejected() {
-    // EPUB 3.3 OCF paths are case-sensitive, and the required root entry is
-    // specifically named `mimetype`; accepting `MIMETYPE` would accept a
-    // non-conformant EPUB container.
-    let epub = create_epub_with_named_container_entries(
-        Some("MIMETYPE"),
-        "META-INF/container.xml",
-        MINIMAL_EPUB_OPF,
-        b"<html><body><p>Chapter</p></body></html>",
-    );
+fn test_epub_with_a_damaged_chapter_keeps_the_others() {
+    let opf = r#"<package><metadata><title>T</title></metadata><manifest>
+        <item id="n" href="notes.xhtml" media-type="application/xhtml+xml"/>
+        <item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>
+        <item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="n" linear="no"/><itemref idref="a"/><itemref idref="b"/></spine></package>"#;
+    let container = r#"<container><rootfiles><rootfile full-path="c.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
+    let mut epub = std::io::Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut epub);
+    let options =
+        zip::write::FileOptions::<()>::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, text) in [
+        ("META-INF/container.xml", container),
+        ("c.opf", opf),
+        ("a.xhtml", "<html><body><p>damaged text</p></body></html>"),
+        ("b.xhtml", "<html><body><p>whole text</p></body></html>"),
+        ("notes.xhtml", "<html><body><p>a note</p></body></html>"),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+    let mut epub = epub.into_inner();
+    let at = epub.windows(7).position(|w| w == b"damaged").unwrap();
+    epub[at] = b'X';
 
-    let error = glibusta_core::book::epub::parse_epub(&epub, None)
-        .expect_err("uppercase mimetype entry must not be accepted as EPUB");
+    let book = glibusta_core::book::epub::parse_epub(&epub, None).unwrap();
 
-    assert!(error.to_string().contains("mimetype"));
+    let texts: Vec<_> = book
+        .chapters
+        .iter()
+        .map(|chapter| chapter.blocks[0].text.as_str())
+        .collect();
+    assert_eq!(texts.len(), 3);
+    assert!(texts[0].contains("повреждена"));
+    assert_eq!(texts[1..], ["whole text", "a note"]);
 }
 
 #[test]

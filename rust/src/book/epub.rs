@@ -150,6 +150,9 @@ fn validate_epub_encryption(encryption_xml: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Stands where a chapter that cannot be read should be.
+const DAMAGED_CHAPTER: &str = "<html><body><p>Эта часть книги повреждена в самом файле, её нельзя показать.</p></body></html>";
+
 pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<NormalizedBook> {
     if bytes.len() as u64 > crate::api::models::MAX_FILE_SIZE {
         bail!("EPUB exceeds maximum file size");
@@ -175,14 +178,6 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
             .read_file_limited(&encryption_path, crate::api::models::MAX_CHAPTER_SIZE)?
             .context("EPUB encryption entry disappeared from archive")?;
         validate_epub_encryption(&encryption_xml)?;
-    }
-
-    let mimetype = zip
-        .read_file_limited("mimetype", 64)?
-        .context("EPUB missing mimetype entry")?;
-    // Many books end the entry with a line break.
-    if mimetype.trim_ascii() != b"application/epub+zip" {
-        bail!("EPUB has an invalid mimetype entry");
     }
 
     let container_xml = zip
@@ -230,6 +225,8 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     // Keys and shape are read by epub_anchor_resolver.dart.
     let mut chapter_paths: Vec<String> = Vec::new();
     let mut anchors = serde_json::Map::new();
+    let mut damaged_chapters = 0usize;
+    let mut first_damage: Option<anyhow::Error> = None;
     let mut chapter_index = 0i32;
     let mut block_index = 0i32;
     let mut text_size = 0usize;
@@ -254,25 +251,36 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
             .find(|name| name.eq_ignore_ascii_case(&crate::book::percent_decode(&item_href)))
             .cloned();
         let xhtml_bytes = zip
-            .read_file_limited(&item_href, crate::api::models::MAX_CHAPTER_SIZE)?
-            .or(match matching_name {
-                Some(name) => zip.read_file_limited(&name, crate::api::models::MAX_CHAPTER_SIZE)?,
-                None => None,
+            .read_file_limited(&item_href, crate::api::models::MAX_CHAPTER_SIZE)
+            .and_then(|bytes| match (bytes, matching_name) {
+                (None, Some(name)) => {
+                    zip.read_file_limited(&name, crate::api::models::MAX_CHAPTER_SIZE)
+                }
+                (bytes, _) => Ok(bytes),
             });
-        let Some(xhtml_bytes) = xhtml_bytes else {
-            continue;
+        let mut xhtml_text = match xhtml_bytes {
+            Ok(Some(bytes)) => {
+                // Pictures may be large, the text of all chapters is kept in memory.
+                text_size += bytes.len();
+                if text_size > MAX_TEXT_SIZE {
+                    bail!(
+                        "EPUB text exceeds maximum size ({}MB)",
+                        MAX_TEXT_SIZE / 1024 / 1024
+                    );
+                }
+                decode_epub_xml(&bytes, forced_encoding)
+            }
+            Ok(None) => continue,
+            // One damaged entry must not close the whole book.
+            Err(error) => {
+                warnings.push(crate::api::models::ParseWarning {
+                    message: format!("Damaged chapter {item_href}: {error}"),
+                });
+                damaged_chapters += 1;
+                first_damage.get_or_insert(error);
+                DAMAGED_CHAPTER.to_string()
+            }
         };
-
-        // Pictures may be large, the text of all chapters is kept in memory.
-        text_size += xhtml_bytes.len();
-        if text_size > MAX_TEXT_SIZE {
-            bail!(
-                "EPUB text exceeds maximum size ({}MB)",
-                MAX_TEXT_SIZE / 1024 / 1024
-            );
-        }
-
-        let mut xhtml_text = decode_epub_xml(&xhtml_bytes, forced_encoding);
         let css = extract_css(&xhtml_text);
         // CRT-1.14: extract @font-face declarations
         for (family, src) in extract_font_faces(&xhtml_text) {
@@ -424,6 +432,10 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         }
     }
 
+    if let Some(damage) = first_damage.filter(|_| chapters.len() <= damaged_chapters) {
+        return Err(damage);
+    }
+
     let id = crate::book::sha256_hex(bytes);
 
     // RCE-11.3: warn about broken images (img blocks with no src)
@@ -556,7 +568,7 @@ fn try_parse_nav_xhtml(
     } else {
         format!("{}/{}", opf_dir, nav_item.href)
     };
-    let Some(bytes) = zip.read_file_limited(&nav_path, crate::api::models::MAX_CHAPTER_SIZE)?
+    let Ok(Some(bytes)) = zip.read_file_limited(&nav_path, crate::api::models::MAX_CHAPTER_SIZE)
     else {
         return Ok(None);
     };
@@ -594,7 +606,7 @@ fn try_parse_ncx(
     } else {
         format!("{}/{}", opf_dir, ncx_item.href)
     };
-    let Some(bytes) = zip.read_file_limited(&ncx_path, crate::api::models::MAX_CHAPTER_SIZE)?
+    let Ok(Some(bytes)) = zip.read_file_limited(&ncx_path, crate::api::models::MAX_CHAPTER_SIZE)
     else {
         return Ok(None);
     };
@@ -657,6 +669,8 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
     let mut metadata: HashMap<String, String> = HashMap::new();
     let mut manifest_items: HashMap<String, ManifestItem> = HashMap::new();
     let mut spine_ids: Vec<String> = Vec::new();
+    // Notes and other pages outside the reading order: links lead to them.
+    let mut aside_ids: Vec<String> = Vec::new();
     let mut ncx_id: Option<String> = None;
 
     let mut in_metadata = false;
@@ -776,6 +790,8 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
                                 let linear = get_xml_attr(e, b"linear");
                                 if linear.as_deref() != Some("no") {
                                     spine_ids.push(idref);
+                                } else {
+                                    aside_ids.push(idref);
                                 }
                             }
                         }
@@ -903,6 +919,8 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
                         let linear = get_xml_attr(e, b"linear");
                         if linear.as_deref() != Some("no") {
                             spine_ids.push(idref);
+                        } else {
+                            aside_ids.push(idref);
                         }
                     }
                 }
@@ -933,6 +951,7 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
         bail!("OPF package document is empty");
     }
 
+    spine_ids.append(&mut aside_ids);
     Ok((metadata, manifest_items, spine_ids, ncx_id))
 }
 
@@ -1267,7 +1286,9 @@ fn resolve_cover_from_item(
     full_href: &str,
 ) -> Result<Option<ExtractedCover>> {
     if is_xhtml_item(item) {
-        let bytes = zip.read_file_limited(full_href, crate::api::models::MAX_CHAPTER_SIZE)?;
+        let bytes = zip
+            .read_file_limited(full_href, crate::api::models::MAX_CHAPTER_SIZE)
+            .unwrap_or(None);
         if let Some(xhtml_bytes) = bytes {
             let text = decode_epub_xml(&xhtml_bytes, None);
             if let Some(img_href) = extract_image_from_xhtml(&text, full_href) {
@@ -1404,7 +1425,9 @@ fn resolve_epub_href(document_href: &str, href: &str) -> Option<String> {
 }
 
 fn read_cover_image(zip: &mut ZipFile<'_>, href: &str, media_type: &str) -> Result<Option<String>> {
-    let bytes = zip.read_file_limited(href, crate::api::models::MAX_IMAGE_SIZE)?;
+    let bytes = zip
+        .read_file_limited(href, crate::api::models::MAX_IMAGE_SIZE)
+        .unwrap_or(None);
     Ok(bytes.map(|data| encode_data_uri(media_type, &data)))
 }
 
