@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glibusta/features/downloads/data/download_listener.dart' show DownloadListener;
 
 import '../../../core/connectivity/offline_mode.dart';
+import '../../../core/http/http_client.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/notifications/download_notification_service.dart';
 import '../../../core/services/background_task_provider.dart';
@@ -94,7 +94,7 @@ class DownloadQueue {
   bool _disposed = false;
 
   Stream<List<DownloadTask>> get onDownloadsChanged async* {
-    await _hydrateTasks();
+    await loadTasks();
     if (_disposed) return;
     yield _latestTasks;
     yield* _downloadsController.stream;
@@ -135,7 +135,7 @@ class DownloadQueue {
     required String sourceUrl,
     required List<BookFile> otherFiles,
   }) async {
-    await _hydrateTasks();
+    await loadTasks();
 
     // Deduplicate: skip if same bookId+format is already active.
     for (final existing in _tasks.values) {
@@ -207,7 +207,8 @@ class DownloadQueue {
       status == DownloadStatus.running ||
       status == DownloadStatus.paused;
 
-  Future<void> _hydrateTasks() async {
+  /// Downloads of the previous start: without them their news is lost.
+  Future<void> loadTasks() async {
     final hydration = _tasksHydration;
     if (hydration != null) return hydration;
 
@@ -378,7 +379,7 @@ class DownloadQueue {
 
     ImportResult? result;
     try {
-      if (targetPath != null && !await _isWebPage(File(targetPath))) {
+      if (targetPath != null && !await isWebPage(File(targetPath))) {
         result = await _taskQueue.run<ImportResult>(
           type: BackgroundTaskType.import,
           message: 'Импорт: ${task.bookTitle ?? targetPath.split('/').last}',
@@ -418,21 +419,6 @@ class DownloadQueue {
     await _repository.updateStatus(taskId, DownloadStatus.failed);
     if (_tasks.containsKey(taskId)) onStatusChanged(taskId, DownloadStatus.failed);
   }
-
-  /// Whether a site has sent its page (an error, a sign-in form) instead of a book.
-  static Future<bool> _isWebPage(File file) async {
-    if (!await file.exists()) return false;
-    final head = latin1.decode(
-      await file.openRead(0, 1024).expand((chunk) => chunk).toList(),
-    );
-    return _webPage.hasMatch(head);
-  }
-
-  static final _webPage = RegExp(
-    r'^[^<\w]*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*<(!doctype\s+html|html|head|body)\b',
-    caseSensitive: false,
-    dotAll: true,
-  );
 
   /// Called by [DownloadListener] when a download status changes.
   void onStatusChanged(String taskId, DownloadStatus status, {bool connectionLost = false}) {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_settings.dart';
 import '../../../core/connectivity/offline_mode.dart';
+import '../../../core/http/user_agent.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/models/book.dart';
 import '../domain/download_repository.dart';
@@ -80,9 +81,13 @@ class BackgroundDownloadService {
     required BookFormat format,
     required String sourceUrl,
   }) async {
-    final bdTask = _task(taskId, bookId, bookTitle, format, sourceUrl);
+    final userAgent = await DeviceUserAgent.get();
+    final bdTask = _task(taskId, bookId, bookTitle, format, sourceUrl, userAgent);
     _bdTasks[taskId] = bdTask;
-    await _fileDownloader.enqueue(bdTask);
+    if (!await _fileDownloader.enqueue(bdTask)) {
+      _bdTasks.remove(taskId);
+      throw StateError('The system has refused the download');
+    }
     _logger.info('Enqueued download: $taskId (${format.name})', name: 'BackgroundDownload');
     return taskId;
   }
@@ -93,9 +98,13 @@ class BackgroundDownloadService {
     String? bookTitle,
     BookFormat format,
     String sourceUrl,
+    String userAgent,
   ) => bd.DownloadTask(
     taskId: taskId,
     url: sourceUrl,
+    // Some sites answer only to a browser. The session is not added: a redirect
+    // would take it to another host.
+    headers: {'User-Agent': userAgent},
     filename: '${sanitizeBookId(bookId)}.${format.name}',
     baseDirectory: bd.BaseDirectory.applicationSupport,
     directory: 'glibusta/downloads',
@@ -123,6 +132,7 @@ class BackgroundDownloadService {
       saved.bookTitle,
       saved.format,
       saved.sourceUrl,
+      await DeviceUserAgent.get(),
     );
   }
 

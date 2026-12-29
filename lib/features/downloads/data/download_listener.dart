@@ -54,6 +54,11 @@ class DownloadListener {
   Future<void> _start() async {
     final downloader = bd.FileDownloader();
     try {
+      await _queue.loadTasks();
+    } on Object catch (e) {
+      _logger.warning('Downloads are not loaded: $e', name: 'DownloadListener', error: e);
+    }
+    try {
       await downloader.start(doRescheduleKilledTasks: false, autoCleanDatabase: true);
       await Future<void>.delayed(const Duration(seconds: 3));
       await downloader.rescheduleKilledTasks();
@@ -101,6 +106,9 @@ class DownloadListener {
           );
           unawaited(_queue.onDownloadComplete(task.id));
         } else {
+          // Its import may have ended while the others were looked at.
+          final now = await _repository.getDownloadById(task.id);
+          if (now == null || now.status != task.status) continue;
           final reason = fileExists ? 'incomplete' : 'missing';
           _logger.warning(
             'Stale download file $reason, marking failed: ${task.id}',
