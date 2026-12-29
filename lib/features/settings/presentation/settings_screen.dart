@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/auth/auth_repository.dart';
@@ -289,26 +287,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         appVersion: '${info.version}+${info.buildNumber}',
       );
       final json = await backupService.exportData();
-      if (kDebugMode) {
-        AppLogger().fine('Exported data: ${json.length} bytes', name: 'Settings');
-      }
-
-      // Write to a temporary file and share it via the system share sheet.
-      final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-      final tempFile = File('${Directory.systemTemp.path}/glibusta_backup_$timestamp.json');
-      try {
-        await tempFile.writeAsString(json);
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(tempFile.path)],
-            text: 'Glibusta settings',
-          ),
-        );
-      } finally {
-        try {
-          await tempFile.delete();
-        } on Object catch (_) {}
-      }
+      final date = DateTime.now().toIso8601String().substring(0, 10);
+      final saved = await BookFilePicker().saveFile('glibusta_backup_$date.json', json);
+      if (!saved) return;
 
       if (!context.mounted) return;
 

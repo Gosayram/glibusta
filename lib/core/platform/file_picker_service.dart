@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -65,6 +66,15 @@ class BookFilePicker {
     );
     return file?.path;
   }
+
+  /// Asks where to save [text]; false if cancelled.
+  Future<bool> saveFile(String fileName, String text) async =>
+      await FilePicker.saveFile(
+        fileName: fileName,
+        mimeType: 'application/json',
+        bytes: utf8.encode(text),
+      ) !=
+      null;
 
   /// Pick a directory for batch import.
   /// Returns the directory path or null if cancelled.
