@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
 import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
@@ -59,7 +60,7 @@ class BookDeleteService {
                     (filePath.isEmpty ? const Constant(false) : d.targetPath.equals(filePath)),
               ))
               .goAndReturn();
-      targetPaths.addAll(downloads.map((d) => d.targetPath).nonNulls);
+      targetPaths.addAll([filePath, ...downloads.map((d) => d.targetPath).nonNulls]);
 
       await (_db.delete(_db.readingProgress)..where((t) => t.bookId.equals(bookId))).go();
       await (_db.delete(_db.bookmarks)..where((t) => t.bookId.equals(bookId))).go();
@@ -74,6 +75,9 @@ class BookDeleteService {
       _logger.info('Deleted completely: $bookId', name: 'BookDelete');
     });
 
+    // A path of a row may come from a backup file: only the app's own books go.
+    final ownDirs = [await _storage.booksDir(), await _storage.downloadsDir()];
+    targetPaths.removeWhere((path) => !ownDirs.any((dir) => p.isWithin(dir.path, path)));
     for (final targetPath in targetPaths) {
       try {
         final file = File(targetPath);
@@ -86,6 +90,7 @@ class BookDeleteService {
       }
     }
 
+    if (!isSinglePathSegment(bookId)) return;
     try {
       final cacheDir = await _storage.cacheDir();
       final bookDir = Directory('${cacheDir.path}/$bookId');

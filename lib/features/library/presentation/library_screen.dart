@@ -1194,6 +1194,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ),
                     tooltip: 'Удалить навсегда',
                     onPressed: () async {
+                      final confirmed = await _confirmPurge(
+                        context,
+                        title: 'Удалить навсегда?',
+                        text: 'Книга «${book.title}», её закладки и заметки будут удалены',
+                        action: 'Удалить',
+                      );
+                      if (!confirmed) return;
                       await service.deleteBookCompletely(book.id);
                       if (context.mounted) {
                         setState(() {});
@@ -1209,12 +1216,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
-  Future<void> _purgeTrash(BuildContext context, WidgetRef ref) async {
+  Future<bool> _confirmPurge(
+    BuildContext context, {
+    required String title,
+    required String text,
+    required String action,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Очистить корзину?'),
-        content: const Text('Все книги в корзине будут удалены навсегда'),
+        title: Text(title),
+        content: Text(text),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1225,12 +1237,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               backgroundColor: Theme.of(ctx).colorScheme.error,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Очистить'),
+            child: Text(action),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    return confirmed ?? false;
+  }
+
+  Future<void> _purgeTrash(BuildContext context, WidgetRef ref) async {
+    final confirmed = await _confirmPurge(
+      context,
+      title: 'Очистить корзину?',
+      text: 'Все книги в корзине будут удалены навсегда',
+      action: 'Очистить',
+    );
+    if (!confirmed) return;
     final service = ref.read(bookDeleteServiceProvider);
     await service.purgeTrash();
     if (context.mounted) {

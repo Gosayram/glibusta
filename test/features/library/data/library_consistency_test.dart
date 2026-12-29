@@ -95,6 +95,32 @@ void main() {
     expect(await db.downloadDao.getAllDownloads(), isEmpty);
   });
 
+  test('a book without a download entry is deleted together with its file', () async {
+    final file = await addBook('b1');
+
+    await container.read(bookDeleteServiceProvider).deleteBookCompletely('b1');
+
+    expect(file.existsSync(), isFalse);
+  });
+
+  test('a row from a hostile backup deletes nothing outside the library', () async {
+    final outside = await File(
+      '${dir.path}/../${dir.uri.pathSegments[dir.uri.pathSegments.length - 2]}.keep',
+    ).writeAsString('keep');
+    addTearDown(() => outside.delete());
+    final own = await addBook('b1');
+    for (final id in ['..', '../${dir.path.split('/').last}']) {
+      await db.bookDao.insertBook(
+        SavedBooksCompanion.insert(id: id, title: 'Book', filePath: Value(outside.path)),
+      );
+      await container.read(bookDeleteServiceProvider).deleteBookCompletely(id);
+      expect(await db.bookDao.getBookById(id), isNull);
+    }
+
+    expect(outside.existsSync(), isTrue);
+    expect(own.existsSync(), isTrue);
+  });
+
   test('a catalogue download opens as the library book', () async {
     final file = await addBook('b1');
     final task = await addDownload('remote');
@@ -131,6 +157,12 @@ class _Storage implements AppFileStorage {
   @override
   Future<File> downloadFile(String bookId, BookFormat format) async =>
       File('${root.path}/download-$bookId.${format.name}');
+
+  @override
+  Future<Directory> booksDir() async => root;
+
+  @override
+  Future<Directory> downloadsDir() async => root;
 
   @override
   Future<Directory> cacheDir() async => root;
