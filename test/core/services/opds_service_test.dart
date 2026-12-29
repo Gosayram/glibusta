@@ -1,5 +1,9 @@
 // ignore_for_file: missing_whitespace_between_adjacent_strings
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/http/http_client.dart';
 import 'package:glibusta/core/services/opds_service.dart';
 import 'package:glibusta/shared/models/book.dart';
 
@@ -179,6 +183,27 @@ void main() {
         throwsFormatException,
       );
     });
+  });
+
+  test('the catalogue of the main source works through a mirror', () async {
+    final dio = Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => options.uri.host == 'main.example'
+              ? handler.reject(DioException(requestOptions: options))
+              : handler.resolve(
+                  Response(requestOptions: options, statusCode: 200, data: utf8.encode(_feed)),
+                ),
+        ),
+      );
+    final source = HttpClient(dio, mirrors: ['https://main.example/', 'https://mirror.example']);
+
+    final feed = await OpdsService(
+      Dio(),
+      mainSource: source,
+    ).fetchFeed('https://main.example/opds?a=1');
+
+    expect(feed.searchTemplate, 'https://mirror.example/find?q={searchTerms}');
   });
 
   test('a page that is not a feed is an error, not an empty catalogue', () {

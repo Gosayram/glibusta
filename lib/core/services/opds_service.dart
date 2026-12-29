@@ -8,6 +8,7 @@ import 'package:xml/xml.dart';
 
 import '../../shared/models/book.dart';
 import '../config/app_settings.dart';
+import '../http/http_client.dart';
 
 /// A library from the environment: an OPDS catalogue or a site for the browser.
 class LibraryLink {
@@ -383,15 +384,18 @@ OpdsFeed onlyMatching(OpdsFeed feed, String query) {
 }
 
 class OpdsService {
-  OpdsService(this._dio);
+  OpdsService(this._dio, {this.mainSource});
 
   final Dio _dio;
+
+  /// Its catalogue is on every mirror: a feed comes from the one that answers.
+  final HttpClient? mainSource;
   final _templates = <String, Future<String?>>{};
 
   Future<OpdsFeed> fetchFeed(String url, {CancelToken? cancelToken}) async {
-    final body = await _get(url, cancelToken);
+    final (address, body) = await _get(url, cancelToken);
     final isHtml = RegExp(r'^\s*<(!doctype html|html)', caseSensitive: false).hasMatch(body);
-    return isHtml ? parseHtmlLibrary(body, url) : parseOpdsFeed(body, url);
+    return isHtml ? parseHtmlLibrary(body, address) : parseOpdsFeed(body, address);
   }
 
   /// Searches [catalog]; null when it has no search. Its search address is looked
@@ -438,12 +442,13 @@ class OpdsService {
     final description = feed.searchDescriptionUrl;
     if (feed.searchTemplate != null || description == null) return feed.searchTemplate;
     try {
-      final document = XmlDocument.parse(await _get(description));
+      final (address, body) = await _get(description);
+      final document = XmlDocument.parse(body);
       for (final url in document.findAllElements('Url')) {
         final template = url.getAttribute('template') ?? '';
         if ((url.getAttribute('type') ?? '').contains('atom+xml') &&
             template.contains('{searchTerms}')) {
-          return _resolveTemplate(description, template);
+          return _resolveTemplate(address, template);
         }
       }
     } on Exception {
@@ -452,8 +457,16 @@ class OpdsService {
     return null;
   }
 
-  Future<String> _get(String url, [CancelToken? cancelToken]) async {
+  /// The body and the address it came from.
+  Future<(String, String)> _get(String url, [CancelToken? cancelToken]) async {
     final [address, ...form] = url.split(_postMarker);
+    final uri = Uri.parse(address);
+    if (mainSource case final source?
+        when form.isEmpty && source.sites.any((site) => Uri.parse(site).host == uri.host)) {
+      final path = address.substring(address.indexOf(uri.authority) + uri.authority.length);
+      final text = await source.getWithMirror(path, cancelToken: cancelToken);
+      return ('${source.sites.first}$path', text);
+    }
     final response = await _dio.request<List<int>>(
       address,
       data: form.firstOrNull,
@@ -467,7 +480,7 @@ class OpdsService {
         validateStatus: (status) => status != null && (status < 300 || status == 401),
       ),
     );
-    return utf8.decode(response.data ?? const [], allowMalformed: true);
+    return (address, utf8.decode(response.data ?? const [], allowMalformed: true));
   }
 }
 
@@ -500,5 +513,6 @@ final opdsServiceProvider = Provider<OpdsService>((ref) {
         },
       ),
     ),
+    mainSource: ref.watch(httpClientProvider),
   );
 });
