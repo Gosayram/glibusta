@@ -2699,7 +2699,7 @@ class _PageContent {
 }
 
 class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
-  late final PageController _pageController;
+  late PageController _pageController;
   late final TextPainter _reusablePainter;
   List<_PageContent>? _positionedPages;
   bool _disposed = false;
@@ -2763,7 +2763,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     }
   }
 
-  int get _currentPage => _pageController.page?.round() ?? 0;
+  int get _currentPage =>
+      _pageController.hasClients ? _pageController.page?.round() ?? 0 : _pageController.initialPage;
 
   bool get _twoPageLayout =>
       _usesTwoPageLayout ?? (widget.settings.twoPageEnabled && context.canUseTwoPageMode);
@@ -2806,23 +2807,17 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   /// Keeps the text on the screen when the pages were split anew: a jump after the
   /// frame would show another page for a moment.
   void _keepPosition() {
-    final position = _pageController.hasClients ? _pageController.position : null;
-    if (position == null ||
-        !position.hasPixels ||
-        !position.hasViewportDimension ||
-        position.isScrollingNotifier.value) {
+    if (!_pageController.hasClients || _pageController.position.isScrollingNotifier.value) {
       _showPositionAfterFrame();
       return;
     }
     final target = _shownPage();
     if (target == _currentPage) return;
-    position.correctPixels(target * position.viewportDimension);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Tells the PageView which page it shows now.
-      if (!_disposed && _pageController.hasClients) {
-        _pageController.position.didUpdateScrollPositionBy(0);
-      }
-    });
+    // A new PageView: the old one keeps the length of the old pages until its next
+    // layout and would cut the offset down to it.
+    final old = _pageController;
+    _pageController = PageController(initialPage: target);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   void _turnPage(int step) {
@@ -3780,6 +3775,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             behavior: HitTestBehavior.translucent,
             onTapUp: widget.onTap,
             child: PageView.builder(
+              key: ObjectKey(_pageController),
               controller: _pageController,
               physics: physics,
               padEnds: false,

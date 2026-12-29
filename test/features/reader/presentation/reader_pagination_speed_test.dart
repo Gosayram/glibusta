@@ -211,5 +211,40 @@ void main() {
 
       expect(find.byType(LinearProgressIndicator), findsNothing);
     });
+
+    testWidgets('chapters that load before the shown one keep its paragraph on screen', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      final all = _multiChapters(5);
+      final positions = <(int, int)>[];
+
+      for (final loaded in [
+        [4],
+        [3, 4],
+        [0, 1, 2, 3, 4],
+        [2, 3, 4],
+      ]) {
+        await tester.pumpWidget(
+          _wrap(
+            ReaderContentBody(
+              metadata: _multiChapterMeta(5),
+              loadedChapters: {for (final i in loaded) i: all[i]!},
+              settings: _settings(),
+              scrollController: ScrollController(),
+              initialPage: 4,
+              initialParagraph: 15,
+              onFocusPositionChanged: (chapter, paragraph) => positions.add((chapter, paragraph)),
+              onTap: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Paragraph 16 in chapter 5.'), findsOneWidget);
+      }
+      expect(positions.toSet().difference({(4, 15)}), isEmpty);
+    });
   });
 }
