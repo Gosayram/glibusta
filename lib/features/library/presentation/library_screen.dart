@@ -94,6 +94,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   int _loadGeneration = 0;
   Timer? _searchDebounce;
 
+  /// Number of the file in the folder that is being imported.
+  ({int current, int total})? _folderImport;
+  bool _isImportStopped = false;
+
   bool get _selectionMode => _selectedBookIds.isNotEmpty;
 
   @override
@@ -269,6 +273,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
         body: Column(
           children: [
+            if (_folderImport case (:final current, :final total)?)
+              Material(
+                color: Theme.of(context).colorScheme.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 16, right: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          total == 0 ? 'Ищу книги в папке…' : 'Импорт: $current из $total',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _isImportStopped
+                            ? null
+                            : () => setState(() => _isImportStopped = true),
+                        child: Text(_isImportStopped ? 'Останавливаю…' : 'Остановить'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (hasRunningTasks)
               Material(
                 color: Theme.of(context).colorScheme.primaryContainer,
@@ -955,18 +981,33 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Future<void> _importFolder(BuildContext context, WidgetRef ref) async {
+    if (_folderImport != null) {
+      unawaited(SmartDialog.showToast('Импорт папки уже идёт'));
+      return;
+    }
     try {
       final picker = BookFilePicker();
       final dirPath = await picker.pickDirectory();
       if (dirPath == null) return;
 
       final service = ref.read(bookImportServiceProvider);
+      if (!context.mounted) return;
+      setState(() {
+        _folderImport = (current: 0, total: 0);
+        _isImportStopped = false;
+      });
       final batchResult = await ref
           .read(taskQueueProvider)
           .run<ImportBatchResult>(
             type: BackgroundTaskType.directoryScan,
             message: 'Импорт папки...',
-            task: () => service.importDirectory(dirPath),
+            task: () => service.importDirectory(
+              dirPath,
+              isCancelled: () => _isImportStopped,
+              onProgress: (current, total, _) {
+                if (mounted) setState(() => _folderImport = (current: current, total: total));
+              },
+            ),
           );
       if (context.mounted) {
         _showImportSummaryDialog(context, batchResult);
@@ -974,34 +1015,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _invalidateAndReload(ref);
     } on Object catch (e) {
       AppLogger().warning('Import failed: $e', name: 'Library', error: e);
-      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
+      unawaited(SmartDialog.showToast('Не удалось импортировать папку'));
+    } finally {
+      if (mounted) setState(() => _folderImport = null);
     }
   }
 
   void _showImportSummaryDialog(BuildContext context, ImportBatchResult batch) {
     final failures = batch.failures;
     final hasErrors = failures.isNotEmpty;
-    final hasCircuitBroken = batch.circuitBroken;
 
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         icon: Icon(
-          hasCircuitBroken
-              ? Icons.warning_amber_rounded
-              : hasErrors
-              ? Icons.info_outline
-              : Icons.check_circle_outline,
-          color: hasCircuitBroken
-              ? Theme.of(ctx).colorScheme.error
-              : hasErrors
+          hasErrors ? Icons.info_outline : Icons.check_circle_outline,
+          color: hasErrors
               ? Theme.of(ctx).colorScheme.secondary
               : Theme.of(ctx).colorScheme.primary,
           size: 32,
         ),
         title: Text(
-          hasCircuitBroken
-              ? 'Импорт приостановлен'
+          _isImportStopped
+              ? 'Импорт остановлен'
               : hasErrors
               ? 'Импорт завершён с ошибками'
               : 'Импорт завершён',
@@ -1031,16 +1067,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   '${batch.failureCount}',
                   Theme.of(ctx).colorScheme.error,
                 ),
-              if (hasCircuitBroken) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Импорт остановлен после 3 ошибок подряд. '
-                  'Возможно, повреждённые файлы или неподдерживаемый формат.',
-                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(ctx).colorScheme.error,
-                  ),
-                ),
-              ],
+              if (batch.error case final error?) Text(error),
               if (hasErrors) ...[
                 const SizedBox(height: 12),
                 Text(

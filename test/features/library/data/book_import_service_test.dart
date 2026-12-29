@@ -20,6 +20,7 @@ import 'package:glibusta/features/reader/data/parsers/format_detector.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/shared/models/book.dart';
 import 'package:glibusta/src/rust/api/api/api.dart' as rust_api;
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   late AppDatabase db;
@@ -27,6 +28,7 @@ void main() {
   late Directory tempDir;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     db = AppDatabase.forTesting(NativeDatabase.memory());
     tempDir = await Directory.systemTemp.createTemp('import_test_');
     final storage = _TestAppFileStorage(tempDir);
@@ -203,6 +205,28 @@ void main() {
 
       await file.writeAsBytes(List<int>.filled(300, 2));
       expect((await scanner.scanWithResult()).imported, 1);
+    });
+
+    test('broken files neither stop a scan nor get parsed at every start', () async {
+      final parser = _BrokenFilesParser();
+      final storage = _TestAppFileStorage(tempDir);
+      service = BookImportService(db, storage, CoverExtractionService(storage), parsers: [parser]);
+      final good = await storage.bookFile('zz', BookFormat.epub);
+      await good.parent.create(recursive: true);
+      await good.writeAsBytes(List<int>.filled(200, 1));
+      for (var i = 0; i < 5; i++) {
+        await File('${good.parent.path}/a$i.epub').writeAsBytes(List<int>.filled(300 + i, 0));
+      }
+      final scanner = LibraryScanner(service, storage);
+
+      await scanner.scanLazy();
+      expect(await db.bookDao.getAllBooks(), hasLength(1));
+      expect(parser.broken, 5);
+
+      await scanner.scanLazy();
+      expect(parser.broken, 5);
+      expect((await scanner.scanWithResult()).errors, 5);
+      expect(parser.broken, 10);
     });
 
     test('returns failure for unsupported extension', () async {
@@ -413,6 +437,36 @@ void main() {
       expect(result.results.length, 1);
     });
 
+    test('goes on after broken files, reports progress and stops on request', () async {
+      final storage = _TestAppFileStorage(tempDir);
+      service = BookImportService(
+        db,
+        storage,
+        CoverExtractionService(storage),
+        parsers: [_BrokenFilesParser()],
+      );
+      final dir = await Directory('${tempDir.path}/folder').create();
+      for (var i = 0; i < 6; i++) {
+        await File('${dir.path}/$i.epub').writeAsBytes(List<int>.filled(200 + i, i == 5 ? 1 : 0));
+      }
+
+      final seen = <(int, int)>[];
+      final all = await service.importDirectory(
+        dir.path,
+        onProgress: (current, total, _) => seen.add((current, total)),
+      );
+      expect((all.successCount, all.failureCount), (1, 5));
+      expect(seen, [for (var i = 1; i <= 6; i++) (i, 6)]);
+
+      var done = 0;
+      final stopped = await service.importDirectory(
+        dir.path,
+        isCancelled: () => done == 2,
+        onProgress: (_, _, _) => done++,
+      );
+      expect(stopped.fileResults, hasLength(2));
+    });
+
     test('skips unsupported files', () async {
       final pdfFile = File('${tempDir.path}/test.pdf');
       await pdfFile.writeAsBytes(List.filled(200, 0));
@@ -464,6 +518,27 @@ final class _RecordingParser implements BookParser {
     }
     await parseFileGate;
     return NormalizedBook(id: 'path', title: 'Path', authors: const [], coverUrl: coverUrl);
+  }
+
+  @override
+  bool supports(BookFormat format) => format == BookFormat.epub;
+}
+
+/// A file that begins with zero is broken.
+final class _BrokenFilesParser implements BookParser {
+  int broken = 0;
+
+  @override
+  Future<NormalizedBook> parse(Uint8List bytes, {String? fileName, String? forcedEncoding}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<NormalizedBook> parseFile(String filePath, {String? forcedEncoding}) async {
+    if (File(filePath).readAsBytesSync().first == 0) {
+      broken++;
+      throw const FormatException('broken');
+    }
+    return const NormalizedBook(id: 'good', title: 'Good', authors: []);
   }
 
   @override

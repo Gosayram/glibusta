@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/app_file_storage.dart';
@@ -36,6 +37,9 @@ class LibraryScanner {
   final _logger = AppLogger();
   bool _scanning = false;
 
+  /// Broken files with their sizes: the scan at every start does not parse them again.
+  static const _failedKey = 'library_scan_failed';
+
   bool get isScanning => _scanning;
 
   /// Scan the books directory for new files and import them.
@@ -44,7 +48,7 @@ class LibraryScanner {
     if (_scanning) return;
     _scanning = true;
     try {
-      await _doScan();
+      await _doScan(retryFailed: false);
     } on Object catch (e) {
       _logger.warning('Library scan failed: $e', name: 'LibraryScanner', error: e);
     } finally {
@@ -59,7 +63,7 @@ class LibraryScanner {
     }
     _scanning = true;
     try {
-      return await _doScan();
+      return await _doScan(retryFailed: true);
     } on Object catch (e) {
       _logger.warning('Library scan failed: $e', name: 'LibraryScanner', error: e);
       return ScanResult(error: e.toString());
@@ -68,7 +72,7 @@ class LibraryScanner {
     }
   }
 
-  Future<ScanResult> _doScan() async {
+  Future<ScanResult> _doScan({required bool retryFailed}) async {
     final dirsToScan = <String>[];
 
     final booksDir = await _storage.booksDir();
@@ -85,12 +89,9 @@ class LibraryScanner {
 
     final importableFiles = <File>[];
     for (final dirPath in dirsToScan) {
-      await for (final entity in Directory(dirPath).list(recursive: true)) {
-        if (entity is File) {
-          final ext = entity.path.split('.').last.toLowerCase();
-          if (importableExtensions.contains(ext)) {
-            importableFiles.add(entity);
-          }
+      await for (final file in BookImportService.listFiles(Directory(dirPath))) {
+        if (importableExtensions.contains(file.path.split('.').last.toLowerCase())) {
+          importableFiles.add(file);
         }
       }
     }
@@ -102,34 +103,41 @@ class LibraryScanner {
     var imported = 0;
     var skipped = 0;
     var errors = 0;
-    var consecutiveFailures = 0;
 
     final known = await _importService.knownFileSizes();
+    final prefs = await SharedPreferences.getInstance();
+    final failedBefore = {...?prefs.getStringList(_failedKey)};
+    final failed = <String>[];
     for (final file in importableFiles) {
-      // shortcut: same path and size means the same book; hash again if files get edited in place.
-      if (known[file.path] == await file.length()) {
-        skipped++;
-        continue;
+      var mark = file.path;
+      ImportResult result;
+      try {
+        final size = await file.length();
+        // shortcut: same path and size means the same book; hash again if files get edited in place.
+        if (known[file.path] == size) {
+          skipped++;
+          continue;
+        }
+        mark = '$size:${file.path}';
+        if (!retryFailed && failedBefore.contains(mark)) {
+          failed.add(mark);
+          skipped++;
+          continue;
+        }
+        result = await _importService.importFile(file.path, restoreTrashed: false);
+      } on Object catch (e) {
+        result = ImportResult.failure('$e');
       }
-      final result = await _importService.importFile(file.path, restoreTrashed: false);
       if (result.isSuccess) {
         imported++;
-        consecutiveFailures = 0;
       } else if (result.isDuplicate) {
         skipped++;
-        consecutiveFailures = 0;
       } else {
         errors++;
-        consecutiveFailures++;
-        if (consecutiveFailures >= 3) {
-          _logger.warning(
-            'Scan circuit breaker triggered after $consecutiveFailures failures',
-            name: 'LibraryScanner',
-          );
-          break;
-        }
+        failed.add(mark);
       }
     }
+    await prefs.setStringList(_failedKey, failed);
 
     _logger.info(
       'Scan complete: $imported imported, $skipped skipped, $errors errors',

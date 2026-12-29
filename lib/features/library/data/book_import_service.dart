@@ -843,7 +843,6 @@ class BookImportService {
     String dirPath, {
     bool Function()? isCancelled,
     void Function(int current, int total, String fileName)? onProgress,
-    int circuitBreakerThreshold = 3,
   }) async {
     _logger.info('Import directory: $dirPath', name: 'Import');
     final dir = Directory(dirPath);
@@ -853,13 +852,9 @@ class BookImportService {
     }
 
     final importableFiles = <File>[];
-    await for (final entity in dir.list(recursive: true, followLinks: false)) {
-      if (entity is File) {
-        final ext = entity.path.split('.').last.toLowerCase();
-        if (importableExtensions.contains(ext)) {
-          importableFiles.add(entity);
-        }
-      }
+    await for (final entity in listFiles(dir)) {
+      final ext = entity.path.split('.').last.toLowerCase();
+      if (importableExtensions.contains(ext)) importableFiles.add(entity);
     }
 
     if (importableFiles.isEmpty) {
@@ -867,8 +862,6 @@ class BookImportService {
     }
 
     final fileResults = <ImportFileResult>[];
-    var consecutiveFailures = 0;
-    var circuitBroken = false;
     final totalFiles = importableFiles.length;
 
     for (var i = 0; i < importableFiles.length; i++) {
@@ -877,30 +870,22 @@ class BookImportService {
         break;
       }
 
-      if (circuitBroken) break;
-
       final entity = importableFiles[i];
       final fileName = entity.path.split('/').last;
       onProgress?.call(i + 1, totalFiles, fileName);
 
-      final size = await entity.length();
-      final result = await importFile(entity.path);
+      var size = 0;
+      ImportResult result;
+      try {
+        size = await entity.length();
+        result = await importFile(entity.path);
+      } on Object catch (e) {
+        // One unreadable file must not end the import of the others.
+        result = ImportResult.failure(_friendlyImportError(e));
+      }
       fileResults.add(
         ImportFileResult(path: entity.path, sizeBytes: size, result: result),
       );
-
-      if (result.isSuccess || result.isDuplicate || result.needsEncodingSelection) {
-        consecutiveFailures = 0;
-      } else {
-        consecutiveFailures++;
-        if (consecutiveFailures >= circuitBreakerThreshold) {
-          circuitBroken = true;
-          _logger.warning(
-            'Circuit breaker triggered after $consecutiveFailures consecutive failures',
-            name: 'Import',
-          );
-        }
-      }
 
       if (!result.isSuccess && !result.isDuplicate && !result.needsEncodingSelection) {
         _logger.warning(
@@ -913,16 +898,21 @@ class BookImportService {
     final batch = ImportBatchResult(
       directory: dirPath,
       fileResults: fileResults,
-      circuitBroken: circuitBroken,
     );
     _logger.info(
       'Directory import complete: ${batch.successCount} imported, '
-      '${batch.duplicateCount} duplicates, ${batch.failureCount} errors'
-      '${circuitBroken ? ' (circuit breaker)' : ''}',
+      '${batch.duplicateCount} duplicates, ${batch.failureCount} errors',
       name: 'Import',
     );
     return batch;
   }
+
+  /// Files of [dir] and its folders; a folder without access is passed over.
+  static Stream<File> listFiles(Directory dir) => dir
+      .list(recursive: true, followLinks: false)
+      .handleError((Object _) {}, test: (e) => e is FileSystemException)
+      .where((entity) => entity is File)
+      .cast<File>();
 
   /// Sizes of the files that already became books, by path.
   Future<Map<String, int>> knownFileSizes() => _database.bookDao.getFileSizes();
@@ -1133,14 +1123,12 @@ class ImportBatchResult {
   final String directory;
   final List<ImportFileResult> fileResults;
   final String? error;
-  final bool circuitBroken;
 
   ImportBatchResult({
     required this.directory,
     List<ImportResult>? results,
     List<ImportFileResult>? fileResults,
     this.error,
-    this.circuitBroken = false,
   }) : fileResults =
            fileResults ??
            [

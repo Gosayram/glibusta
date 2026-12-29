@@ -713,7 +713,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final l10n = AppLocalizations.of(context);
       unawaited(
         SmartDialog.showToast(
-          l10n.storageScanResult(result.imported, result.skipped),
+          l10n.storageScanResult(result.imported, result.skipped) +
+              (result.errors > 0 ? ', не открылось: ${result.errors}' : ''),
         ),
       );
     }
