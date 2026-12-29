@@ -8,7 +8,7 @@ void main() {
   test('opening again after a timeout joins the parse that still runs', () async {
     final running = Completer<NormalizedBook>();
     var parses = 0;
-    Future<NormalizedBook> open() => BookOpenService.shareParse('book', () {
+    Future<NormalizedBook> open() => BookOpenService.shareOpening('book', () {
       parses++;
       return running.future;
     });

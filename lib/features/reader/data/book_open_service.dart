@@ -15,7 +15,6 @@ import '../../../src/rust/api/api/api.dart' as rust_api;
 import '../../highlights/presentation/highlight_providers.dart';
 import '../../library/domain/book_file_repository.dart';
 import 'content_transformers.dart';
-import 'parsers/book_parser.dart';
 import 'parsers/format_detector.dart';
 import 'parsers/normalized_book.dart';
 import 'parsers/parser_lookup.dart';
@@ -115,16 +114,17 @@ class BookOpenService {
     );
   }
 
-  static const Duration _parsingTimeout = Duration(seconds: 60);
+  static const Duration _openingTimeout = Duration(minutes: 2);
 
   static final _parsers = parserForFormatMap;
 
-  /// Rust cannot stop a parse, so after a timeout «Повторить» waits for the one
-  /// that is still running instead of starting another next to it.
+  /// The first opening of a book: parsing, pictures and the cache. It cannot be
+  /// stopped, so «Повторить» after a timeout and a second opening wait for the one
+  /// that is still running: two of them spoil each other's files.
   static final _running = <Object, Future<NormalizedBook>>{};
 
   @visibleForTesting
-  static Future<NormalizedBook> shareParse(Object key, Future<NormalizedBook> Function() parse) =>
+  static Future<NormalizedBook> shareOpening(Object key, Future<NormalizedBook> Function() parse) =>
       _running[key] ??= parse().whenComplete(() => _running.remove(key)?.ignore());
 
   Future<NormalizedBook> openBook(String bookId) async {
@@ -176,22 +176,14 @@ class BookOpenService {
     if (parser == null) {
       throw UnsupportedFormatFailure('Формат не поддерживается: ${bookFormat.name}');
     }
-    Future<NormalizedBook> parseWithTimeout(BookParser selectedParser) =>
-        shareParse((selectedParser, filePath), () => selectedParser.parseFile(filePath)).timeout(
-          _parsingTimeout,
-          onTimeout: () => throw TimeoutException(
-            'Разбор ${bookFormat.name} занял слишком много времени.',
-          ),
-        );
-
     NormalizedBook book;
     var format = bookFormat;
     try {
-      book = await parseWithTimeout(parser);
+      book = await parser.parseFile(filePath);
     } on ParserFailure catch (e) {
       if (filePath.toLowerCase().endsWith('.zip')) {
         final cbzParser = _parsers[BookFormat.cbz]!;
-        book = await parseWithTimeout(cbzParser);
+        book = await cbzParser.parseFile(filePath);
         format = BookFormat.cbz;
       } else {
         throw _toBookOpenFailure(e);
@@ -315,6 +307,8 @@ class BookOpenService {
   }) async {
     final cid = 'cache-$bookId-${DateTime.now().millisecondsSinceEpoch}';
     final sw = Stopwatch()..start();
+    // Its cache is being written: it is neither valid nor stale yet.
+    if (_running[bookId] case final running?) return _wait(running);
     final cachedMeta = await cache.getMetadata(bookId);
     if (cachedMeta != null) {
       final isComplete = await cache.isCacheValid(bookId, cachedMeta);
@@ -382,20 +376,24 @@ class BookOpenService {
       name: 'Reader',
       cid: cid,
     );
+    return _wait(shareOpening(bookId, () => _openIntoCache(bookId)));
+  }
+
+  static Future<NormalizedBook> _wait(Future<NormalizedBook> opening) => opening.timeout(
+    _openingTimeout,
+    onTimeout: () => throw TimeoutException('Разбор книги занял слишком много времени.'),
+  );
+
+  Future<NormalizedBook> _openIntoCache(String bookId) async {
+    final book = await openBook(bookId);
+    await cache.putBook(bookId, book);
     try {
-      final book = await openBook(bookId);
-      await cache.putBook(bookId, book);
-      try {
-        await _onParsed?.call(bookId, book);
-      } on Object catch (e) {
-        _logger.warning('Highlights of $bookId are not moved: $e', name: 'Reader', error: e);
-      }
-      await _loadEmbeddedFonts(book, bookId);
-      return book;
-    } on TimeoutException {
-      await cache.invalidate(bookId, preserveImages: true);
-      rethrow;
+      await _onParsed?.call(bookId, book);
+    } on Object catch (e) {
+      _logger.warning('Highlights of $bookId are not moved: $e', name: 'Reader', error: e);
     }
+    await _loadEmbeddedFonts(book, bookId);
+    return book;
   }
 
   Future<void> _loadEmbeddedFonts(NormalizedBook book, String bookId) async {
