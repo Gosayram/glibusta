@@ -16,7 +16,7 @@ bumpalo = "3"
 chardetng = "1.0"
 compact_str = "0.8"
 crc32fast = "1"
-djvu-rs = { version = "0.25.0", default-features = false, features = ["std", "mmap"] }
+djvu-rs = { version = "0.46.0", default-features = false, features = ["std", "mmap"] }
 encoding_rs = "0.8"
 flate2 = "1"
 flutter_rust_bridge = { version = "=2.13.0", features = ["serde_json"] }
