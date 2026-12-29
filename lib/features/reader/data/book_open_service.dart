@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/full_text_search.dart';
@@ -118,6 +119,14 @@ class BookOpenService {
 
   static final _parsers = parserForFormatMap;
 
+  /// Rust cannot stop a parse, so after a timeout «Повторить» waits for the one
+  /// that is still running instead of starting another next to it.
+  static final _running = <Object, Future<NormalizedBook>>{};
+
+  @visibleForTesting
+  static Future<NormalizedBook> shareParse(Object key, Future<NormalizedBook> Function() parse) =>
+      _running[key] ??= parse().whenComplete(() => _running.remove(key)?.ignore());
+
   Future<NormalizedBook> openBook(String bookId) async {
     final cid = 'open-$bookId-${DateTime.now().millisecondsSinceEpoch}';
     _logger.info('Opening book', name: 'Reader', cid: cid);
@@ -167,9 +176,8 @@ class BookOpenService {
     if (parser == null) {
       throw UnsupportedFormatFailure('Формат не поддерживается: ${bookFormat.name}');
     }
-    Future<NormalizedBook> parseWithTimeout(BookParser selectedParser) => selectedParser
-        .parseFile(filePath)
-        .timeout(
+    Future<NormalizedBook> parseWithTimeout(BookParser selectedParser) =>
+        shareParse((selectedParser, filePath), () => selectedParser.parseFile(filePath)).timeout(
           _parsingTimeout,
           onTimeout: () => throw TimeoutException(
             'Разбор ${bookFormat.name} занял слишком много времени.',
