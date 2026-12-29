@@ -26,7 +26,7 @@ pub(crate) use html_parser::MobiHtmlParser;
 pub(crate) static TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
 
 static AUTHORS_SPLIT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\s*(?:;|,|\band\b|&)\s*"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"(?i)\s*(?:;|\band\b|&)\s*"#).unwrap());
 
 const MAX_TOTAL_TEXT_BYTES: usize = 32 * 1024 * 1024;
 const PALMDOC_LOGICAL_RECORD_BYTES: usize = 4096;
@@ -621,14 +621,6 @@ fn strip_extension(file_name: Option<&str>) -> Option<String> {
     })
 }
 
-fn description_for(header: &MobiHeader) -> String {
-    if header.compression == 17480 {
-        "MOBI/AZW3 document: Huff/CDIC compression is not supported yet".to_string()
-    } else {
-        "MOBI document".to_string()
-    }
-}
-
 fn reject_encrypted_mobi(header: &MobiHeader) -> Result<()> {
     if header.encryption_type != 0 {
         bail!(
@@ -944,15 +936,8 @@ pub fn parse_mobi(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     Ok(NormalizedBook {
         id: stable_id(None, bytes),
         title,
-        authors: if authors.is_empty() {
-            vec!["Unknown".to_string()]
-        } else {
-            authors
-        },
-        description: metadata
-            .description
-            .map(|s| s.to_string())
-            .or_else(|| Some(description_for(&header))),
+        authors,
+        description: metadata.description.map(|s| s.to_string()),
         cover_url,
         chapters,
         metadata: Some(serde_json::Value::Object(meta)),

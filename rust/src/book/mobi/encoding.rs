@@ -1,3 +1,5 @@
+use crate::book::encoding::decode_bytes;
+
 pub(crate) fn decode_utf16(bytes: &[u8]) -> String {
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
         return decode_utf16_units(&bytes[2..], u16::from_le_bytes);
@@ -34,15 +36,38 @@ pub(crate) fn decode_text(
     if text_encoding == 65002 {
         return decode_utf16(bytes);
     }
-    if text_encoding == 1252 {
-        let (decoded, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
-        return decoded.into_owned();
+    let declared = match text_encoding {
+        866 => Some("ibm866"),
+        20866 => Some("koi8-r"),
+        1250 => Some("windows-1250"),
+        1251 => Some("windows-1251"),
+        1253..=1258 => {
+            encoding_rs::Encoding::for_label(format!("windows-{text_encoding}").as_bytes())
+                .map(|encoding| encoding.name())
+        }
+        _ => None,
+    };
+    if let Some(encoding) = declared {
+        return decode_bytes(bytes, encoding);
     }
-    if let Ok(utf8_text) = std::str::from_utf8(bytes) {
-        return utf8_text.to_owned();
+    if text_encoding != 1252 {
+        if let Ok(utf8_text) = std::str::from_utf8(bytes) {
+            return utf8_text.to_owned();
+        }
     }
-    let (decoded, _, _) = encoding_rs::WINDOWS_1252.decode(bytes);
-    decoded.into_owned()
+    // Old Russian books declare 1252, the encoding of the program that made them.
+    // Its upper letters are rare in the languages they are for.
+    let upper = bytes.iter().filter(|byte| **byte >= 0xC0).count();
+    let latin = bytes
+        .iter()
+        .filter(|byte| byte.is_ascii_alphabetic())
+        .count();
+    let encoding = if upper > latin {
+        "windows-1251"
+    } else {
+        "windows-1252"
+    };
+    decode_bytes(bytes, encoding)
 }
 
 /// Decode a user-selected encoding when it is one supported by the reader.
@@ -67,4 +92,16 @@ fn decode_forced(bytes: &[u8], encoding: &str) -> Option<String> {
         let (decoded, _, _) = encoding.decode(bytes);
         decoded.into_owned()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn russian_books_are_read_whatever_code_page_they_declare() {
+        let (bytes, _, _) = encoding_rs::WINDOWS_1251.encode("Война и мир");
+        for declared in [1251, 1252, 0] {
+            assert_eq!(super::decode_text(&bytes, declared, None), "Война и мир");
+        }
+        assert_eq!(super::decode_text(b"caf\xe9", 1252, None), "café");
+    }
 }
