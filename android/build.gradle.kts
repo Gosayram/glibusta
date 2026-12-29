@@ -39,7 +39,7 @@ subprojects {
 }
 
 // Force consistent JVM target across all subprojects (plugins like
-// receive_sharing_intent apply their own KGP with a different target).
+// background_downloader may apply their own KGP with a different target).
 gradle.projectsEvaluated {
     subprojects {
         if (name != "patrol") {

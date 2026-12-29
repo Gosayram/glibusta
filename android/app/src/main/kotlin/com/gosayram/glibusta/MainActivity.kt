@@ -4,12 +4,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -31,9 +35,14 @@ class MainActivity : FlutterFragmentActivity() {
 
     private val CHANNEL = "com.gosayram.glibusta/storage_bridge"
     private val DJVU_CHANNEL = "glibusta/djvu"
+    private val SHARE_CHANNEL = "com.gosayram.glibusta/share"
     private val maxImportFileBytes = 500L * 1024 * 1024
     private var pendingResult: MethodChannel.Result? = null
     private var pendingPermResult: MethodChannel.Result? = null
+
+    /** Files other apps have sent, until Dart takes them. */
+    private val sharedFiles = mutableListOf<Uri>()
+    private var shareChannel: MethodChannel? = null
 
     private val notifPermLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -59,6 +68,45 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // A recreated activity, or one from the recents, has the old intent again.
+        val fromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromHistory) collectSharedFiles(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        collectSharedFiles(intent)
+        shareChannel?.invokeMethod("shared", null)
+    }
+
+    private fun collectSharedFiles(intent: Intent) {
+        try {
+            val extra = Intent.EXTRA_STREAM
+            sharedFiles += when (intent.action) {
+                Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+                Intent.ACTION_SEND ->
+                    listOfNotNull(IntentCompat.getParcelableExtra(intent, extra, Uri::class.java))
+                Intent.ACTION_SEND_MULTIPLE ->
+                    IntentCompat.getParcelableArrayListExtra(intent, extra, Uri::class.java).orEmpty()
+                else -> emptyList()
+            }.filter { it.scheme == "content" || it.scheme == "file" }
+        } catch (e: RuntimeException) {
+            Log.w("Share", "Unreadable intent", e)
+        }
+    }
+
+    /** Names come from other apps: they are shown, never used as a path. */
+    private fun takeSharedFiles(result: MethodChannel.Result) {
+        val uris = sharedFiles.toList()
+        sharedFiles.clear()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val files = uris.map { mapOf("uri" to it.toString(), "name" to displayName(it)) }
+            withContext(Dispatchers.Main) { result.success(files) }
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
@@ -66,6 +114,11 @@ class MainActivity : FlutterFragmentActivity() {
             .setMethodCallHandler { call, result -> handleMethodCall(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DJVU_CHANNEL)
             .setMethodCallHandler { call, result -> handleDjvuCall(call, result) }
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL).apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "take") takeSharedFiles(result) else result.notImplemented()
+            }
+        }
     }
 
     private fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -318,19 +371,21 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    private fun displayName(fileUri: Uri): String? = try {
+        contentResolver.query(fileUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
+            }
+    } catch (e: Exception) {
+        null
+    } ?: fileUri.lastPathSegment?.substringAfterLast('/')
+
     private fun cacheFileSuffix(fileUri: Uri): String {
-        val displayName = contentResolver.query(
-            fileUri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor ->
-            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
-        }
-        val extension = displayName?.substringAfterLast('.', "").orEmpty()
-        return extension.takeIf(String::isNotBlank)?.let { ".${it}" } ?: ".tmp"
+        val extension = displayName(fileUri)?.substringAfterLast('.', "")
+            ?.takeIf { it.lowercase() in supportedBookExtensions }
+            ?: MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(fileUri))
+        return ".${extension ?: "tmp"}"
     }
 
     private fun requestRuntimePermission(permission: String, result: MethodChannel.Result) {
