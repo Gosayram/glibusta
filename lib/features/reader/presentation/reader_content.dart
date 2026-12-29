@@ -2362,6 +2362,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
 
     if (settings.mode == ReaderMode.focus) {
       return _FocusModeBody(
+        onTap: widget.onTap,
         metadata: widget.metadata,
         loadedChapters: _chapters,
         settings: settings,
@@ -2379,6 +2380,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
 
     if (settings.mode == ReaderMode.rsvp) {
       return _RsvpModeBody(
+        onTap: widget.onTap,
         metadata: widget.metadata,
         loadedChapters: _chapters,
         settings: settings,
@@ -2612,6 +2614,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
 
 class _FocusModeBody extends StatefulWidget {
   const _FocusModeBody({
+    required this.onTap,
     required this.metadata,
     required this.loadedChapters,
     required this.settings,
@@ -2626,6 +2629,7 @@ class _FocusModeBody extends StatefulWidget {
     this.onFocusPositionChanged,
   });
 
+  final void Function(TapUpDetails) onTap;
   final NormalizedBookMetadata metadata;
   final Map<int, ReaderChapter> loadedChapters;
   final ReaderSettings settings;
@@ -2685,61 +2689,65 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
     if (!widget.loadedChapters.containsKey(_place.$1)) {
       return const Center(child: CircularProgressIndicator());
     }
-    return PageView.builder(
-      key: ObjectKey(_controller),
-      controller: _controller,
-      scrollDirection: Axis.vertical,
-      itemCount: _blocks.length,
-      onPageChanged: (index) {
-        if (index >= _blocks.length) return;
-        _page = index;
-        _place = _blocks[index];
-        widget.onFocusPositionChanged?.call(_place.$1, _place.$2);
-        widget.onPageChanged?.call(_place.$1);
-      },
-      itemBuilder: (context, index) {
-        final (chapterIndex, blockIndex) = _blocks[index];
-        final block = widget.loadedChapters[chapterIndex]!.blocks[blockIndex];
-        final s = widget.settings;
-        final margin = s.separateMargins
-            ? EdgeInsets.only(
-                top: s.marginTop,
-                bottom: s.marginBottom,
-                left: s.marginLeft,
-                right: s.marginRight,
-              )
-            : EdgeInsets.all(s.margin);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: widget.onTap,
+      child: PageView.builder(
+        key: ObjectKey(_controller),
+        controller: _controller,
+        scrollDirection: Axis.vertical,
+        itemCount: _blocks.length,
+        onPageChanged: (index) {
+          if (index >= _blocks.length) return;
+          _page = index;
+          _place = _blocks[index];
+          widget.onFocusPositionChanged?.call(_place.$1, _place.$2);
+          widget.onPageChanged?.call(_place.$1);
+        },
+        itemBuilder: (context, index) {
+          final (chapterIndex, blockIndex) = _blocks[index];
+          final block = widget.loadedChapters[chapterIndex]!.blocks[blockIndex];
+          final s = widget.settings;
+          final margin = s.separateMargins
+              ? EdgeInsets.only(
+                  top: s.marginTop,
+                  bottom: s.marginBottom,
+                  left: s.marginLeft,
+                  right: s.marginRight,
+                )
+              : EdgeInsets.all(s.margin);
 
-        final colors =
-            widget.customColors ??
-            ReaderColors.forThemeWithContext(
-              s.theme,
-              MediaQuery.platformBrightnessOf(context),
-            );
-        final readerCtx = ReaderCtx(
-          settings: s,
-          customColors: widget.customColors,
-          highlightQuery: widget.highlightQuery,
-          linkColor: colors.link,
-          brightness: MediaQuery.platformBrightnessOf(context),
-          onLinkTap: widget.onLinkTap,
-          embeddedFontFamily: _embeddedFontFamily(widget.metadata),
-        );
+          final colors =
+              widget.customColors ??
+              ReaderColors.forThemeWithContext(
+                s.theme,
+                MediaQuery.platformBrightnessOf(context),
+              );
+          final readerCtx = ReaderCtx(
+            settings: s,
+            customColors: widget.customColors,
+            highlightQuery: widget.highlightQuery,
+            linkColor: colors.link,
+            brightness: MediaQuery.platformBrightnessOf(context),
+            onLinkTap: widget.onLinkTap,
+            embeddedFontFamily: _embeddedFontFamily(widget.metadata),
+          );
 
-        return Padding(
-          padding: margin,
-          child: Center(
-            child: SingleChildScrollView(
-              child: _buildReaderBlock(
-                context,
-                readerCtx,
-                block,
-                block.textAlign ?? TextAlign.center,
+          return Padding(
+            padding: margin,
+            child: Center(
+              child: SingleChildScrollView(
+                child: _buildReaderBlock(
+                  context,
+                  readerCtx,
+                  block,
+                  block.textAlign ?? TextAlign.center,
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -4260,6 +4268,7 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
 // LW-3.1: speed-reading mode — one word at a time
 class _RsvpModeBody extends StatefulWidget {
   const _RsvpModeBody({
+    required this.onTap,
     required this.metadata,
     required this.loadedChapters,
     required this.settings,
@@ -4270,6 +4279,7 @@ class _RsvpModeBody extends StatefulWidget {
     this.onPositionChanged,
   });
 
+  final void Function(TapUpDetails) onTap;
   final NormalizedBookMetadata metadata;
   final Map<int, ReaderChapter> loadedChapters;
   final ReaderSettings settings;
@@ -4415,7 +4425,9 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
             // Word display
             Expanded(
               child: GestureDetector(
-                onTap: _togglePlay,
+                behavior: HitTestBehavior.opaque,
+                // The panel with the other modes opens only on a pause.
+                onTapUp: (details) => _playing ? _togglePlay() : widget.onTap(details),
                 onLongPress: () => _skip(-10),
                 onHorizontalDragEnd: (details) {
                   final dx = details.primaryVelocity ?? 0;

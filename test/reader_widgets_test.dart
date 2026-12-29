@@ -1952,6 +1952,7 @@ void main() {
         ],
       );
       var place = (1, 2);
+      var taps = 0;
       Future<void> show(Map<int, ReaderChapter> chapters) => tester.pumpWidget(
         wrapInApp(
           SizedBox(
@@ -1970,7 +1971,7 @@ void main() {
               scrollController: scrollController,
               initialPage: place.$1,
               initialParagraph: place.$2,
-              onTap: _ignoreTap,
+              onTap: (_) => taps++,
               onFocusPositionChanged: (chapter, paragraph) => place = (chapter, paragraph),
             ),
           ),
@@ -1998,6 +1999,11 @@ void main() {
       expect(place, (1, 3));
       await show({1: chapter(1), 2: chapter(2)});
       expect(find.textContaining('c1p3'), findsOneWidget);
+
+      final tapsBefore = taps;
+      await tester.tapAt(tester.getTopLeft(find.byType(ReaderContentBody)) + const Offset(160, 60));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(taps, tapsBefore + 1, reason: 'the panel must stay within reach');
 
       place = (2, 1);
       await show({1: chapter(1), 2: chapter(2)});
