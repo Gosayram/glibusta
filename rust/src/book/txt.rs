@@ -159,6 +159,56 @@ fn is_scene_break(text: &str) -> bool {
     trimmed.chars().count() >= 2 && trimmed.chars().all(|c| matches!(c, '-' | '—'))
 }
 
+/// What separates the paragraphs of a text.
+enum LineLayout {
+    BlankLines,
+    Indents,
+    EveryLine,
+    /// Lines are cut at this length, a shorter one ends its paragraph.
+    Wrapped(usize),
+}
+
+impl LineLayout {
+    const MIN_LINES: usize = 20;
+    const MAX_WRAPPED_LENGTH: usize = 100;
+
+    fn of(text: &str) -> Self {
+        let (mut filled, mut blank, mut indented, mut longest) = (0, 0, 0, 0);
+        for line in text.trim_end().split('\n') {
+            if line.trim().is_empty() {
+                blank += 1;
+                continue;
+            }
+            filled += 1;
+            indented += usize::from(is_indented(line));
+            longest = longest.max(line.chars().count());
+        }
+        if filled < Self::MIN_LINES || blank * 20 >= filled {
+            Self::BlankLines
+        } else if indented * 50 >= filled {
+            Self::Indents
+        } else if longest > Self::MAX_WRAPPED_LENGTH {
+            Self::EveryLine
+        } else {
+            Self::Wrapped(longest)
+        }
+    }
+
+    fn starts_paragraph(&self, line: &str, previous_length: usize) -> bool {
+        let starts = match self {
+            Self::BlankLines => return false,
+            Self::Indents => is_indented(line),
+            Self::EveryLine => true,
+            Self::Wrapped(length) => previous_length * 4 < length * 3,
+        };
+        starts || CHAPTER_SPLIT_RE.is_match(line.trim())
+    }
+}
+
+fn is_indented(line: &str) -> bool {
+    line.starts_with('\t') || line.chars().take(2).filter(|ch| ch.is_whitespace()).count() == 2
+}
+
 fn split_paragraphs(text: &str) -> Vec<String> {
     let mut paragraphs = Vec::new();
     let mut current = String::new();
@@ -169,19 +219,23 @@ fn split_paragraphs(text: &str) -> Vec<String> {
         .replace('\0', " ")
         .replace("\r\n", "\n")
         .replace('\r', "\n");
+    let layout = LineLayout::of(&normalized);
+    let mut previous_length = 0;
     for line in normalized.split('\n') {
-        if line.trim().is_empty() {
+        if line.trim().is_empty() || layout.starts_paragraph(line, previous_length) {
             let paragraph = normalize_txt_whitespace(&current);
             if !paragraph.is_empty() {
                 paragraphs.push(paragraph);
             }
             current.clear();
-        } else {
+        }
+        if !line.trim().is_empty() {
             if !current.is_empty() {
                 current.push('\n');
             }
             current.push_str(line);
         }
+        previous_length = line.chars().count();
     }
 
     let paragraph = normalize_txt_whitespace(&current);
@@ -220,6 +274,16 @@ fn decode_text(bytes: &[u8], encoding_name: &str) -> Result<String> {
 }
 
 fn extract_title_from_first_line(blocks: &[ReaderBlock]) -> String {
+    const MAX_TITLE_LENGTH: usize = 200;
+    let title = first_meaningful_line(blocks);
+    // The text starts at once: the name of the file is a better title.
+    if title.chars().count() > MAX_TITLE_LENGTH {
+        return String::new();
+    }
+    title
+}
+
+fn first_meaningful_line(blocks: &[ReaderBlock]) -> String {
     // ARC-10.2: use lazy-compiled regex statics
     for block in blocks {
         let text = block.text.trim();
@@ -606,5 +670,34 @@ mod tests {
         );
         assert!(first_chapter.blocks.iter().all(|block| block.text != "***"));
         assert!(first_chapter.blocks.iter().all(|block| block.text != "---"));
+    }
+
+    fn paragraphs(text: &str) -> Vec<String> {
+        super::split_paragraphs(text)
+    }
+
+    #[test]
+    fn splits_paragraphs_of_texts_without_blank_lines() {
+        let long = "Слово ".repeat(30);
+        let every_line = format!("{long}\n").repeat(25);
+        assert_eq!(paragraphs(&every_line).len(), 25);
+
+        let indented = "    Первая строка\nпродолжение абзаца\nи его конец\n".repeat(10);
+        let blocks = paragraphs(&format!("{indented}Глава 2\n{indented}"));
+        assert_eq!(blocks.len(), 21);
+        assert_eq!(blocks[0], "Первая строка продолжение абзаца и его конец");
+        assert_eq!(blocks[10], "Глава 2");
+
+        let wrapped = format!("{}\n{}\nконец.\n", "а".repeat(70), "б".repeat(68)).repeat(10);
+        assert_eq!(paragraphs(&wrapped).len(), 10);
+    }
+
+    #[test]
+    fn a_broken_byte_does_not_change_the_encoding() {
+        let mut bytes = "Обычный русский текст книги. ".repeat(20).into_bytes();
+        bytes[101] = 0xff;
+        bytes.push(0xd0);
+        let book = parse_txt(&bytes, None).unwrap();
+        assert!(book.chapters[0].blocks[0].text.contains("русский текст"));
     }
 }

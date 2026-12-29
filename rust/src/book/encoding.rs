@@ -109,6 +109,17 @@ pub(crate) fn detect_encoding(bytes: &[u8]) -> &'static str {
         return "utf-8";
     }
 
+    // A few broken bytes, or a character cut at the end, do not change the
+    // encoding. Text in another encoding has almost no valid UTF-8 pairs.
+    let (mut valid, mut broken) = (0usize, 0usize);
+    for chunk in bytes.utf8_chunks() {
+        valid += chunk.valid().chars().filter(|ch| !ch.is_ascii()).count();
+        broken += usize::from(!chunk.invalid().is_empty());
+    }
+    if broken * 20 <= valid {
+        return "utf-8";
+    }
+
     // Statistical detection via chardetng
     let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Allow);
     detector.feed(bytes, true);
