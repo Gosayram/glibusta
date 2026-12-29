@@ -177,20 +177,27 @@ class NormalizedBookMetadata {
 /// may be spoken as breaks.
 String spokenText(String text) => text.replaceAll(RegExp('[\u00AD\u2060]'), '');
 
-final _word = RegExp(r'[^\s-]+');
-
-/// Splits words only at spaces and counts soft hyphens too, so it may say yes
-/// for a shorter word, but never no for a longer one.
-bool _hasWordLongerThan(String text, int letters) {
+/// Replaces soft hyphens with word joiners, except in words of more than [letters]
+/// letters. One pass without regular expressions: a chapter can be a whole book, and
+/// this runs again while the font size is being dragged.
+String _joinWords(String text, int letters) {
+  if (!text.contains('\u00AD')) return text;
+  final units = Uint16List.fromList(text.codeUnits);
+  var start = 0;
   var length = 0;
-  for (var i = 0; i < text.length; i++) {
-    if (text.codeUnitAt(i) == 0x20) {
+  for (var i = 0; i <= units.length; i++) {
+    final unit = i < units.length ? units[i] : 0x20;
+    if (unit <= 0x20 || unit == 0x2D || unit == 0xA0 || unit >= 0x2000 && unit <= 0x200A) {
+      for (var j = start; length <= letters && j < i; j++) {
+        if (units[j] == 0xAD) units[j] = 0x2060;
+      }
+      start = i + 1;
       length = 0;
-    } else if (++length > letters) {
-      return true;
+    } else if (unit != 0xAD && unit != 0x2060) {
+      length++;
     }
   }
-  return false;
+  return String.fromCharCodes(units);
 }
 
 class ReaderChapter {
@@ -211,19 +218,7 @@ class ReaderChapter {
   /// A word of more than [lettersPerLine] letters cannot stay whole in large print:
   /// it keeps its hyphens, or the line would cut it anywhere.
   ReaderChapter withoutHyphenation({int lettersPerLine = 1000}) {
-    String join(String text) {
-      if (!text.contains('\u00AD')) return text;
-      final joined = text.replaceAll('\u00AD', '\u2060');
-      // Going word by word is slow, and a chapter can be a whole book.
-      if (!_hasWordLongerThan(text, lettersPerLine)) return joined;
-      return text.replaceAllMapped(
-        _word,
-        (word) => spokenText(word[0]!).length > lettersPerLine
-            ? word[0]!
-            : word[0]!.replaceAll('\u00AD', '\u2060'),
-      );
-    }
-
+    String join(String text) => _joinWords(text, lettersPerLine);
     return ReaderChapter(
       index: index,
       title: join(title),

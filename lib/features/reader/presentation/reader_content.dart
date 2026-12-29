@@ -2720,6 +2720,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   var _isMeasured = Expando<bool>();
   bool _isMeasuring = false;
 
+  // Line heights of paragraphs that may have to be cut between two pages.
+  final Map<int, List<double>> _lineCache = {};
+
   // What the measured heights depend on: they are measured again when it changes.
   String? _measuredFor;
 
@@ -2903,6 +2906,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       _measuredFor = layoutKey;
       _isMeasured = Expando<bool>();
       _heightCache.clear();
+      _lineCache.clear();
       _chapterPageCache.clear();
     }
     // The chapter on the screen first, then its neighbours.
@@ -2953,10 +2957,13 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             ..start();
         }
         _currentChapterForCss = chapter.index;
-        _heightCache.putIfAbsent(
-          _blockHeightCacheKey(block, settings, contentWidth, textScaler),
-          () => _estimateBlockHeight(block, settings, contentWidth, textScaler),
-        );
+        final key = _blockHeightCacheKey(block, settings, contentWidth, textScaler);
+        if (_heightCache.containsKey(key)) continue;
+        final height = _estimateBlockHeight(block, settings, contentWidth, textScaler);
+        _heightCache[key] = height;
+        if (height > availableHeight * 0.3 && _hasPlainLines(block)) {
+          _lineCache[key] = _measuredLines();
+        }
       }
       _paginateSingleChapter(
         chapter.index,
@@ -3131,6 +3138,13 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     return _reusablePainter.height + 17 + s.paragraphSpacing * 2;
   }
 
+  bool _hasPlainLines(ReaderBlock block) => block.type == BlockType.paragraph && !block.hasDropCap;
+
+  /// The painter still holds the lines of the paragraph that was measured last.
+  List<double> _measuredLines() => [
+    for (final line in _reusablePainter.computeLineMetrics()) line.height,
+  ];
+
   /// Cuts a page that is taller than the screen between lines, so that turning
   /// pages shows all of its text.
   List<_PageContent> _splitTallPage(
@@ -3163,12 +3177,17 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     for (var i = page.blockStart; i < page.blockEnd; i++) {
       final block = chapter.blocks[i];
       final top = blockTops[i - page.blockStart];
-      if (block.type == BlockType.paragraph && !block.hasDropCap) {
-        _estimateBlockHeight(block, settings, contentWidth, textScaler);
-        // The painter still holds the lines of this paragraph.
+      if (_hasPlainLines(block)) {
+        final lines = _lineCache.putIfAbsent(
+          _blockHeightCacheKey(block, settings, contentWidth, textScaler),
+          () {
+            _estimateBlockHeight(block, settings, contentWidth, textScaler);
+            return _measuredLines();
+          },
+        );
         var lineY = top;
-        for (final line in _reusablePainter.computeLineMetrics()) {
-          breaks.add(lineY += line.height);
+        for (final height in lines) {
+          breaks.add(lineY += height);
         }
       }
       breaks.add(top + heights[i]);
