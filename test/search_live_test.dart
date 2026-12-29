@@ -1,11 +1,15 @@
 @Tags(['live'])
-@Timeout(Duration(seconds: 30))
+@Timeout(Duration(seconds: 60))
 library;
+
+import 'dart:io' show HttpOverrides;
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/config/app_settings.dart';
 import 'package:glibusta/core/http/http_client.dart';
+import 'package:glibusta/core/theme/app_duration.dart';
 import 'package:glibusta/features/search/data/flibusta_source.dart';
 import 'package:glibusta/shared/models/search_query.dart';
 
@@ -15,15 +19,19 @@ void main() {
 
   setUpAll(() async {
     await dotenv.load();
-    final baseUrl = dotenv.get('BASE_URL');
+    // The test binding answers every request with 400 instead of the network.
+    HttpOverrides.global = null;
+    final settings = AppSettings.fromEnv();
     final dio = Dio(
       BaseOptions(
-        baseUrl: baseUrl,
+        baseUrl: settings.baseUrl,
+        connectTimeout: AppDuration.httpConnect,
+        receiveTimeout: AppDuration.httpReceive,
         responseType: ResponseType.plain,
         headers: {'User-Agent': 'Mozilla/5.0'},
       ),
     );
-    client = HttpClient(dio);
+    client = HttpClient(dio, mirrors: [settings.baseUrl, ...settings.mirrors]);
     source = FlibustaHtmlSource(client);
   });
 
