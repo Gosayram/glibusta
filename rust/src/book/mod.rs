@@ -12,6 +12,7 @@ pub mod layout;
 pub mod mobi;
 #[cfg(feature = "pdf")]
 pub mod pdf;
+pub(crate) mod repair;
 pub mod rtf;
 pub mod txt;
 

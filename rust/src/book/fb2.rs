@@ -65,14 +65,7 @@ fn validate_fb2_root_child(
     }
 }
 
-fn validate_fb2_root_structure(
-    root_closed: bool,
-    description_count: u32,
-    body_count: u32,
-) -> Result<()> {
-    if !root_closed {
-        bail!("FB2 document must contain a complete FictionBook root element");
-    }
+fn validate_fb2_root_structure(description_count: u32, body_count: u32) -> Result<()> {
     if description_count != 1 {
         bail!("FB2 root must contain exactly one description element");
     }
@@ -109,9 +102,21 @@ pub fn parse_fb2(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
     let encoding =
         encoding_rs::Encoding::for_label(encoding_name.as_bytes()).unwrap_or(encoding_rs::UTF_8);
     let (xml_text, _) = encoding.decode_with_bom_removal(&raw_bytes);
-    let xml_text = xml_text.into_owned();
 
-    parse_fb2_xml(&xml_text, &raw_bytes, archive_binaries, archive_media_types)
+    let error = match parse_fb2_xml(&xml_text, &raw_bytes, archive_binaries, archive_media_types) {
+        Ok(book) => return Ok(book),
+        Err(error) => error,
+    };
+    // A lost tag or the missing end of a download must not hide the book.
+    let Some(xml) = crate::book::repair::repair_xml(&xml_text) else {
+        return Err(error);
+    };
+    let (archive_binaries, archive_media_types) = if looks_like_zip(bytes) {
+        read_zip_image_resources(&mut archive::decode_zip(bytes)?)?
+    } else {
+        Default::default()
+    };
+    parse_fb2_xml(&xml, &raw_bytes, archive_binaries, archive_media_types).map_err(|_| error)
 }
 
 fn parse_fb2_xml(
@@ -121,6 +126,7 @@ fn parse_fb2_xml(
     mut binary_media_types: std::collections::HashMap<String, String>,
 ) -> Result<NormalizedBook> {
     let mut reader = Reader::from_str(xml_text);
+    reader.config_mut().allow_dangling_amp = true;
 
     let mut title = String::new();
     let mut authors: Vec<String> = Vec::new();
@@ -226,6 +232,8 @@ fn parse_fb2_xml(
     let mut root_phase = Fb2RootPhase::Stylesheets;
     let mut root_description_count = 0u32;
     let mut root_body_count = 0u32;
+    // An unusual order of the main parts matters only when there is no text.
+    let mut root_error: Option<anyhow::Error> = None;
 
     loop {
         match reader.read_event() {
@@ -239,12 +247,13 @@ fn parse_fb2_xml(
                     root_depth = 1;
                 } else {
                     if root_depth == 1 {
-                        validate_fb2_root_child(
+                        let checked = validate_fb2_root_child(
                             name.as_ref(),
                             &mut root_phase,
                             &mut root_description_count,
                             &mut root_body_count,
-                        )?;
+                        );
+                        root_error = root_error.or(checked.err());
                     }
                     root_depth += 1;
                 }
@@ -1274,12 +1283,13 @@ fn parse_fb2_xml(
             }
             Ok(Event::Empty(ref e)) => {
                 if root_depth == 1 {
-                    validate_fb2_root_child(
+                    let checked = validate_fb2_root_child(
                         e.name().as_ref(),
                         &mut root_phase,
                         &mut root_description_count,
                         &mut root_body_count,
-                    )?;
+                    );
+                    root_error = root_error.or(checked.err());
                 }
                 match e.name().as_ref() {
                     b"sequence" if in_title_info => {
@@ -1354,7 +1364,9 @@ fn parse_fb2_xml(
         }
     }
 
-    validate_fb2_root_structure(root_closed, root_description_count, root_body_count)?;
+    if !root_closed {
+        bail!("FB2 document must contain a complete FictionBook root element");
+    }
 
     let cover_url = cover_image_ref
         .as_deref()
@@ -1402,6 +1414,12 @@ fn parse_fb2_xml(
             blocks: body_blocks,
         }]
     };
+    if chapters.is_empty() {
+        if let Some(error) = root_error {
+            return Err(error);
+        }
+        validate_fb2_root_structure(root_description_count, root_body_count)?;
+    }
     resolve_fb2_binary_references(&mut chapters, &binaries, &binary_media_types);
 
     let id = crate::book::sha256_hex(bytes);
@@ -1839,6 +1857,44 @@ mod tests {
                 error.to_string().contains(expected_error),
                 "unexpected error: {error:#}",
             );
+        }
+    }
+
+    #[test]
+    fn reads_text_of_damaged_books() {
+        let head = "<FictionBook><description><title-info><book-title>T & J</book-title></title-info></description>";
+        for (xml, expected) in [
+            (
+                format!("{head}<body><section><p>Tom & Jerry</p></section></body></FictionBook>"),
+                vec!["Tom & Jerry"],
+            ),
+            (
+                format!(
+                    "{head}<body><section><p><emphasis>One</p><p>Two</p></section></body></FictionBook>"
+                ),
+                vec!["One", "Two"],
+            ),
+            (
+                format!("{head}<body><section><p>One</p></section><section><p>Two</p><p>cut he"),
+                vec!["One", "Two", "cut he"],
+            ),
+            (
+                format!("{head}<extra/><body><section><p>One</p></section></body></FictionBook>"),
+                vec!["One"],
+            ),
+            (
+                "<FictionBook><body><section><p>One</p></section></body></FictionBook>".to_owned(),
+                vec!["One"],
+            ),
+        ] {
+            let book = parse_fb2(xml.as_bytes(), None).expect(&xml);
+            let texts: Vec<&str> = book
+                .chapters
+                .iter()
+                .flat_map(|chapter| &chapter.blocks)
+                .map(|block| block.text.as_str())
+                .collect();
+            assert_eq!(texts, expected, "{xml}");
         }
     }
 
