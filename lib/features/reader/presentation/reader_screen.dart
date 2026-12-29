@@ -1542,7 +1542,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       horizontalPadding = ((screenWidth - effectiveWidth) / 2).clamp(0.0, double.infinity);
     } else if (screenWidth >= 600) {
       // Tablet
-      final maxContentWidth = screenWidth > 640 ? 720.0 : screenWidth - 32.0;
+      final maxContentWidth = screenWidth > 640 ? 720.0 : 600.0;
       final effectiveWidth = settings.readerWidth.clamp(600.0, maxContentWidth);
       horizontalPadding = ((screenWidth - effectiveWidth) / 2).clamp(16.0, 48.0);
     } else {
