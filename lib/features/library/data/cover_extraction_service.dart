@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -21,12 +22,6 @@ class CoverExtractionService {
 
   CoverExtractionService(this._storage);
 
-  static final Map<String, Archive> _archiveCache = {};
-  static const int _maxCacheEntries = 3;
-
-  static Archive? getCachedArchive(String key) => _archiveCache[key];
-  static void evictArchive(String key) => _archiveCache.remove(key);
-
   /// Extract cover from book file and save normalized to covers dir.
   /// [coverBytes] can be provided by the parser (e.g. MOBI) to skip
   /// redundant extraction from the file.
@@ -37,48 +32,47 @@ class CoverExtractionService {
     Uint8List? coverBytes,
   }) async {
     try {
-      final Uint8List? extracted;
-      if (coverBytes != null) {
-        extracted = coverBytes;
-      } else {
-        final fileBytes = await File(filePath).readAsBytes();
-        final fmt = formatFromDbString(format);
-        extracted = switch (fmt) {
-          BookFormat.epub => _extractEpubCover(fileBytes, cacheKey: bookId),
-          BookFormat.fb2 => _extractFb2Cover(fileBytes),
-          BookFormat.cbz || BookFormat.cbr => _extractComicCover(fileBytes),
-          _ => null,
-        };
-      }
-      final bytes = extracted;
+      final jpg = await _coverJpg(filePath, formatFromDbString(format), coverBytes);
+      if (jpg == null) return null;
 
-      if (bytes == null || bytes.isEmpty) return null;
-
-      return await _saveNormalizedCover(
-        bookId: bookId,
-        coverBytes: bytes,
-      );
+      final coversDir = await _storage.coversDir();
+      await coversDir.create(recursive: true);
+      final file = File('${coversDir.path}/$bookId.jpg');
+      await file.writeAsBytes(jpg, flush: true);
+      return file.path;
     } on Object catch (_) {
       return null;
     }
   }
 
+  /// Unpacking the book and decoding the picture take hundreds of milliseconds,
+  /// so they run outside the UI isolate. Static: the closure must not capture
+  /// the service.
+  static Future<Uint8List?> _coverJpg(String filePath, BookFormat format, Uint8List? coverBytes) =>
+      Isolate.run(() {
+        final bytes =
+            coverBytes ??
+            switch (format) {
+              BookFormat.epub => _extractEpubCover(File(filePath).readAsBytesSync()),
+              BookFormat.fb2 => _extractFb2Cover(File(filePath).readAsBytesSync()),
+              BookFormat.cbz ||
+              BookFormat.cbr => _extractComicCover(File(filePath).readAsBytesSync()),
+              _ => null,
+            };
+        if (bytes == null || bytes.isEmpty) return null;
+        final decoded = img.decodeImage(bytes);
+        if (decoded == null) return null;
+        return img.encodeJpg(
+          img.copyResize(decoded, width: 320, maintainAspect: true),
+          quality: 82,
+        );
+      });
+
   /// Extract cover bytes from EPUB file.
-  Uint8List? _extractEpubCover(Uint8List bytes, {String? cacheKey}) {
+  static Uint8List? _extractEpubCover(Uint8List bytes) {
     try {
-      Archive archive;
-      if (cacheKey != null && _archiveCache.containsKey(cacheKey)) {
-        archive = _archiveCache[cacheKey]!;
-      } else {
-        archive = ZipDecoder().decodeBytes(bytes);
-        ArchiveSafety.validateZip(archive);
-        if (cacheKey != null) {
-          if (_archiveCache.length >= _maxCacheEntries) {
-            _archiveCache.remove(_archiveCache.keys.first);
-          }
-          _archiveCache[cacheKey] = archive;
-        }
-      }
+      final archive = ZipDecoder().decodeBytes(bytes);
+      ArchiveSafety.validateZip(archive);
 
       // Find cover from metadata
       final opfFile = _findOpfFile(archive);
@@ -115,7 +109,7 @@ class CoverExtractionService {
   }
 
   /// Extract cover bytes from FB2 file.
-  Uint8List? _extractFb2Cover(Uint8List bytes) {
+  static Uint8List? _extractFb2Cover(Uint8List bytes) {
     try {
       final text = utf8.decode(bytes, allowMalformed: true);
       final doc = XmlDocument.parse(text);
@@ -147,7 +141,7 @@ class CoverExtractionService {
   }
 
   /// Extract first image from CBZ/CBR (ZIP archive) as cover.
-  Uint8List? _extractComicCover(Uint8List bytes) {
+  static Uint8List? _extractComicCover(Uint8List bytes) {
     try {
       final archive = ZipDecoder().decodeBytes(bytes);
       ArchiveSafety.validateZip(archive);
@@ -167,7 +161,7 @@ class CoverExtractionService {
     }
   }
 
-  ArchiveFile? _findOpfFile(Archive archive) {
+  static ArchiveFile? _findOpfFile(Archive archive) {
     // Try META-INF/container.xml first
     final containerFile = archive.files.firstWhereOrNull(
       (ArchiveFile f) => f.name == 'META-INF/container.xml',
@@ -195,7 +189,7 @@ class CoverExtractionService {
     );
   }
 
-  String? _findCoverId(XmlDocument doc) {
+  static String? _findCoverId(XmlDocument doc) {
     // Try <meta name="cover" content="cover-image"/>
     return doc
         .findAllElements('meta')
@@ -205,7 +199,7 @@ class CoverExtractionService {
         .firstOrNull;
   }
 
-  String? _findManifestHref(XmlDocument doc, String id) {
+  static String? _findManifestHref(XmlDocument doc, String id) {
     return doc
         .findAllElements('item')
         .where((XmlElement e) => e.getAttribute('id') == id)
@@ -214,31 +208,10 @@ class CoverExtractionService {
         .firstOrNull;
   }
 
-  ArchiveFile? _findArchiveFile(Archive archive, String href) {
+  static ArchiveFile? _findArchiveFile(Archive archive, String href) {
     final normalized = href.startsWith('/') ? href.substring(1) : href;
     return archive.files.firstWhereOrNull(
       (ArchiveFile f) => f.name == normalized || f.name.endsWith('/$normalized'),
     );
-  }
-
-  Future<String?> _saveNormalizedCover({
-    required String bookId,
-    required Uint8List coverBytes,
-  }) async {
-    final decoded = img.decodeImage(coverBytes);
-    if (decoded == null) return null;
-
-    final resized = img.copyResize(
-      decoded,
-      width: 320,
-      maintainAspect: true,
-    );
-
-    final jpg = img.encodeJpg(resized, quality: 82);
-    final coversDir = await _storage.coversDir();
-    await coversDir.create(recursive: true);
-    final file = File('${coversDir.path}/$bookId.jpg');
-    await file.writeAsBytes(jpg, flush: true);
-    return file.path;
   }
 }
