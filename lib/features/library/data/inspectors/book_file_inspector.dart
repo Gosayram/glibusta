@@ -50,7 +50,7 @@ final class BookFileInspector {
 
     final hash = await _computeStreamHash(file);
 
-    final isDuplicate = await duplicateChecker.exists(hash);
+    final isDuplicate = await duplicateChecker.exists(hash, fileSize);
     if (isDuplicate) {
       return BookFileInspectionResult(
         path: path,

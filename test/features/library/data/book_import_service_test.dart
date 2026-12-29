@@ -84,6 +84,28 @@ void main() {
       expect((await service.importFile(file.path)).isDuplicate, isTrue);
     });
 
+    test('books that begin with the same cover stay different books', () async {
+      final cover = List<int>.filled(70000, 1);
+      final first = File('${tempDir.path}/first.djvu');
+      final second = File('${tempDir.path}/second.djvu');
+      await first.writeAsBytes([...cover, 1, 2]);
+      await second.writeAsBytes([...cover, 3, 4, 5]);
+
+      // At once: the row of the first is not written yet.
+      final results = await Future.wait([
+        service.importFile(first.path),
+        service.importFile(second.path),
+      ]);
+
+      expect(results.map((result) => result.isSuccess), everyElement(isTrue));
+      final ids = {for (final book in await db.bookDao.getAllBooks()) book.id};
+      expect(ids, hasLength(2));
+      // Books of older versions keep their id, progress and bookmarks hang on it.
+      expect(ids, contains(await rust_api.calculateHash(path: first.path)));
+      expect((await service.importFile(first.path)).isDuplicate, isTrue);
+      expect((await service.importFile(second.path)).isDuplicate, isTrue);
+    });
+
     test('a ZIP stored as is by an older version gets no second book', () async {
       final file = File('${tempDir.path}/old.djvu');
       await file.writeAsBytes(

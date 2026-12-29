@@ -17,11 +17,13 @@ void main() {
             title: 'Book',
             filePath: const Value('/book.djvu'),
             contentHash: const Value('hash'),
+            fileSize: const Value(10),
           ),
         );
-    expect(await checker.exists('hash'), isTrue);
+    expect(await checker.exists('hash', 10), isTrue);
+    expect(await checker.exists('hash', 11), isFalse);
 
     await db.update(db.savedBooks).write(SavedBooksCompanion(deletedAt: Value(DateTime.utc(2026))));
-    expect(await checker.exists('hash'), isFalse);
+    expect(await checker.exists('hash', 10), isFalse);
   });
 }

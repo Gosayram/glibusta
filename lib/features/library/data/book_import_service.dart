@@ -161,7 +161,7 @@ class BookImportService {
     final head = await File(path).openRead(0, 4).expand((b) => b).toList();
     if (!listEquals(head, const [0x50, 0x4B, 0x03, 0x04])) return null;
     // Stored as is by an older version: unpacking would add a second book.
-    if (await _findByHash(await rust_api.calculateHash(path: path)) != null) return null;
+    if (await _findByHash(await _contentHash(File(path))) != null) return null;
 
     final bytes = await Isolate.run(() {
       final archive = ZipDecoder().decodeBytes(File(path).readAsBytesSync());
@@ -361,9 +361,7 @@ class BookImportService {
       throw StateError(bookFileTooLargeMessage(ctx.format, fileSize));
     }
     ctx.fileSize = fileSize;
-    ctx.contentHash = ctx.inspection != null && ctx.inspection!.hash.isNotEmpty
-        ? ctx.inspection!.hash
-        : await rust_api.calculateHash(path: ctx.filePath);
+    ctx.contentHash = await _contentHash(ctx.file, inspected: ctx.inspection?.hash);
     ctx.bookId = ctx.contentHash;
   }
 
@@ -615,7 +613,7 @@ class BookImportService {
         return ImportResult.failure(bookFileTooLargeMessage(format, fileSize));
       }
 
-      final contentHash = await rust_api.calculateHash(path: cachedFile.path);
+      final contentHash = await _contentHash(cachedFile);
       return await _coalesceExternalContentImport(
         contentHash: contentHash,
         format: format,
@@ -918,6 +916,29 @@ class BookImportService {
 
   /// Sizes of the files that already became books, by path.
   Future<Map<String, int>> knownFileSizes() => _database.bookDao.getFileSizes();
+
+  /// Sizes of the files that took a hash of the beginning in this run: their
+  /// rows may not be written yet.
+  final _sizeByHead = <String, int>{};
+
+  static const _headSize = 65536;
+
+  /// The hash of the beginning names a book. Another book can begin with the same
+  /// 64 KB, a cover for example: then the size and the end of the file count too.
+  Future<String> _contentHash(File file, {String? inspected}) async {
+    final head = inspected == null || inspected.isEmpty
+        ? await rust_api.calculateHash(path: file.path)
+        : inspected;
+    final size = await file.length();
+    if (size <= _headSize) return head;
+
+    final end = await file.openRead(size - _headSize).expand((bytes) => bytes).toList();
+    final full = await rust_api.sha256Hash(bytes: [...utf8.encode('$head:$size:'), ...end]);
+    if (await _findByHash(full) != null) return full;
+    final known = await _findByHash(head);
+    if (known != null) return (known.fileSize ?? size) == size ? head : full;
+    return _sizeByHead.putIfAbsent(head, () => size) == size ? head : full;
+  }
 
   Future<SavedBook?> _findByHash(String hash) async {
     final rows = await (_database.select(

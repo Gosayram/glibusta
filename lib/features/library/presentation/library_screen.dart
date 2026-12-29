@@ -927,6 +927,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           SmartDialog.showToast(
             importResult.isSuccess
                 ? 'Импортировано: ${importResult.title}'
+                : importResult.isDuplicate
+                ? 'Дубликат: ${importResult.title}'
                 : importResult.needsEncodingSelection
                 ? 'Нужен выбор кодировки'
                 : 'Ошибка: ${importResult.error}',
