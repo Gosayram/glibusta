@@ -4,17 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../src/rust/api/frb_generated.dart';
 import '../logging/app_logger.dart';
 
 class AppBootstrap {
   AppBootstrap._();
-
-  /// SharedPreferences instance loaded before runApp; used for provider
-  /// overrides (e.g. readerTelemetryProvider).
-  static late final SharedPreferences prefs;
 
   static Future<void> init() async {
     await RustLib.init();
@@ -25,7 +20,6 @@ class AppBootstrap {
         'Check your .env file.',
       );
     }
-    prefs = await SharedPreferences.getInstance();
     Intl.defaultLocale = 'ru';
     _configureErrorHandlers();
     _configureImageCache();
@@ -34,6 +28,12 @@ class AppBootstrap {
   static void _configureErrorHandlers() {
     FlutterError.onError = (details) {
       FlutterError.presentError(details);
+      AppLogger().severe(
+        'Flutter error: ${details.exceptionAsString()}',
+        name: details.library ?? 'Flutter',
+        error: details.exception,
+        st: details.stack,
+      );
     };
     PlatformDispatcher.instance.onError = (error, stackTrace) {
       AppLogger().severe('Uncaught error: $error', name: 'Bootstrap', error: error, st: stackTrace);

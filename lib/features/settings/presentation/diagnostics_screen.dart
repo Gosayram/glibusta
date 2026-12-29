@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
@@ -518,6 +519,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     final dateFile =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
         '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+    final log = (await AppLogger().readPersistentLog()).split('\n');
     final report = [
       '=== Glibusta Health Report ===',
       'Date: $dateStr',
@@ -552,6 +554,10 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       '--- Warnings ---',
       if (info.recentWarnings.isEmpty) '  None',
       ...info.recentWarnings.map((w) => '  $w'),
+      '',
+      // Also of the starts before: a crash is there.
+      '--- Log ---',
+      ...log.skip(math.max(0, log.length - 300)),
     ].join('\n');
 
     try {

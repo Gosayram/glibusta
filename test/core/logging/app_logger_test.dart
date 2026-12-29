@@ -55,6 +55,19 @@ void main() {
       expect(line, contains('ERROR: NullReferenceException'));
     });
 
+    test('toLine tells where it broke, but not which sites were asked', () {
+      final line = LogEntry(
+        level: 'SEVERE',
+        message: 'GET https://lib.example:443/b/1',
+        time: DateTime(2026),
+        error: "Failed host lookup: 'lib.example'",
+        stackTrace: StackTrace.fromString('#0 main (a.dart:1)'),
+      ).toLine();
+      expect(line, isNot(contains('lib.example')));
+      expect(line, contains('/b/1'));
+      expect(line, contains('#0 main (a.dart:1)'));
+    });
+
     test('toLine excludes error when null', () {
       final entry = LogEntry(
         level: 'INFO',

@@ -28,6 +28,11 @@ class LogEntry {
   final StackTrace? stackTrace;
   final String? correlationId;
 
+  static final _hostPattern = RegExp(
+    r"(https?://|host lookup: '|address = )[^\s/:',]+",
+    caseSensitive: false,
+  );
+
   String toLine() {
     final sb = StringBuffer()
       ..write('[')
@@ -42,7 +47,11 @@ class LogEntry {
     if (error != null) {
       sb.write(' | ERROR: $error');
     }
-    return sb.toString();
+    if (stackTrace != null && (level == 'SEVERE' || level == 'SHOUT')) {
+      sb.write('\n${stackTrace.toString().trim().split('\n').take(12).join('\n')}');
+    }
+    // The log is sent to other people: they need not know the sites.
+    return sb.toString().replaceAllMapped(_hostPattern, (match) => '${match[1]}…');
   }
 
   Map<String, dynamic> toJson() => {
