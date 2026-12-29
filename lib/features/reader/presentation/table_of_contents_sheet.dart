@@ -184,6 +184,26 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
     });
   }
 
+  Future<void> _delete(String what, Future<void> Function() delete) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Удалить $what?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) await delete();
+  }
+
   @override
   Widget build(BuildContext context) {
     final entries = buildToc(widget.metadata, loadedChapters: widget.loadedChapters);
@@ -519,7 +539,8 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               subtitle: Text('Глава ${bookmark.chapterIndex + 1}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: () => _bookmarks.deleteBookmark(bookmark.id),
+                tooltip: 'Удалить закладку',
+                onPressed: () => _delete('закладку', () => _bookmarks.deleteBookmark(bookmark.id)),
               ),
               onTap: () {
                 Navigator.of(context).pop();
@@ -529,10 +550,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                     chapterIndex: bookmark.chapterIndex,
                     paragraphIndex: bookmark.paragraphIndex,
                     localOffset: bookmark.localOffset * 100,
-                    progressPercent: progressAtChapter(
-                      bookmark.chapterIndex,
-                      widget.metadata.chapterCount,
-                    ),
                     updatedAt: DateTime.now(),
                   ),
                 );
@@ -564,7 +581,8 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               subtitle: Text('Глава ${note.chapterIndex + 1}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: () => _notes.deleteNote(note.id),
+                tooltip: 'Удалить заметку',
+                onPressed: () => _delete('заметку', () => _notes.deleteNote(note.id)),
               ),
               onTap: () {
                 Navigator.of(context).pop();
@@ -574,10 +592,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                     chapterIndex: note.chapterIndex,
                     paragraphIndex: note.paragraphIndex,
                     localOffset: note.localOffset * 100,
-                    progressPercent: progressAtChapter(
-                      note.chapterIndex,
-                      widget.metadata.chapterCount,
-                    ),
                     updatedAt: DateTime.now(),
                   ),
                 );
@@ -615,7 +629,10 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
           trailing: IconButton(
             icon: const Icon(Icons.delete_outline, size: 20),
             tooltip: 'Удалить выделение',
-            onPressed: () => ref.read(highlightRepositoryProvider).deleteHighlight(highlight.id),
+            onPressed: () => _delete(
+              'выделение',
+              () => ref.read(highlightRepositoryProvider).deleteHighlight(highlight.id),
+            ),
           ),
           onTap: () {
             Navigator.of(context).pop();
@@ -624,10 +641,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                 bookId: widget.bookId,
                 chapterIndex: highlight.chapterIndex,
                 paragraphIndex: highlight.blockIndex,
-                progressPercent: progressAtChapter(
-                  highlight.chapterIndex,
-                  widget.metadata.chapterCount,
-                ),
                 updatedAt: DateTime.now(),
               ),
             );
@@ -662,7 +675,8 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               subtitle: Text('Глава ${quote.chapterIndex + 1}'),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: () => _quotes.deleteQuote(quote.id),
+                tooltip: 'Удалить цитату',
+                onPressed: () => _delete('цитату', () => _quotes.deleteQuote(quote.id)),
               ),
               onTap: () {
                 Navigator.of(context).pop();
@@ -671,10 +685,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                     bookId: widget.bookId,
                     chapterIndex: quote.chapterIndex,
                     paragraphIndex: quote.paragraphIndex,
-                    progressPercent: progressAtChapter(
-                      quote.chapterIndex,
-                      widget.metadata.chapterCount,
-                    ),
                     updatedAt: DateTime.now(),
                   ),
                 );

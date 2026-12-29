@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -434,6 +435,31 @@ void main() {
       expect(await marks(), unorderedEquals([3, 40]));
       await ctrl.toggleBookmark();
       expect(await marks(), [3]);
+    });
+
+    testWidgets('a tap at the edge of a wide window turns the page', (tester) async {
+      final ctrl = await createController(
+        tester,
+        'long-book',
+        bookOpenService: _LongBookOpenService(db),
+      );
+      final turns = <int>[];
+      ctrl.pageTurns.listen(turns.add);
+      await tester.runAsync(() async {
+        await ctrl.loadBook();
+        // The text column is narrower than the window.
+        ctrl.handleTap(
+          TapUpDetails(
+            kind: PointerDeviceKind.touch,
+            globalPosition: const Offset(1190, 400),
+            localPosition: const Offset(810, 400),
+          ),
+          const Size(1200, 800),
+        );
+        ctrl.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      expect(turns, [1]);
     });
 
     testWidgets('focus mode opens with reader chrome hidden', (tester) async {

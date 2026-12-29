@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -238,13 +238,15 @@ final class ReaderController {
   final _progressDebouncer = Debouncer(delay: AppDuration.readerProgressSave);
   final _chapterLoadDebouncer = Debouncer(delay: const Duration(milliseconds: 200));
   final _sessionStopwatch = Stopwatch();
-  int _accumulatedSeconds = 0;
+
+  /// Time of this opening that is already in the database.
+  int _savedSeconds = 0;
   int _sessionWordsRead = 0;
   int _estimatedTotalWords = 0;
   final Map<int, int> _chapterWordCounts = {};
   bool _paused = false;
   Timer? _hideTimer;
-  Timer? _autoThemeTimer;
+  Timer? _minuteTimer;
   Timer? _pageFlushTimer;
   Timer? _autoScrollTimer;
   ScrollController? _scrollController;
@@ -282,7 +284,7 @@ final class ReaderController {
     _progressDebouncer.dispose();
     _chapterLoadDebouncer.dispose();
     _hideTimer?.cancel();
-    _autoThemeTimer?.cancel();
+    _minuteTimer?.cancel();
     _pageFlushTimer?.cancel();
     _autoScrollTimer?.cancel();
     autoScrollEnabled.dispose();
@@ -323,34 +325,36 @@ final class ReaderController {
 
   void _flushSessionTime() {
     _endDbSession();
-    if (_sessionStopwatch.isRunning) {
-      _sessionStopwatch.stop();
-    }
-    final totalSeconds = _accumulatedSeconds + (_sessionStopwatch.elapsed.inSeconds);
-    _accumulatedSeconds = 0;
-    _sessionStopwatch.reset();
-    if (totalSeconds > 0 && !_disposed) {
-      final now = DateTime.now();
+    _sessionStopwatch.stop();
+    _saveReadingTime();
+    if (_savedSeconds > 60 && _sessionWordsRead > 0) {
+      final wpm = (_sessionWordsRead / _savedSeconds * 60).round().clamp(50, 800).toDouble();
       unawaited(
         _db.readingTimeDao
-            .addReadingTime(_bookId, now, totalSeconds)
+            .addWpm(_bookId, DateTime.now(), wpm)
             .then(
               (_) {},
-              onError: (Object e) => _logger.warning('addReadingTime failed: $e', name: 'Reader'),
+              onError: (Object e) => _logger.warning('addWpm failed: $e', name: 'Reader'),
             ),
       );
-      if (totalSeconds > 60 && _sessionWordsRead > 0) {
-        final wpm = (_sessionWordsRead / totalSeconds * 60).round().clamp(50, 800).toDouble();
-        unawaited(
-          _db.readingTimeDao
-              .addWpm(_bookId, now, wpm)
-              .then(
-                (_) {},
-                onError: (Object e) => _logger.warning('addWpm failed: $e', name: 'Reader'),
-              ),
-        );
-      }
     }
+  }
+
+  /// Written every minute: the time goes to the day it was read on, and the end of
+  /// the app without a word loses no more than that.
+  void _saveReadingTime() {
+    final seconds = _sessionStopwatch.elapsed.inSeconds;
+    if (seconds <= 0 || _disposed) return;
+    _sessionStopwatch.reset();
+    _savedSeconds += seconds;
+    unawaited(
+      _db.readingTimeDao
+          .addReadingTime(_bookId, DateTime.now(), seconds)
+          .then(
+            (_) {},
+            onError: (Object e) => _logger.warning('addReadingTime failed: $e', name: 'Reader'),
+          ),
+    );
   }
 
   void _flushPages() {
@@ -369,37 +373,23 @@ final class ReaderController {
 
   void pauseSession() {
     if (_disposed) return;
-    if (_paused || !_loaded) return;
+    if (_paused) return;
+    // Also while the book is loading: its time must not start in the background.
     _paused = true;
-    if (_sessionStopwatch.isRunning) {
-      _sessionStopwatch.stop();
-      _accumulatedSeconds += _sessionStopwatch.elapsed.inSeconds;
-      _sessionStopwatch.reset();
-    }
+    if (!_loaded) return;
+    stopAutoScroll();
+    _sessionStopwatch.stop();
+    _saveReadingTime();
     _endDbSession();
-    _flushAccumulatedTime();
   }
 
   void resumeSession() {
     if (_disposed) return;
-    if (!_paused || !_loaded) return;
+    if (!_paused) return;
     _paused = false;
+    if (!_loaded) return;
     _sessionStopwatch.start();
     _beginDbSession();
-  }
-
-  void _flushAccumulatedTime() {
-    if (_accumulatedSeconds > 0 && !_disposed) {
-      unawaited(
-        _db.readingTimeDao
-            .addReadingTime(_bookId, DateTime.now(), _accumulatedSeconds)
-            .then(
-              (_) {},
-              onError: (Object e) => _logger.warning('addReadingTime failed: $e', name: 'Reader'),
-            ),
-      );
-      _accumulatedSeconds = 0;
-    }
   }
 
   void _updateState(ReaderState newState) {
@@ -429,8 +419,8 @@ final class ReaderController {
     _cacheMode = 'unknown';
     _lastScrollOffset = 0;
     _hideTimer?.cancel();
-    _autoThemeTimer?.cancel();
-    _autoThemeTimer = null;
+    _minuteTimer?.cancel();
+    _minuteTimer = null;
     _scrollController?.removeListener(_onScroll);
     _scrollController?.dispose();
     _scrollController = null;
@@ -505,8 +495,10 @@ final class ReaderController {
       await _ensureChaptersLoaded(savedPosition.chapterIndex);
       if (!_isActiveLoad(loadGeneration)) return;
       _loaded = true;
-      _sessionStopwatch.start();
-      _beginDbSession();
+      if (!_paused) {
+        _sessionStopwatch.start();
+        _beginDbSession();
+      }
       _updateState(_state.copyWith(clearLoadingStage: true, clearError: true));
 
       final loadedWords = _content.computeTotalWords(_state.loadedChapters);
@@ -516,9 +508,7 @@ final class ReaderController {
       _estimatedTotalWords = loadedCount > 0 && totalCount > loadedCount
           ? (loadedWords / loadedCount * totalCount).round()
           : loadedWords;
-      final totalSeconds =
-          _accumulatedSeconds +
-          (_sessionStopwatch.isRunning ? _sessionStopwatch.elapsed.inSeconds : 0);
+      final totalSeconds = _savedSeconds + _sessionStopwatch.elapsed.inSeconds;
       final wpm = totalSeconds > 60 && _sessionWordsRead > 0
           ? (_sessionWordsRead / totalSeconds * 60).round().clamp(50, 800)
           : 200;
@@ -537,12 +527,11 @@ final class ReaderController {
       if (settings.restoreLastPosition && savedPosition.progressPercent > 0) {
         _restoreSavedPosition(savedPosition);
       }
-      if (!settings.eink) {
-        _autoThemeTimer = Timer.periodic(
-          AppDuration.autoThemeCheck,
-          (_) => _checkAutoTheme(),
-        );
-      }
+      if (!settings.eink) _checkAutoTheme();
+      _minuteTimer = Timer.periodic(AppDuration.autoThemeCheck, (_) {
+        _saveReadingTime();
+        if (!settings.eink) _checkAutoTheme();
+      });
       if (settings.mode == ReaderMode.focus) {
         hideUi();
       } else {
@@ -669,24 +658,28 @@ final class ReaderController {
 
   /// Records the block shown by the focus and paged layouts so reopening and
   /// switching layouts preserve the paragraph the reader was on.
-  void handleFocusPositionChanged(int chapterIndex, int paragraphIndex) {
+  void handleFocusPositionChanged(int chapterIndex, int paragraphIndex, {double part = 0}) {
     if (_disposed || _state.chapterCount == 0) return;
     final clampedChapter = chapterIndex.clamp(0, _state.chapterCount - 1);
     final clampedParagraph = paragraphIndex < 0 ? 0 : paragraphIndex;
     if (clampedChapter == _state.currentPosition.chapterIndex &&
-        clampedParagraph == _state.currentPosition.paragraphIndex) {
+        clampedParagraph == _state.currentPosition.paragraphIndex &&
+        part * 100 == _state.currentPosition.localOffset) {
       return;
     }
     final progress = _progressAt(clampedChapter, clampedParagraph);
+    final position = _state.currentPosition.copyWith(
+      chapterIndex: clampedChapter,
+      paragraphIndex: clampedParagraph,
+      localOffset: part * 100,
+      progressPercent: progress,
+    );
     _updateState(
       _state.copyWith(
-        currentPosition: _state.currentPosition.copyWith(
-          chapterIndex: clampedChapter,
-          paragraphIndex: clampedParagraph,
-          progressPercent: progress,
-        ),
+        currentPosition: position,
         scrollProgress: progress,
         estimatedMinutesLeft: _estimateMinutesLeft(progress),
+        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(position: position),
       ),
     );
     _chapterLoadDebouncer.call(() {
@@ -727,8 +720,11 @@ final class ReaderController {
         final evictedKeys = _state.loadedChapters.keys.where((k) => !windowed.containsKey(k));
         evictChapterImages(evictedKeys);
         evictChapterRenderItems(evictedKeys);
-        _rebuildChapterWordCounts();
         _updateState(_state.copyWith(loadedChapters: windowed, isDynamicallyLoading: false));
+        _rebuildChapterWordCounts();
+        _updateState(
+          _state.copyWith(estimatedChapterMinutesLeft: _estimateChapterMinutesLeft()),
+        );
       } else {
         _updateState(_state.copyWith(isDynamicallyLoading: false));
       }
@@ -857,7 +853,7 @@ final class ReaderController {
   }
 
   String get sessionTimeLabel {
-    final elapsed = _accumulatedSeconds + _sessionStopwatch.elapsed.inSeconds;
+    final elapsed = _savedSeconds + _sessionStopwatch.elapsed.inSeconds;
     if (elapsed < 60) return '$elapsed с';
     final hours = elapsed ~/ 3600;
     final minutes = (elapsed % 3600) ~/ 60;
@@ -891,12 +887,12 @@ final class ReaderController {
       progress: progress,
       chapterCount: total,
       loadedChapters: _state.loadedChapters,
+      chapterBlocks: _state.metadata?.chapterBlocks ?? const [],
     );
     return ReaderPosition(
       bookId: _bookId,
       chapterIndex: estimate.chapterIndex,
       paragraphIndex: estimate.paragraphIndex,
-      localOffset: progress * 100.0,
       progressPercent: progress,
       contentHash: _state.currentPosition.contentHash,
       updatedAt: DateTime.now(),
@@ -905,14 +901,24 @@ final class ReaderController {
 
   double _chapterProgress(int chapterIndex) {
     if (_state.chapterCount <= 1) return _state.scrollProgress;
-    return progressAtChapter(chapterIndex, _state.chapterCount);
+    return _progressAt(chapterIndex, 0);
   }
 
   /// Like [_chapterProgress], but also counts the way through the chapter.
   double _progressAt(int chapterIndex, int paragraphIndex) {
-    final blocks = _state.loadedChapters[chapterIndex]?.blocks.length ?? 0;
+    final counts = _state.metadata?.chapterBlocks ?? const <int>[];
+    final blocks =
+        _state.loadedChapters[chapterIndex]?.blocks.length ??
+        counts.elementAtOrNull(chapterIndex) ??
+        0;
     final withinChapter = blocks > 1 ? (paragraphIndex / (blocks - 1)).clamp(0.0, 1.0) : 0.0;
-    return ((chapterIndex + withinChapter) / _state.chapterCount).clamp(0.0, 1.0);
+    final total = counts.sum;
+    // A cache of an older version does not know the length of the chapters.
+    if (total == 0 || counts.length != _state.chapterCount) {
+      return ((chapterIndex + withinChapter) / _state.chapterCount).clamp(0.0, 1.0);
+    }
+    final before = counts.take(chapterIndex).sum;
+    return ((before + withinChapter * counts[chapterIndex]) / total).clamp(0.0, 1.0);
   }
 
   /// The last page starts with a paragraph that is not the last one, so the
@@ -940,21 +946,19 @@ final class ReaderController {
     return (remainingWords / (wpm ?? _state.wpm)).ceil();
   }
 
-  int _estimateChapterMinutesLeft({int? wpm}) {
+  int _estimateChapterMinutesLeft({int? wpm, ReaderPosition? position}) {
     final effectiveWpm = wpm ?? _state.wpm;
     if (effectiveWpm <= 0 || _state.chapterCount == 0) return 0;
-    final ch = _state.currentPosition.chapterIndex;
+    final place = position ?? _state.currentPosition;
+    final ch = place.chapterIndex;
     final totalBlocks = _state.loadedChapters[ch]?.blocks.length ?? 0;
-    final para = _state.currentPosition.paragraphIndex.clamp(
+    final para = place.paragraphIndex.clamp(
       0,
       totalBlocks > 0 ? totalBlocks - 1 : 0,
     );
     final chapterWords = _chapterWordCounts[ch] ?? 0;
     final intraProgress = totalBlocks > 0 ? para / totalBlocks : 0.0;
-    var remainingWords = (chapterWords * (1.0 - intraProgress)).ceil();
-    for (var i = ch + 1; i < _state.chapterCount; i++) {
-      remainingWords += _chapterWordCounts[i] ?? 0;
-    }
+    final remainingWords = (chapterWords * (1.0 - intraProgress)).ceil();
     if (remainingWords <= 0) return 0;
     return (remainingWords / effectiveWpm).ceil();
   }
@@ -990,7 +994,10 @@ final class ReaderController {
       (sum, ch) => sum + ch.blocks.length,
     );
     // ponytail: estimate total from average of loaded chapters
-    final totalBlocks = loadedCount > 0
+    final known = _state.metadata?.chapterBlocks.sum ?? 0;
+    final totalBlocks = known > 0
+        ? known
+        : loadedCount > 0
         ? (loadedBlocks / loadedCount * _state.chapterCount).round()
         : loadedBlocks;
     _progress?.saveProgress(_state.currentPosition, totalBlocks);
@@ -1068,7 +1075,9 @@ final class ReaderController {
         ),
         scrollProgress: progress,
         estimatedMinutesLeft: _estimateMinutesLeft(progress),
-        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
+        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(
+          position: _state.currentPosition.copyWith(chapterIndex: target, paragraphIndex: 0),
+        ),
       ),
     );
     unawaited(_ensureChaptersLoaded(target));
@@ -1162,14 +1171,18 @@ final class ReaderController {
   void jumpToPosition(ReaderPosition position) {
     final total = _state.chapterCount;
     if (total == 0) return;
-    final clamped = position.clamp(chapterCount: total);
-    final progress = _progressForPosition(clamped);
+    final target = position.clamp(chapterCount: total);
+    // Bookmarks and search results do not know how far in the book they are.
+    final progress = target.progressPercent >= 1
+        ? 1.0
+        : _progressAt(target.chapterIndex, target.paragraphIndex);
+    final clamped = target.copyWith(progressPercent: progress);
     _updateState(
       _state.copyWith(
         currentPosition: clamped,
         scrollProgress: progress,
         estimatedMinutesLeft: _estimateMinutesLeft(progress),
-        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
+        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(position: clamped),
       ),
     );
     unawaited(_ensureChaptersLoaded(clamped.chapterIndex));
@@ -1188,6 +1201,7 @@ final class ReaderController {
       return;
     }
     if (_disposed || _state.errorMessage != null || _state.chapterCount == 0) return;
+    pushLinkPosition(); // «Назад» leads to where the book was left.
     jumpToPosition(position);
   }
 
@@ -1230,7 +1244,8 @@ final class ReaderController {
     final settings = _ref.read(readerSettingsProvider);
     final cornerAction = cornerTapActionAt(
       settings: settings,
-      position: details.localPosition,
+      // The size is the one of the screen; the text column may be narrower.
+      position: details.globalPosition,
       size: size,
     );
     if (cornerAction != null && cornerAction != CornerTapAction.inherit) {
@@ -1251,7 +1266,7 @@ final class ReaderController {
     }
 
     final width = size.width;
-    final x = details.localPosition.dx;
+    final x = details.globalPosition.dx;
     final zoneWidth = (width * settings.tapZoneWidth).clamp(
       48.0,
       double.infinity,

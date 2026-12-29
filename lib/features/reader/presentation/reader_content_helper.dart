@@ -152,10 +152,6 @@ final class ReaderContentHelper {
 
   int computeTotalWords(Map<int, ReaderChapter> chapters) => countWords(chapters.values);
 
-  /// Estimates a semantic location from reader progress.
-  ///
-  /// Loaded chapters use their real block counts. Unloaded chapters receive the
-  /// average loaded weight so progress remains stable while the window fills.
   /// Finds where [selected] text lies in [blocks]: one part per paragraph.
   /// The search starts at [from], the paragraph at the top of the page.
   static List<SelectionPart> locateSelection(
@@ -195,12 +191,20 @@ final class ReaderContentHelper {
     return const [];
   }
 
+  /// Estimates a semantic location from reader progress.
+  ///
+  /// Chapters of an unknown length receive the average of the loaded ones, so
+  /// progress remains stable while the window fills.
   static ({int chapterIndex, int paragraphIndex}) estimatePositionFromProgress({
     required double progress,
     required int chapterCount,
     required Map<int, ReaderChapter> loadedChapters,
+    List<int> chapterBlocks = const [],
   }) {
     if (chapterCount <= 0) return (chapterIndex: 0, paragraphIndex: 0);
+
+    int? blocksOf(int index) =>
+        loadedChapters[index]?.blocks.length ?? chapterBlocks.elementAtOrNull(index);
 
     var averageBlocks = 1.0;
     if (loadedChapters.isNotEmpty) {
@@ -213,21 +217,20 @@ final class ReaderContentHelper {
 
     var totalWeight = 0.0;
     for (var i = 0; i < chapterCount; i++) {
-      final blockCount = loadedChapters[i]?.blocks.length;
+      final blockCount = blocksOf(i);
       totalWeight += blockCount == null || blockCount <= 0 ? averageBlocks : blockCount.toDouble();
     }
 
     final targetWeight = progress.clamp(0.0, 1.0) * totalWeight;
     var precedingWeight = 0.0;
     for (var index = 0; index < chapterCount; index++) {
-      final blockCount = loadedChapters[index]?.blocks.length;
+      final blockCount = blocksOf(index);
       final chapterWeight = blockCount == null || blockCount <= 0
           ? averageBlocks
           : blockCount.toDouble();
       final cumulativeWeight = precedingWeight + chapterWeight;
       if (targetWeight <= cumulativeWeight || index == chapterCount - 1) {
-        final loaded = loadedChapters[index]?.blocks.length ?? 0;
-        final lastParagraph = loaded > 0 ? loaded - 1 : 0;
+        final lastParagraph = (blockCount ?? 0) > 0 ? blockCount! - 1 : 0;
         final localProgress = ((targetWeight - precedingWeight) / chapterWeight).clamp(0.0, 1.0);
         return (
           chapterIndex: index,

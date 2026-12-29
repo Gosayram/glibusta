@@ -65,6 +65,16 @@ Map<int, ReaderChapter> _makeChapters(
 }
 
 void main() {
+  test('chapters that are not loaded count with their real length', () {
+    final place = ReaderContentHelper.estimatePositionFromProgress(
+      progress: 0.5,
+      chapterCount: 2,
+      loadedChapters: const {},
+      chapterBlocks: const [1, 99],
+    );
+    expect(place, (chapterIndex: 1, paragraphIndex: 49));
+  });
+
   group('estimatePositionFromProgress — matches original', () {
     test('fully loaded book at multiple progress values', () {
       final chapters = _makeChapters(100);

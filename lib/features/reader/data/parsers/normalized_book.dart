@@ -33,6 +33,7 @@ class NormalizedBook {
     coverUrl: coverUrl,
     chapterCount: chapters.length,
     chapterTitles: chapters.map((c) => c.title).toList(),
+    chapterBlocks: chapters.map((c) => c.blocks.length).toList(),
     metadata: metadata,
     fonts: fonts,
   );
@@ -117,6 +118,9 @@ class NormalizedBookMetadata {
   final String? coverUrl;
   final int chapterCount;
   final List<String> chapterTitles;
+
+  /// Paragraphs in each chapter: how much of the book it takes.
+  final List<int> chapterBlocks;
   final Map<String, dynamic>? metadata;
   final Map<String, Uint8List> fonts;
 
@@ -128,6 +132,7 @@ class NormalizedBookMetadata {
     this.coverUrl,
     required this.chapterCount,
     required this.chapterTitles,
+    this.chapterBlocks = const [],
     this.metadata,
     this.fonts = const {},
   });
@@ -140,6 +145,7 @@ class NormalizedBookMetadata {
     'coverUrl': coverUrl,
     'chapterCount': chapterCount,
     'chapterTitles': chapterTitles,
+    'chapterBlocks': chapterBlocks,
     'metadata': metadata,
     if (fonts.isNotEmpty) 'fonts': fonts.map((k, v) => MapEntry(k, v)),
   };
@@ -152,6 +158,7 @@ class NormalizedBookMetadata {
     coverUrl: json['coverUrl'] as String?,
     chapterCount: json['chapterCount'] as int,
     chapterTitles: (json['chapterTitles'] as List<dynamic>?)?.cast<String>() ?? [],
+    chapterBlocks: (json['chapterBlocks'] as List<dynamic>?)?.cast<int>() ?? const [],
     metadata: json['metadata'] as Map<String, dynamic>?,
     fonts:
         (json['fonts'] as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v as Uint8List)) ??
