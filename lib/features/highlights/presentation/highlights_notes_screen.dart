@@ -19,6 +19,7 @@ Color highlightColor(String color) {
     'red' => const Color(0xFFF44336),
     'purple' => const Color(0xFF9C27B0),
     'orange' => const Color(0xFFFF9800),
+    'pink' => const Color(0xFFF48FB1),
     _ => const Color(0xFFFFEB3B),
   };
 }
@@ -288,6 +289,7 @@ class HighlightsNotesScreen extends ConsumerWidget {
       'red' => 'Красный',
       'purple' => 'Фиолетовый',
       'orange' => 'Оранжевый',
+      'pink' => 'Розовый',
       _ => 'Жёлтый',
     };
   }

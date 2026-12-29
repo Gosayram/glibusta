@@ -1318,6 +1318,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           ),
         if (_selectedText != null)
           Positioned(
+            // Like the search: the colour sheet answers to this very toolbar.
+            key: const ValueKey('reader-selection'),
             bottom: MediaQuery.paddingOf(context).bottom + 80,
             left: 24,
             right: 24,
