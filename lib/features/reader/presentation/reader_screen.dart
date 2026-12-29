@@ -123,7 +123,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Timer? _verticalGestureFeedbackTimer;
   String? _selectedText;
   int _batteryLevel = -1;
-  bool _finishedDialogShown = false;
+  bool _isFinishAnnounced = false;
   List<ColorPreset>? _cachedPresetList;
   String? _cachedActivePresetId;
   ReaderColors? _cachedCustomColors;
@@ -437,10 +437,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
   }
 
-  void _handlePointerUp(PointerUpEvent event) {
-    _activePointers.remove(event.pointer);
-  }
-
   void _handleLinkTap(String href, ReaderState readerState) {
     if (href.startsWith('http://') || href.startsWith('https://')) {
       _showExternalLinkDialog(href);
@@ -570,7 +566,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _checkBookFinished(ReaderState readerState) {
-    if (_finishedDialogShown) return;
+    if (_isFinishAnnounced) return;
     // Gate on actually being at the final chapter: in multi-chapter continuous
     // mode scrollProgress can reach ~1.0 at the bottom of the loaded chapter
     // window while more chapters still load lazily.
@@ -582,12 +578,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       return;
     }
     if (_ctrl.reopenedAtEnd) return;
-    _finishedDialogShown = true;
-    // STR-6.1: request review after finishing a book
-    unawaited(_requestReview());
+    _isFinishAnnounced = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_showNextBookDialog());
+      unawaited(_announceFinished());
     });
   }
 
@@ -604,47 +598,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
-  Future<void> _showNextBookDialog() async {
+  /// The last page has only just appeared, so nothing may cover or close it.
+  Future<void> _announceFinished() async {
     final db = ref.read(databaseProvider);
     final series = await db.seriesDao.getSeriesForBook(widget.bookId);
-    if (!context.mounted) return;
-    if (series.isEmpty) {
-      unawaited(SmartDialog.showToast('Книга прочитана!'));
-      _closeReader();
-      return;
-    }
-    final allBooks = await db.seriesDao.getBooksInSeries(series.first.id);
+    final books = series.isEmpty
+        ? const <BookSery>[]
+        : await db.seriesDao.getBooksInSeries(series.first.id);
     if (!mounted) return;
-    allBooks.sort((a, b) => (a.sequenceNumber ?? 0).compareTo(b.sequenceNumber ?? 0));
-    final currentIdx = allBooks.indexWhere((b) => b.bookId == widget.bookId);
-    if (currentIdx < 0 || currentIdx >= allBooks.length - 1 || !mounted) {
-      unawaited(SmartDialog.showToast('Книга прочитана!'));
-      if (mounted) _closeReader();
-      return;
-    }
-    final nextBookId = allBooks[currentIdx + 1].bookId;
-    final proceed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Книга прочитана'),
-        content: const Text('Хотите перейти к следующей книге в серии?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Закрыть'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Перейти'),
-          ),
-        ],
+    final ordered = [...books]
+      ..sort((a, b) => (a.sequenceNumber ?? 0).compareTo(b.sequenceNumber ?? 0));
+    final next = ordered.indexWhere((b) => b.bookId == widget.bookId) + 1;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Книга прочитана!'),
+        action: next > 0 && next < ordered.length
+            ? SnackBarAction(
+                label: 'Следующая',
+                onPressed: () {
+                  if (!mounted) return;
+                  _ctrl.saveProgress();
+                  GoRouter.of(context).go('/reader/${ordered[next].bookId}');
+                },
+              )
+            : null,
       ),
     );
-    if (proceed == true && mounted) {
-      GoRouter.of(context).go('/reader/$nextBookId');
-    } else if (mounted) {
-      _closeReader();
-    }
   }
 
   /// Undoes the last step: closes search, returns from a link, then leaves.
@@ -659,13 +638,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _exitReader() {
     _ctrl.saveProgress();
+    // STR-6.1: request review after finishing a book
+    if (_isFinishAnnounced) unawaited(_requestReview());
     if (mounted) Navigator.of(context).pop();
-  }
-
-  void _closeReader() {
-    _ctrl.saveProgress();
-    _ctrl.saveCheckpoint();
-    if (mounted) GoRouter.of(context).go('/library');
   }
 
   @override
@@ -921,6 +896,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             _ctrl.saveCheckpoint();
             TableOfContentsSheet.show(
               context,
+              bookId: widget.bookId,
               metadata: readerState.metadata!,
               currentChapterIndex: readerState.currentPosition.chapterIndex,
               currentChapterProgress: readerState.scrollProgress,
@@ -1454,7 +1430,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         onPointerSignal: _handlePointerSignal,
         onPointerDown: _handlePointerDown,
         onPointerMove: _handlePointerMove,
-        onPointerUp: _handlePointerUp,
+        onPointerUp: (event) => _activePointers.remove(event.pointer),
+        // The system took the touch over, e.g. for its back gesture.
+        onPointerCancel: (event) => _activePointers.remove(event.pointer),
         child: GestureDetector(
           onVerticalDragStart: _canInteract && settings.verticalSwipeBrightness
               ? _handleVerticalDragStart
@@ -1774,6 +1752,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _showToc(ReaderState readerState) {
     TableOfContentsSheet.show(
       context,
+      bookId: widget.bookId,
       metadata: readerState.metadata!,
       currentChapterIndex: readerState.currentPosition.chapterIndex,
       currentChapterProgress: readerState.scrollProgress,

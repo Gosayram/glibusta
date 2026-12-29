@@ -21,6 +21,7 @@ void main() {
               builder: (context) => FilledButton(
                 onPressed: () => TableOfContentsSheet.show(
                   context,
+                  bookId: 'library-id',
                   metadata: NormalizedBookMetadata(
                     id: 'book-1',
                     title: 'Book',
@@ -68,6 +69,7 @@ void main() {
               builder: (context) => FilledButton(
                 onPressed: () => TableOfContentsSheet.show(
                   context,
+                  bookId: 'library-id',
                   metadata: const NormalizedBookMetadata(
                     id: 'book-1',
                     title: 'Book',

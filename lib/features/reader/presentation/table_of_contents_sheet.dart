@@ -10,6 +10,7 @@ import '../domain/reader.dart';
 import 'toc_hierarchy.dart';
 
 class TableOfContentsSheet extends StatelessWidget {
+  final String bookId;
   final NormalizedBookMetadata metadata;
   final int currentChapterIndex;
   final double currentChapterProgress;
@@ -19,6 +20,7 @@ class TableOfContentsSheet extends StatelessWidget {
 
   const TableOfContentsSheet({
     super.key,
+    required this.bookId,
     required this.metadata,
     required this.currentChapterIndex,
     this.currentChapterProgress = 0.0,
@@ -29,6 +31,7 @@ class TableOfContentsSheet extends StatelessWidget {
 
   static void show(
     BuildContext context, {
+    required String bookId,
     required NormalizedBookMetadata metadata,
     required int currentChapterIndex,
     double currentChapterProgress = 0.0,
@@ -46,6 +49,7 @@ class TableOfContentsSheet extends StatelessWidget {
         maxChildSize: 0.9,
         expand: false,
         builder: (context, scrollController) => _TableOfContentsContent(
+          bookId: bookId,
           metadata: metadata,
           currentChapterIndex: currentChapterIndex,
           currentChapterProgress: currentChapterProgress,
@@ -65,6 +69,8 @@ class TableOfContentsSheet extends StatelessWidget {
 }
 
 class _TableOfContentsContent extends ConsumerStatefulWidget {
+  /// Id in the library; the id in [metadata] comes from the parser and differs.
+  final String bookId;
   final NormalizedBookMetadata metadata;
   final int currentChapterIndex;
   final double currentChapterProgress;
@@ -74,6 +80,7 @@ class _TableOfContentsContent extends ConsumerStatefulWidget {
   final bool isDynamicallyLoading;
 
   const _TableOfContentsContent({
+    required this.bookId,
     required this.metadata,
     required this.currentChapterIndex,
     this.currentChapterProgress = 0.0,
@@ -465,7 +472,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
             final progress = progressAtChapter(entry.index, widget.metadata.chapterCount);
             widget.onJumpToPosition(
               ReaderPosition(
-                bookId: widget.metadata.id,
+                bookId: widget.bookId,
                 chapterIndex: entry.index,
                 paragraphIndex: entry.blockIndex,
                 progressPercent: progress,
@@ -480,7 +487,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
 
   Widget _buildBookmarksTab() {
     return StreamBuilder<List<Bookmark>>(
-      stream: _bookmarks.watchBookmarks(widget.metadata.id),
+      stream: _bookmarks.watchBookmarks(widget.bookId),
       builder: (context, snapshot) {
         final bookmarks = snapshot.data ?? const <Bookmark>[];
         if (bookmarks.isEmpty) return const Center(child: Text('Нет закладок'));
@@ -513,7 +520,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                 Navigator.of(context).pop();
                 widget.onJumpToPosition(
                   ReaderPosition(
-                    bookId: widget.metadata.id,
+                    bookId: widget.bookId,
                     chapterIndex: bookmark.chapterIndex,
                     paragraphIndex: bookmark.paragraphIndex,
                     localOffset: bookmark.localOffset * 100,
@@ -534,7 +541,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
 
   Widget _buildNotesTab() {
     return StreamBuilder<List<Note>>(
-      stream: _notes.watchNotes(widget.metadata.id),
+      stream: _notes.watchNotes(widget.bookId),
       builder: (context, snapshot) {
         final notes = snapshot.data ?? const <Note>[];
         if (notes.isEmpty) return const Center(child: Text('Нет заметок'));
@@ -558,7 +565,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                 Navigator.of(context).pop();
                 widget.onJumpToPosition(
                   ReaderPosition(
-                    bookId: widget.metadata.id,
+                    bookId: widget.bookId,
                     chapterIndex: note.chapterIndex,
                     paragraphIndex: note.paragraphIndex,
                     localOffset: note.localOffset * 100,
@@ -579,7 +586,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
 
   Widget _buildQuotesTab() {
     return StreamBuilder<List<Quote>>(
-      stream: _quotes.watchQuotes(widget.metadata.id),
+      stream: _quotes.watchQuotes(widget.bookId),
       builder: (context, snapshot) {
         final quotes = snapshot.data ?? const <Quote>[];
         if (quotes.isEmpty) return const Center(child: Text('Нет цитат'));
@@ -608,7 +615,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                 Navigator.of(context).pop();
                 widget.onJumpToPosition(
                   ReaderPosition(
-                    bookId: widget.metadata.id,
+                    bookId: widget.bookId,
                     chapterIndex: quote.chapterIndex,
                     paragraphIndex: quote.paragraphIndex,
                     progressPercent: progressAtChapter(
