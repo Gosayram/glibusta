@@ -825,12 +825,12 @@ fn parse_fb2_xml(
                     }
                     b"section" => {
                         if in_notes_body {
-                            if let Some((_, id, start)) =
-                                open_notes.pop_if(|note| note.0 == note_section_depth)
-                            {
-                                let text = tidy_lines(&current_note_text[start..]);
-                                if !text.is_empty() {
-                                    footnotes.insert(id, text);
+                            if open_notes.last().map(|note| note.0) == Some(note_section_depth) {
+                                if let Some((_, id, start)) = open_notes.pop() {
+                                    let text = tidy_lines(&current_note_text[start..]);
+                                    if !text.is_empty() {
+                                        footnotes.insert(id, text);
+                                    }
                                 }
                             }
                             note_section_depth = note_section_depth.saturating_sub(1);
