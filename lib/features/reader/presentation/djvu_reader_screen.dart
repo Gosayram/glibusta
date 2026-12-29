@@ -50,6 +50,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
   int _pageRequest = 0;
   final TransformationController _zoomController = TransformationController();
   double _reportedZoom = DjvuZoom.min;
+  bool _pinched = false;
 
   @override
   void dispose() {
@@ -160,6 +161,14 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
     unawaited(_renderPage(page));
   }
 
+  /// A swipe turns the page; on an enlarged one it only moves the picture.
+  void _onSwipeEnd(ScaleEndDetails details) {
+    final speed = details.velocity.pixelsPerSecond;
+    if (_pinched || _zoom > DjvuZoom.min || speed.dx.abs() < 300) return;
+    if (speed.dx.abs() < speed.dy.abs()) return;
+    _goToPage(speed.dx < 0 ? _currentPage + 1 : _currentPage - 1);
+  }
+
   double get _zoom => _zoomController.value.getMaxScaleOnAxis();
 
   void _onZoomChanged() {
@@ -243,6 +252,9 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
               transformationController: _zoomController,
               minScale: DjvuZoom.min,
               maxScale: DjvuZoom.max,
+              onInteractionStart: (_) => _pinched = false,
+              onInteractionUpdate: (details) => _pinched |= details.pointerCount > 1,
+              onInteractionEnd: _onSwipeEnd,
               child: _error != null
                   ? Center(
                       child: Text('Страница $_currentPage повреждена', textAlign: TextAlign.center),

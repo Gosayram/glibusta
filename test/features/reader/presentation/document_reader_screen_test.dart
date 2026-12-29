@@ -152,6 +152,38 @@ void main() {
     expect(find.text('3 / 3'), findsWidgets);
   });
 
+  testWidgets('a swipe turns a DjVu page unless it is enlarged', (tester) async {
+    final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DjvuReaderScreen(
+          filePath: file.path,
+          pageCountLoader: (_) async => 3,
+          thumbnailLoader: ({required path, required pageIndex, required maxWidth}) async =>
+              _transparentPng,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> swipe(double dx) async {
+      await tester.fling(find.byType(InteractiveViewer), Offset(dx, 0), 1000);
+      await tester.pumpAndSettle();
+    }
+
+    await swipe(-300);
+    expect(find.text('2 / 3'), findsOneWidget);
+    await swipe(300);
+    expect(find.text('1 / 3'), findsOneWidget);
+    await swipe(300);
+    expect(find.text('1 / 3'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.zoom_in));
+    await tester.pump();
+    await swipe(-300);
+    expect(find.text('1 / 3'), findsOneWidget);
+  });
+
   testWidgets('a document opens at the page where it was closed', (tester) async {
     final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
     addTearDown(file.deleteSync);
