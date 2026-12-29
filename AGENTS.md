@@ -110,7 +110,7 @@ For Android builds the sequence is:
 
 ```toml
 [profile.release]
-opt-level = "z"
+opt-level = 2
 lto = true
 codegen-units = 1
 panic = "abort"
