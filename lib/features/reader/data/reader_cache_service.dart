@@ -418,8 +418,11 @@ final class ReaderCacheService {
     );
     _chapterChecksumsByBook[bookId] = Map<String, String>.from(chapterChecksums);
 
-    // Index content for full-text search
-    await _indexFtsContent(bookId, book);
+    try {
+      await _ftsService?.removeBook(bookId);
+    } on Object catch (e) {
+      _logger.warning('Old search text of $bookId stays: $e', name: 'Cache', error: e);
+    }
   }
 
   Future<String?> _getChapterChecksum(String bookId, Directory bookDir, int index) async {
@@ -441,32 +444,32 @@ final class ReaderCacheService {
 
   static Future<String> _chapterChecksum(List<int> json) => rust_api.sha256Hash(bytes: json);
 
-  Future<void> _indexFtsContent(String bookId, NormalizedBook book) async {
-    if (_ftsService == null) return;
-    try {
+  /// Text of an opened book for the search, or null when it is not in the cache.
+  Future<List<BookChapterContent>?> readText(String bookId) async {
+    final bookDir = await _getExistingBookDir(bookId);
+    if (!await _getManifestFile(bookDir).exists()) return null;
+    final path = bookDir.path;
+    return Isolate.run(() {
+      final chapterFile = RegExp(r'ch_\d+\.json$');
       final chapters = <BookChapterContent>[];
-      for (final chapter in book.chapters) {
-        final textParts = <String>[];
-        for (final block in chapter.blocks) {
-          if (block.text.isNotEmpty) {
-            textParts.add(block.text);
-          }
-        }
-        if (textParts.isNotEmpty) {
-          chapters.add(
-            BookChapterContent(
-              chapterIndex: chapter.index,
-              title: chapter.title,
-              content: textParts.join('\n'),
-            ),
-          );
-        }
+      for (final file in Directory(path).listSync().whereType<File>()) {
+        if (!chapterFile.hasMatch(file.path)) continue;
+        final chapter = ReaderChapter.fromJson(
+          _jsonBytes.decode(file.readAsBytesSync())! as Map<String, dynamic>,
+        );
+        final content = [
+          for (final block in chapter.blocks) spokenText(block.text).replaceAll('\n', ' '),
+        ].join('\n');
+        if (content.trim().isEmpty) continue;
+        chapters.add(
+          BookChapterContent(
+            chapterIndex: chapter.index,
+            title: spokenText(chapter.title),
+            content: content,
+          ),
+        );
       }
-      if (chapters.isNotEmpty) {
-        await _ftsService.indexBook(bookId: bookId, chapters: chapters);
-      }
-    } on Object catch (e) {
-      _logger.warning('FTS indexing failed for $bookId: $e', name: 'Cache', error: e);
-    }
+      return chapters;
+    });
   }
 }

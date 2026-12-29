@@ -274,6 +274,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ),
               ),
             if (!_showTrash) _buildFilterBar(context),
+            if (_isSearchOpen && !_showTrash)
+              ListTile(
+                leading: const Icon(Icons.manage_search),
+                title: const Text('Искать в тексте книг'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => unawaited(
+                  context.push(
+                    Uri(
+                      path: '/text-search',
+                      queryParameters: {'q': _searchController.text.trim()},
+                    ).toString(),
+                  ),
+                ),
+              ),
             Expanded(
               child: _showTrash
                   ? _buildTrashView(context, ref)

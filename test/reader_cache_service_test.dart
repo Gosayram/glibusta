@@ -110,6 +110,42 @@ void main() {
     expect(await service.getCachedBook('book'), isNull);
   });
 
+  test('gives the text for the search: a line for every paragraph, whole words', () async {
+    final root = await Directory.systemTemp.createTemp('reader_cache_');
+    addTearDown(() => root.delete(recursive: true));
+    final service = ReaderCacheService(
+      fingerprintProvider: (_) async => null,
+      storage: _TestStorage(root),
+      logger: AppLogger(),
+    );
+    expect(await service.readText('book'), isNull);
+
+    await service.putBook(
+      'book',
+      const NormalizedBook(
+        id: 'content-hash',
+        title: 'Book',
+        authors: [],
+        chapters: [
+          ReaderChapter(index: 0, title: 'Пусто', blocks: []),
+          ReaderChapter(
+            index: 1,
+            title: 'Гла\u00ADва',
+            blocks: [
+              ReaderBlock(index: 0, text: 'вол\u00ADчьей\nлу\u00ADны'),
+              ReaderBlock(index: 1, text: '', type: BlockType.image),
+              ReaderBlock(index: 2, text: 'конец'),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final chapter = (await service.readText('book'))!.single;
+    expect((chapter.chapterIndex, chapter.title), (1, 'Глава'));
+    expect(chapter.content, 'волчьей луны\n\nконец');
+  });
+
   test('concurrent chapter writes do not share a temporary file', () async {
     final root = await Directory.systemTemp.createTemp('reader_cache_');
     addTearDown(() => root.delete(recursive: true));

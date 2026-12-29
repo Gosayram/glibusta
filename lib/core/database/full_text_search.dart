@@ -9,166 +9,146 @@ final fullTextSearchProvider = Provider<FullTextSearchService>((ref) {
   return FullTextSearchService(db);
 });
 
-/// Full-text search service using SQLite FTS5.
+/// Search in the text of all books with SQLite FTS5.
 ///
-/// Provides indexing and search across all imported book content.
-/// The FTS5 virtual table is created lazily on first use.
+/// Nothing is indexed in the background: the search screen adds the books that
+/// are missing, so a reader who never searches pays nothing.
 class FullTextSearchService {
   FullTextSearchService(this._db);
 
   final AppDatabase _db;
   final _logger = AppLogger();
-  bool _initialized = false;
+  Future<void>? _table;
 
-  /// Ensure the FTS5 virtual table exists.
-  Future<void> _ensureFtsTable() async {
-    if (_initialized) return;
-    await _db.customStatement('''
-      CREATE VIRTUAL TABLE IF NOT EXISTS books_fts USING fts5(
-        bookId,
-        chapterIndex UNINDEXED,
-        title,
-        content,
-        tokenize='unicode61 remove_diacritics 2'
-      )
-    ''');
-    _initialized = true;
-  }
+  static const _createTable =
+      'CREATE VIRTUAL TABLE books_fts USING fts5 ( '
+      'bookId UNINDEXED, chapterIndex UNINDEXED, title UNINDEXED, content, '
+      "tokenize='unicode61 remove_diacritics 2')";
 
-  /// Index a single chapter's content for a book.
-  Future<void> indexChapter({
-    required String bookId,
-    required int chapterIndex,
-    required String title,
-    required String content,
-  }) async {
-    await _ensureFtsTable();
-    // ponytail: wrap in transaction so concurrent search never sees a gap.
-    await _db.transaction(() async {
-      await _db.customStatement(
-        'DELETE FROM books_fts WHERE bookId = ? AND chapterIndex = ?',
-        [bookId, chapterIndex],
-      );
-      await _db.customStatement(
-        'INSERT INTO books_fts(bookId, chapterIndex, title, content) VALUES(?, ?, ?, ?)',
-        [bookId, chapterIndex, title, content],
-      );
-    });
-  }
+  // Marks in a snippet; they cannot occur in a book.
+  static const matchStart = '\u0002';
+  static const matchEnd = '\u0003';
+  static const _cut = '\u0004';
 
-  /// Index all chapters for a book at once.
+  Future<void> _ensureTable() => _table ??= _createOrReplaceTable().onError((e, st) {
+    _table = null;
+    Error.throwWithStackTrace(e!, st);
+  });
+
+  /// The table can always be filled again, so one with other columns is dropped.
+  Future<void> _createOrReplaceTable() => _db.transaction(() async {
+    final existing = await _db
+        .customSelect("SELECT sql FROM sqlite_master WHERE name = 'books_fts'")
+        .getSingleOrNull();
+    if (existing?.read<String>('sql') == _createTable) return;
+    if (existing != null) await _db.customStatement('DROP TABLE books_fts');
+    await _db.customStatement(_createTable);
+  });
+
+  /// Replaces the text of a book. A book without text is remembered as well, or
+  /// it would be read again for every search.
   Future<void> indexBook({
     required String bookId,
     required List<BookChapterContent> chapters,
   }) async {
-    await _ensureFtsTable();
-    // ponytail: single transaction + batch — atomic and 1 fsync instead of N+1.
+    await _ensureTable();
     await _db.transaction(() async {
-      await _db.customStatement(
-        'DELETE FROM books_fts WHERE bookId = ?',
-        [bookId],
-      );
+      await _db.customStatement('DELETE FROM books_fts WHERE bookId = ?', [bookId]);
       await _db.batch((b) {
-        for (final chapter in chapters) {
+        for (final chapter
+            in chapters.isEmpty
+                ? const [BookChapterContent(chapterIndex: 0, title: '', content: '')]
+                : chapters) {
           b.customStatement(
             'INSERT INTO books_fts(bookId, chapterIndex, title, content) VALUES(?, ?, ?, ?)',
-            [bookId, chapter.chapterIndex, chapter.title, chapter.content],
+            [bookId, chapter.chapterIndex, chapter.title, _withoutYo(chapter.content)],
           );
         }
       });
     });
-    _logger.info(
-      'Indexed ${chapters.length} chapters for book $bookId',
-      name: 'FTS',
-    );
   }
 
-  /// Remove all indexed content for a book.
+  /// The next search reads the text of the book again.
   Future<void> removeBook(String bookId) async {
-    await _ensureFtsTable();
-    await _db.customStatement(
-      'DELETE FROM books_fts WHERE bookId = ?',
-      [bookId],
-    );
+    await _ensureTable();
+    await _db.customStatement('DELETE FROM books_fts WHERE bookId = ?', [bookId]);
   }
 
-  /// Search across all indexed book content.
-  ///
-  /// Returns results ranked by BM25 relevance.
-  Future<List<FtsSearchResult>> search(
-    String query, {
-    int limit = 50,
-  }) async {
-    await _ensureFtsTable();
-    if (query.trim().isEmpty) return const [];
+  Future<List<String>> booksWithoutIndex() async {
+    await _ensureTable();
+    final rows = await _db
+        .customSelect(
+          'SELECT id FROM saved_books WHERE deleted_at IS NULL '
+          'AND id NOT IN (SELECT bookId FROM books_fts)',
+        )
+        .get();
+    return [for (final row in rows) row.read<String>('id')];
+  }
 
-    // Treat user input as a literal FTS5 phrase rather than an FTS expression.
-    final sanitized = '"${query.replaceAll('"', '""')}"';
+  /// Books write «ё» or «е» as they like, and SQLite takes them for two letters.
+  static String _withoutYo(String text) => text.replaceAll('ё', 'е').replaceAll('Ё', 'Е');
 
-    try {
-      final rows = await _db
-          .customSelect(
-            '''
-        SELECT
-          bookId,
-          chapterIndex,
-          title,
-          snippet(books_fts, 3, '<b>', '</b>', '...', 32) as snippet,
-          bm25(books_fts) as rank
-        FROM books_fts
-        WHERE books_fts MATCH ?
-        ORDER BY rank
-        LIMIT ?
-        ''',
-            variables: [Variable.withString(sanitized), Variable.withInt(limit)],
-          )
-          .get();
+  /// Every word has to occur in the chapter; the ending of a word may differ.
+  static String? _matchFor(String query) {
+    final words = [
+      for (final word in _withoutYo(query).trim().split(RegExp(r'\s+')))
+        // Quoted, so the signs of the FTS language are plain text.
+        if (word.contains(RegExp(r'[\p{L}\p{N}]', unicode: true)))
+          '"${word.replaceAll('"', '""')}"${word.length > 2 ? '*' : ''}',
+    ];
+    return words.isEmpty ? null : words.join(' ');
+  }
 
-      return rows.map((row) {
-        return FtsSearchResult(
+  /// The best chapters, at most [limit].
+  Future<List<FtsSearchResult>> search(String query, {int limit = 50}) async {
+    final match = _matchFor(query);
+    if (match == null) return const [];
+    await _ensureTable();
+    // ORDER BY rank lets FTS5 sort by itself: snippets are cut only for the rows shown.
+    final rows = await _db
+        .customSelect(
+          '''
+          SELECT f.rowid AS id, f.bookId, f.chapterIndex, f.title, b.title AS bookTitle,
+            snippet(books_fts, 3, char(2), char(3), char(4), 24) AS snippet
+          FROM books_fts f JOIN saved_books b ON b.id = f.bookId AND b.deleted_at IS NULL
+          WHERE books_fts MATCH ? ORDER BY f.rank LIMIT ?
+          ''',
+          variables: [Variable.withString(match), Variable.withInt(limit)],
+        )
+        .get();
+    _logger.info('Text search: ${rows.length} chapters', name: 'FTS');
+    return [
+      for (final row in rows)
+        FtsSearchResult(
+          rowId: row.read<int>('id'),
           bookId: row.read<String>('bookId'),
+          bookTitle: row.read<String>('bookTitle'),
           chapterIndex: row.read<int>('chapterIndex'),
           chapterTitle: row.read<String>('title'),
-          snippet: row.read<String>('snippet'),
-          rank: row.read<double>('rank'),
-        );
-      }).toList();
-    } on Object catch (e) {
-      _logger.warning('FTS search failed for "$query": $e', name: 'FTS', error: e);
-      return const [];
-    }
+          rawSnippet: row.read<String>('snippet'),
+        ),
+    ];
   }
 
-  /// Get the total number of indexed entries.
-  Future<int> get indexedEntryCount async {
-    await _ensureFtsTable();
-    final result = await _db
+  /// The paragraph of [result]: the text has one line for every paragraph.
+  Future<int> paragraphOf(FtsSearchResult result) async {
+    final shown = result.rawSnippet.replaceAll(_cut, '');
+    final row = await _db
         .customSelect(
-          'SELECT COUNT(*) as count FROM books_fts',
+          'SELECT substr(content, 1, instr(content, ?) - 1) AS before '
+          'FROM books_fts WHERE rowid = ?',
+          variables: [
+            Variable.withString(shown.replaceAll(matchStart, '').replaceAll(matchEnd, '')),
+            Variable.withInt(result.rowId),
+          ],
         )
-        .get();
-    return result.first.read<int>('count');
-  }
-
-  /// Get the number of indexed books.
-  Future<int> get indexedBookCount async {
-    await _ensureFtsTable();
-    final result = await _db
-        .customSelect(
-          'SELECT COUNT(DISTINCT bookId) as count FROM books_fts',
-        )
-        .get();
-    return result.first.read<int>('count');
-  }
-
-  /// Drop the FTS table (for testing or full re-index).
-  Future<void> dropFtsTable() async {
-    await _db.customStatement('DROP TABLE IF EXISTS books_fts');
-    _initialized = false;
+        .getSingleOrNull();
+    final before = '${row?.read<String>('before') ?? ''}${shown.split(matchStart).first}';
+    return '\n'.allMatches(before).length;
   }
 }
 
-/// Content of a single chapter for FTS indexing.
+/// Text of a chapter for the index: one line for every paragraph.
 class BookChapterContent {
   const BookChapterContent({
     required this.chapterIndex,
@@ -181,19 +161,25 @@ class BookChapterContent {
   final String content;
 }
 
-/// A single FTS search result.
 class FtsSearchResult {
   const FtsSearchResult({
+    required this.rowId,
     required this.bookId,
+    required this.bookTitle,
     required this.chapterIndex,
     required this.chapterTitle,
-    required this.snippet,
-    required this.rank,
+    required this.rawSnippet,
   });
 
+  final int rowId;
   final String bookId;
+  final String bookTitle;
   final int chapterIndex;
   final String chapterTitle;
-  final String snippet;
-  final double rank;
+  final String rawSnippet;
+
+  /// Found words are between [FullTextSearchService.matchStart] and
+  /// [FullTextSearchService.matchEnd].
+  String get snippet =>
+      rawSnippet.replaceAll(FullTextSearchService._cut, '…').replaceAll('\n', ' ');
 }

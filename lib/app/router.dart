@@ -13,6 +13,7 @@ import '../features/catalog/presentation/opds_catalog_screen.dart';
 import '../features/catalog/presentation/recent_books_screen.dart';
 import '../features/downloads/presentation/downloads_screen.dart';
 import '../features/library/presentation/library_screen.dart';
+import '../features/library/presentation/text_search_screen.dart';
 import '../features/notes/presentation/notes_screen.dart';
 import '../features/quotes/presentation/quotes_screen.dart';
 import '../features/reader/domain/reader.dart';
@@ -143,6 +144,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'series',
         parentNavigatorKey: rootNavigatorKey,
         builder: (BuildContext context, GoRouterState state) => const SeriesScreen(),
+      ),
+      GoRoute(
+        path: '/text-search',
+        name: 'text-search',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (BuildContext context, GoRouterState state) => TextSearchScreen(
+          query: state.uri.queryParameters['q'] ?? '',
+        ),
       ),
       GoRoute(
         path: '/opds',
