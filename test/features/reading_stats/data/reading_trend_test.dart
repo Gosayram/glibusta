@@ -3,6 +3,21 @@ import 'package:glibusta/features/home/presentation/reading_stats_provider.dart'
 import 'package:glibusta/features/reading_stats/data/reading_trend.dart';
 
 void main() {
+  // Shows the mistake only in a zone with a clock change, e.g. TZ=Europe/Berlin.
+  test('days before and after a clock change keep their minutes', () {
+    for (final end in [DateTime(2026, 4, 10), DateTime(2026, 11, 5)]) {
+      final trend = buildReadingMinutesTrend(
+        readings: [
+          for (var i = 0; i < 30; i++)
+            DayReading(date: DateTime(end.year, end.month, end.day - i, 20), minutes: 5),
+        ],
+        endingAt: end,
+        period: ReadingTrendPeriod.month,
+      );
+      expect(trend.map((day) => day.minutes), everyElement(5));
+    }
+  });
+
   group('buildReadingMinutesTrend', () {
     test('groups local readings, zero-fills missing days, and keeps chronological order', () {
       final trend = buildReadingMinutesTrend(

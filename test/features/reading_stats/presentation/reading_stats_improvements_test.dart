@@ -40,7 +40,7 @@ void main() {
                 ),
           ),
         ),
-        bookStatsListProvider.overrideWithValue(const AsyncData({})),
+        bookStatsListProvider.overrideWithValue(const AsyncData([])),
         favoriteGenresProvider.overrideWithValue(
           const AsyncData<List<MapEntry<String, int>>>([]),
         ),

@@ -6,32 +6,36 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../database/app_database.dart';
-import '../telemetry/reader_telemetry.dart';
 
 class StatsExportService {
-  StatsExportService(this._db, this._telemetry);
+  StatsExportService(this._db);
 
   final AppDatabase _db;
-  final ReaderTelemetry _telemetry;
+
+  Future<Map<String, String>> _titles() async => {
+    for (final book in await _db.select(_db.savedBooks).get()) book.id: book.title,
+  };
 
   Future<String> exportToJson() async {
     final sessions = await _db.select(_db.readingSessions).get();
-    final stats = await _telemetry.getAllStats();
-    final totalMinutes = await _telemetry.getTotalReadingMinutes();
+    final stats = await _db.readingTimeDao.getBookStats();
+    final titles = await _titles();
 
     final data = <String, dynamic>{
       'exportedAt': DateTime.now().toIso8601String(),
-      'totalReadingMinutes': totalMinutes,
-      'bookStats': stats.map(
-        (id, s) => MapEntry(id, {
-          'bookId': s.bookId,
-          'totalMinutes': s.totalTime.inMinutes,
-          'sessionsCount': s.sessionsCount,
-          'avgSessionMinutes': s.avgSessionMinutes.toStringAsFixed(1),
-          'favoriteMode': s.favoriteMode,
-          'lastRead': s.lastRead.toIso8601String(),
-        }),
-      ),
+      'totalReadingMinutes': stats
+          .fold(Duration.zero, (sum, book) => sum + book.totalTime)
+          .inMinutes,
+      'bookStats': [
+        for (final book in stats)
+          {
+            'bookId': book.bookId,
+            'title': titles[book.bookId],
+            'totalMinutes': book.totalTime.inMinutes,
+            'sessionsCount': book.sessionsCount,
+            'lastRead': book.lastRead.toIso8601String(),
+          },
+      ],
       'sessions': sessions
           .map(
             (s) => {
@@ -48,14 +52,13 @@ class StatsExportService {
   }
 
   Future<String> exportToCsv() async {
-    final stats = await _telemetry.getAllStats();
-    final buffer = StringBuffer();
-    buffer.writeln('Book ID,Total Minutes,Sessions,Avg Minutes,Mode,Last Read');
-    for (final s in stats.values) {
+    final titles = await _titles();
+    final buffer = StringBuffer()..writeln('Book ID,Title,Total Minutes,Sessions,Last Read');
+    for (final book in await _db.readingTimeDao.getBookStats()) {
+      final title = (titles[book.bookId] ?? '').replaceAll('"', '""');
       buffer.writeln(
-        '"${s.bookId}",${s.totalTime.inMinutes},${s.sessionsCount},'
-        '${s.avgSessionMinutes.toStringAsFixed(1)},${s.favoriteMode},'
-        '${s.lastRead.toIso8601String()}',
+        '"${book.bookId}","$title",${book.totalTime.inMinutes},${book.sessionsCount},'
+        '${book.lastRead.toIso8601String()}',
       );
     }
     return buffer.toString();
@@ -86,7 +89,5 @@ class StatsExportService {
 }
 
 final statsExportServiceProvider = Provider<StatsExportService>((ref) {
-  final db = ref.watch(databaseProvider);
-  final telemetry = ref.watch(readerTelemetryProvider);
-  return StatsExportService(db, telemetry);
+  return StatsExportService(ref.watch(databaseProvider));
 });

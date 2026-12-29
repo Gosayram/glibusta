@@ -8,6 +8,10 @@ final userCollectionsProvider = StreamProvider<List<Collection>>(
   (ref) => ref.watch(databaseProvider).collectionDao.watchAllCollections(),
 );
 
+final collectionBookCountsProvider = StreamProvider<Map<String, int>>(
+  (ref) => ref.watch(databaseProvider).collectionDao.watchBookCounts(),
+);
+
 final collectionProvider = FutureProvider.autoDispose.family<Collection?, String>((
   ref,
   collectionId,

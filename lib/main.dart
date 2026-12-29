@@ -6,8 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'app/app.dart';
 import 'core/bootstrap/app_bootstrap.dart';
 import 'core/bootstrap/app_provider_observer.dart';
-import 'core/logging/app_logger.dart';
-import 'core/telemetry/reader_telemetry.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,11 +21,6 @@ Future<void> main() async {
         // The HTTP layer has already tried every mirror. Riverpod's own retries hide the
         // error behind a loading screen for minutes; screens have a retry button.
         retry: (_, _) => null,
-        overrides: [
-          readerTelemetryProvider.overrideWithValue(
-            ReaderTelemetry(AppBootstrap.prefs, AppLogger()),
-          ),
-        ],
         observers: [AppProviderObserver()],
         child: const GlibustaApp(),
       ),

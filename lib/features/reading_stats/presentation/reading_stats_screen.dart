@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/stats_export_service.dart';
-import '../../../core/telemetry/reader_telemetry.dart' as telemetry;
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../home/presentation/reading_heatmap.dart';
 import '../../home/presentation/reading_stats_provider.dart';
@@ -194,7 +193,7 @@ class ReadingStatsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               bookStatsAsync.when(
-                data: (Map<String, telemetry.BookStats> bookStats) {
+                data: (bookStats) {
                   if (bookStats.isEmpty) {
                     return Card(
                       child: Padding(
@@ -218,14 +217,10 @@ class ReadingStatsScreen extends ConsumerWidget {
                     );
                   }
 
-                  final sorted = bookStats.entries.toList()
-                    ..sort((a, b) => b.value.totalTime.compareTo(a.value.totalTime));
-
                   return Card(
                     child: Column(
-                      children: sorted.take(10).map((MapEntry<String, telemetry.BookStats> entry) {
-                        final bookId = entry.key;
-                        final bs = entry.value;
+                      children: bookStats.take(10).map((bs) {
+                        final bookId = bs.bookId;
                         final minutes = bs.totalTime.inMinutes;
                         final hours = minutes ~/ 60;
                         final mins = minutes % 60;

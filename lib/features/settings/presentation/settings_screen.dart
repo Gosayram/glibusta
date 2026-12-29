@@ -332,6 +332,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final picker = BookFilePicker();
       final filePath = await picker.pickFile(['json']);
       if (filePath == null) return;
+      if (await File(filePath).length() > BackupService.maxFileBytes) {
+        unawaited(SmartDialog.showToast('Файл слишком большой для резервной копии'));
+        return;
+      }
 
       final db = ref.read(databaseProvider);
       final info = await PackageInfo.fromPlatform();

@@ -13,6 +13,23 @@ class CollectionDao extends DatabaseAccessor<AppDatabase> with _$CollectionDaoMi
 
   Stream<List<Collection>> watchAllCollections() => select(collections).watch();
 
+  /// How many books a collection shows: those in the trash do not count.
+  Stream<Map<String, int>> watchBookCounts() {
+    final count = bookCollections.bookId.count();
+    final query =
+        selectOnly(bookCollections).join([
+            innerJoin(savedBooks, savedBooks.id.equalsExp(bookCollections.bookId)),
+          ])
+          ..addColumns([bookCollections.collectionId, count])
+          ..where(savedBooks.deletedAt.isNull())
+          ..groupBy([bookCollections.collectionId]);
+    return query.watch().map(
+      (rows) => {
+        for (final row in rows) row.read(bookCollections.collectionId)!: row.read(count) ?? 0,
+      },
+    );
+  }
+
   Future<Collection?> getCollectionById(String id) async =>
       (select(collections)..where((t) => t.id.equals(id))).getSingleOrNull();
 
@@ -50,6 +67,12 @@ class CollectionDao extends DatabaseAccessor<AppDatabase> with _$CollectionDaoMi
       );
       await _syncBookIds(collectionId);
     });
+  }
+
+  Future<void> removeBookFromAll(String bookId) async {
+    for (final row in await getBookCollectionsForBook(bookId)) {
+      await removeBookFromCollection(bookId, row.collectionId);
+    }
   }
 
   Future<void> removeBookFromCollection(String bookId, String collectionId) {

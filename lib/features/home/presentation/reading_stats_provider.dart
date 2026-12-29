@@ -84,7 +84,8 @@ Future<ReadingStats> readingStats(Ref ref) async {
 
   final now = DateTime.now();
   final todayStart = DateTime(now.year, now.month, now.day);
-  final weekStart = todayStart.subtract(Duration(days: now.weekday - 1));
+  // Not a Duration: a day of a clock change is not 24 hours long.
+  final weekStart = DateTime(now.year, now.month, now.day - now.weekday + 1);
   final monthStart = DateTime(now.year, now.month);
 
   final allSessions = await db.bookDao.getSessionsForDateRange(
@@ -121,7 +122,7 @@ Future<ReadingStats> readingStats(Ref ref) async {
 
   final heatmapData = <DayReading>[];
   for (int i = 111; i >= 0; i--) {
-    final day = todayStart.subtract(Duration(days: i));
+    final day = DateTime(now.year, now.month, now.day - i);
     heatmapData.add(
       DayReading(
         date: day,

@@ -93,6 +93,7 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
                     ...userCollections.map(
                       (col) => _UserCollectionTile(
                         collection: col,
+                        bookCount: ref.watch(collectionBookCountsProvider).value?[col.id] ?? 0,
                         onDelete: () => _deleteCollection(col.id),
                         onRename: () => _showRenameDialog(col),
                       ),
@@ -292,11 +293,13 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
 
 class _UserCollectionTile extends StatelessWidget {
   final Collection collection;
+  final int bookCount;
   final VoidCallback onDelete;
   final VoidCallback onRename;
 
   const _UserCollectionTile({
     required this.collection,
+    required this.bookCount,
     required this.onDelete,
     required this.onRename,
   });
@@ -304,7 +307,6 @@ class _UserCollectionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bookCount = collection.bookIds.length;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),

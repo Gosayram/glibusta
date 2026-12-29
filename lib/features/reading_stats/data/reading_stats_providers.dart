@@ -1,14 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
-import '../../../core/telemetry/reader_telemetry.dart' as telemetry;
+import '../../../core/database/daos/reading_time_dao.dart';
 
-final bookStatsListProvider = FutureProvider.autoDispose<Map<String, telemetry.BookStats>>((
-  ref,
-) async {
-  final telemetryRepo = ref.watch(telemetry.readerTelemetryProvider);
-  return telemetryRepo.getAllStats();
-});
+final bookStatsListProvider = FutureProvider.autoDispose<List<BookStats>>(
+  (ref) => ref.watch(databaseProvider).readingTimeDao.getBookStats(),
+);
 
 final favoriteGenresProvider = FutureProvider.autoDispose<List<MapEntry<String, int>>>((ref) async {
   final db = ref.watch(databaseProvider);

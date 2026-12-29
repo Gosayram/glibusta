@@ -58,6 +58,9 @@ class BackupService {
   static bool _isKept(String key) =>
       _keptPreferences.contains(key) || key.startsWith('reader_typo_');
 
+  /// The copy is read whole: a wrong file must not take all the memory.
+  static const int maxFileBytes = 100 * 1024 * 1024;
+
   BackupService({required this.db, required this.appVersion});
 
   /// Replaced by the copy, like bookmarks and notes.
@@ -209,6 +212,8 @@ class BackupService {
         await _replace(db.quotes, quotesList.map(_quoteFromMap));
         await _replace(db.collections, collectionsList.map(_collectionFromMap));
         await _replace(db.textHighlights, highlightsList.map(_highlightFromMap));
+        // The old links point at collections that are gone, also when the new are empty.
+        if (collectionsList.isNotEmpty) await db.delete(db.bookCollections).go();
         // Rebuild bookCollections junction from collections.bookIds
         await _replace(db.bookCollections, [
           for (final collection in collectionsList.map(_collectionFromMap))

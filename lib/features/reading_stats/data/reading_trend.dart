@@ -44,15 +44,9 @@ List<ReadingTrendDay> buildReadingMinutesTrend({
   }
 
   final localEnd = endingAt.toLocal();
-  var day = DateTime(
-    localEnd.year,
-    localEnd.month,
-    localEnd.day,
-  ).subtract(Duration(days: period.days - 1));
-
-  return List<ReadingTrendDay>.generate(period.days, (_) {
-    final trendDay = ReadingTrendDay(date: day, minutes: minutesByDay[day] ?? 0);
-    day = day.add(const Duration(days: 1));
-    return trendDay;
+  // Not a Duration: a day of a clock change is not 24 hours long.
+  return List<ReadingTrendDay>.generate(period.days, (index) {
+    final day = DateTime(localEnd.year, localEnd.month, localEnd.day - period.days + 1 + index);
+    return ReadingTrendDay(date: day, minutes: minutesByDay[day] ?? 0);
   });
 }

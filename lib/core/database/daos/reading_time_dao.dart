@@ -6,7 +6,7 @@ import '../tables.dart';
 
 part 'reading_time_dao.g.dart';
 
-@DriftAccessor(tables: [ReadingTime])
+@DriftAccessor(tables: [ReadingTime, ReadingSessions])
 class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDaoMixin {
   ReadingTimeDao(super.attachedDatabase);
 
@@ -249,6 +249,36 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
     return hourlySeconds;
   }
 
+  /// Books by the time spent on them, the most read first.
+  Future<List<BookStats>> getBookStats() async {
+    final sessions = readingSessions.id.count();
+    final sessionRows =
+        await (selectOnly(readingSessions)
+              ..addColumns([readingSessions.bookId, sessions])
+              ..groupBy([readingSessions.bookId]))
+            .get();
+    final counts = {
+      for (final row in sessionRows) row.read(readingSessions.bookId)!: row.read(sessions) ?? 0,
+    };
+    final seconds = readingTime.readingTimeSeconds.sum();
+    final last = readingTime.date.max();
+    final rows =
+        await (selectOnly(readingTime)
+              ..addColumns([readingTime.bookId, seconds, last])
+              ..groupBy([readingTime.bookId], having: seconds.isBiggerThanValue(0))
+              ..orderBy([OrderingTerm.desc(seconds)]))
+            .get();
+    return [
+      for (final row in rows)
+        BookStats(
+          bookId: row.read(readingTime.bookId)!,
+          totalTime: Duration(seconds: row.read(seconds) ?? 0),
+          sessionsCount: counts[row.read(readingTime.bookId)] ?? 0,
+          lastRead: row.read(last)!,
+        ),
+    ];
+  }
+
   Future<List<ReadingTimeRow>> getTopBooksByReadingTime({int limit = 10}) async {
     final query = readingTime.readingTimeSeconds;
     final results =
@@ -266,6 +296,20 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
       );
     }).toList();
   }
+}
+
+class BookStats {
+  const BookStats({
+    required this.bookId,
+    required this.totalTime,
+    required this.sessionsCount,
+    required this.lastRead,
+  });
+
+  final String bookId;
+  final Duration totalTime;
+  final int sessionsCount;
+  final DateTime lastRead;
 }
 
 class ReadingTimeRow {
