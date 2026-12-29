@@ -1,6 +1,8 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import '../../../core/database/full_text_search.dart';
 import '../../../core/logging/app_logger.dart';
@@ -85,6 +87,20 @@ final class ReaderCacheService {
     }
   }
 
+  /// Straight between objects and bytes, without a string of the whole chapter.
+  static final _jsonBytes = json.fuse(utf8);
+
+  /// Outside the UI thread: chapters and embedded covers take megabytes.
+  static Future<List<List<int>>> _encodeBook(NormalizedBook book) => Isolate.run(
+    () => [
+      _jsonBytes.encode(book.toMetadata().toJson()),
+      for (final chapter in book.chapters) _jsonBytes.encode(chapter.toJson()),
+    ],
+  );
+
+  static Future<T> _decode<T>(Uint8List bytes, T Function(Map<String, dynamic>) fromJson) =>
+      Isolate.run(() => fromJson(_jsonBytes.decode(bytes)! as Map<String, dynamic>));
+
   File _getMetadataFile(Directory bookDir) => File('${bookDir.path}/meta.json');
 
   File _getManifestFile(Directory bookDir) => File('${bookDir.path}/manifest.json');
@@ -92,15 +108,15 @@ final class ReaderCacheService {
   File _getChapterFile(Directory bookDir, int index) => File('${bookDir.path}/ch_$index.json');
 
   Future<void> _writeJsonAtomically(File target, Object? value) async {
-    await _writeTextAtomically(target, jsonEncode(value));
+    await _writeAtomically(target, _jsonBytes.encode(value));
   }
 
-  Future<void> _writeTextAtomically(File target, String contents) async {
+  Future<void> _writeAtomically(File target, List<int> contents) async {
     final tmp = File(
       '${target.path}.${DateTime.now().microsecondsSinceEpoch}.${_temporaryFileSequence++}.tmp',
     );
     try {
-      await tmp.writeAsString(contents, flush: true);
+      await tmp.writeAsBytes(contents, flush: true);
       await tmp.rename(target.path);
     } finally {
       try {
@@ -119,10 +135,7 @@ final class ReaderCacheService {
       if (!await bookDir.exists()) return null;
       final metaFile = _getMetadataFile(bookDir);
       if (!await metaFile.exists()) return null;
-      final json = await metaFile.readAsString();
-      return NormalizedBookMetadata.fromJson(
-        jsonDecode(json) as Map<String, dynamic>,
-      );
+      return await _decode(await metaFile.readAsBytes(), NormalizedBookMetadata.fromJson);
     } on Object catch (e) {
       _logger.warning(
         'Failed to read cached metadata: $e',
@@ -155,7 +168,7 @@ final class ReaderCacheService {
       if (!await bookDir.exists()) return null;
       final chapterFile = _getChapterFile(bookDir, index);
       if (!await chapterFile.exists()) return null;
-      final json = await chapterFile.readAsString();
+      final json = await chapterFile.readAsBytes();
       final expectedChecksum = await _getChapterChecksum(bookId, bookDir, index);
       if (expectedChecksum != null && await _chapterChecksum(json) != expectedChecksum) {
         _logger.warning(
@@ -164,7 +177,7 @@ final class ReaderCacheService {
         );
         return null;
       }
-      final chapter = ReaderChapter.fromJson(jsonDecode(json) as Map<String, dynamic>);
+      final chapter = await _decode(json, ReaderChapter.fromJson);
       if (chapter.index != index) {
         _logger.warning(
           'Cached chapter $index for $bookId has mismatched chapter index ${chapter.index}',
@@ -379,12 +392,13 @@ final class ReaderCacheService {
     final bookDir = await getBookDir(bookId);
     final metaFile = _getMetadataFile(bookDir);
     final source = await _fingerprintProvider(bookId);
-    await _writeJsonAtomically(metaFile, book.toMetadata().toJson());
+    final [metaJson, ...chapterJsons] = await _encodeBook(book);
+    await _writeAtomically(metaFile, metaJson);
     final chapterChecksums = <String, String>{};
-    for (final chapter in book.chapters) {
+    for (final (i, chapter) in book.chapters.indexed) {
       final chapterFile = _getChapterFile(bookDir, chapter.index);
-      final chapterJson = jsonEncode(chapter.toJson());
-      await _writeTextAtomically(chapterFile, chapterJson);
+      final chapterJson = chapterJsons[i];
+      await _writeAtomically(chapterFile, chapterJson);
       chapterChecksums['${chapter.index}'] = await _chapterChecksum(chapterJson);
     }
     await _writeJsonAtomically(
@@ -425,8 +439,7 @@ final class ReaderCacheService {
     return parsedChecksums['$index'];
   }
 
-  static Future<String> _chapterChecksum(String json) async =>
-      rust_api.sha256Hash(bytes: utf8.encode(json));
+  static Future<String> _chapterChecksum(List<int> json) => rust_api.sha256Hash(bytes: json);
 
   Future<void> _indexFtsContent(String bookId, NormalizedBook book) async {
     if (_ftsService == null) return;
