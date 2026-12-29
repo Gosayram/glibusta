@@ -1338,7 +1338,7 @@ final class ReaderController {
 
   void _startHideTimer() {
     _hideTimer?.cancel();
-    if (_autoHideSuspended) return;
+    if (_disposed || _autoHideSuspended) return;
     final delay = _ref.read(readerSettingsProvider).autoHideDelay;
     if (delay <= 0) return;
     _hideTimer = Timer(Duration(seconds: delay), () {
@@ -1346,6 +1346,13 @@ final class ReaderController {
         _updateState(_state.copyWith(uiVisible: false));
       }
     });
+  }
+
+  /// A finger on the panels keeps them: they count the time from the last touch.
+  void holdUi() => _hideTimer?.cancel();
+
+  void releaseUi() {
+    if (_state.uiVisible && !_state.isBottomSheetOpen) _startHideTimer();
   }
 
   void onBottomSheetOpen() {

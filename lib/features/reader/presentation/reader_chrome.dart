@@ -289,6 +289,8 @@ class ReaderBottomBar extends StatelessWidget {
     this.chapterTitleAt,
     this.onJumpToProgress,
     this.onModeChanged,
+    this.onMenuOpen,
+    this.onMenuClose,
     this.checkpoints = const [],
     this.onCheckpointForward,
     this.onCheckpointBack,
@@ -313,6 +315,8 @@ class ReaderBottomBar extends StatelessWidget {
   final String Function(int chapterIndex)? chapterTitleAt;
   final ValueChanged<double>? onJumpToProgress;
   final ValueChanged<ReaderMode>? onModeChanged;
+  final VoidCallback? onMenuOpen;
+  final VoidCallback? onMenuClose;
   final List<double> checkpoints;
   final VoidCallback? onCheckpointForward;
   final VoidCallback? onCheckpointBack;
@@ -521,6 +525,8 @@ class ReaderBottomBar extends StatelessWidget {
         if (onModeChanged case final onChanged?)
           Expanded(
             child: MenuAnchor(
+              onOpen: onMenuOpen,
+              onClose: onMenuClose,
               builder: (_, menu, _) => Row(
                 children: [
                   action(

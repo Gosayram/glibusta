@@ -1032,63 +1032,70 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   child: AnimatedOpacity(
                     opacity: readerState.uiVisible ? 1.0 : 0.0,
                     duration: dur,
-                    child: ReaderTopBar(
-                      settings: settings,
-                      colors: _chromeColors(settings),
-                      bookTitle: readerState.metadata?.title ?? '',
-                      bookAuthor: readerState.metadata?.authors.join(', '),
-                      coverUrl: readerState.metadata?.coverUrl,
-                      isBookmarked: (ref.watch(bookmarksStreamProvider(widget.bookId)).value ?? [])
-                          .any(_ctrl.isBookmarkHere),
-                      hasLinkBack: _ctrl.hasLinkBack,
-                      hasLinkForward: _ctrl.hasLinkForward,
-                      onBack: _goBack,
-                      onLinkForward: _ctrl.forwardLinkPosition,
-                      onSearch: _ctrl.toggleSearch,
-                      onAutoScroll: settings.mode == ReaderMode.continuous
-                          ? _ctrl.startAutoScroll
-                          : null,
-                      onBookmark: () => _ctrl.toggleBookmark(),
-                      onBookInfo: () => _showBookStats(context, readerState),
-                      onKaraoke: () {
-                        final chapter =
-                            readerState.loadedChapters[readerState.currentPosition.chapterIndex];
-                        if (chapter?.smilEntries != null && chapter!.smilEntries!.isNotEmpty) {
-                          unawaited(_startKaraoke(context, readerState, chapter));
-                        } else {
-                          _showKaraokeUnavailable(context);
-                        }
-                      },
-                      onFontIncrease: () {
-                        final newSize = (settings.fontSize + 1.0).clamp(
-                          minReaderFontSize,
-                          maxReaderFontSize,
-                        );
-                        ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
-                      },
-                      onFontDecrease: () {
-                        final newSize = (settings.fontSize - 1.0).clamp(
-                          minReaderFontSize,
-                          maxReaderFontSize,
-                        );
-                        ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
-                      },
-                      onCycleTheme: () {
-                        const cycle = [
-                          ReaderTheme.light,
-                          ReaderTheme.sepia,
-                          ReaderTheme.dark,
-                          ReaderTheme.oled,
-                          ReaderTheme.bedtime,
-                          ReaderTheme.paper,
-                          ReaderTheme.blackOnWhite,
-                          ReaderTheme.whiteOnBlack,
-                          ReaderTheme.yellowOnBlack,
-                        ];
-                        final idx = cycle.indexOf(ref.read(readerSettingsProvider).theme);
-                        final next = cycle[(idx + 1) % cycle.length];
-                        ref.read(readerSettingsProvider.notifier).updateTheme(next);
-                      },
+                    child: Listener(
+                      onPointerDown: (_) => _ctrl.holdUi(),
+                      onPointerUp: (_) => _ctrl.releaseUi(),
+                      onPointerCancel: (_) => _ctrl.releaseUi(),
+                      child: ReaderTopBar(
+                        settings: settings,
+                        colors: _chromeColors(settings),
+                        bookTitle: readerState.metadata?.title ?? '',
+                        bookAuthor: readerState.metadata?.authors.join(', '),
+                        coverUrl: readerState.metadata?.coverUrl,
+                        isBookmarked:
+                            (ref.watch(bookmarksStreamProvider(widget.bookId)).value ?? []).any(
+                              _ctrl.isBookmarkHere,
+                            ),
+                        hasLinkBack: _ctrl.hasLinkBack,
+                        hasLinkForward: _ctrl.hasLinkForward,
+                        onBack: _goBack,
+                        onLinkForward: _ctrl.forwardLinkPosition,
+                        onSearch: _ctrl.toggleSearch,
+                        onAutoScroll: settings.mode == ReaderMode.continuous
+                            ? _ctrl.startAutoScroll
+                            : null,
+                        onBookmark: () => _ctrl.toggleBookmark(),
+                        onBookInfo: () => _showBookStats(context, readerState),
+                        onKaraoke: () {
+                          final chapter =
+                              readerState.loadedChapters[readerState.currentPosition.chapterIndex];
+                          if (chapter?.smilEntries != null && chapter!.smilEntries!.isNotEmpty) {
+                            unawaited(_startKaraoke(context, readerState, chapter));
+                          } else {
+                            _showKaraokeUnavailable(context);
+                          }
+                        },
+                        onFontIncrease: () {
+                          final newSize = (settings.fontSize + 1.0).clamp(
+                            minReaderFontSize,
+                            maxReaderFontSize,
+                          );
+                          ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
+                        },
+                        onFontDecrease: () {
+                          final newSize = (settings.fontSize - 1.0).clamp(
+                            minReaderFontSize,
+                            maxReaderFontSize,
+                          );
+                          ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
+                        },
+                        onCycleTheme: () {
+                          const cycle = [
+                            ReaderTheme.light,
+                            ReaderTheme.sepia,
+                            ReaderTheme.dark,
+                            ReaderTheme.oled,
+                            ReaderTheme.bedtime,
+                            ReaderTheme.paper,
+                            ReaderTheme.blackOnWhite,
+                            ReaderTheme.whiteOnBlack,
+                            ReaderTheme.yellowOnBlack,
+                          ];
+                          final idx = cycle.indexOf(ref.read(readerSettingsProvider).theme);
+                          final next = cycle[(idx + 1) % cycle.length];
+                          ref.read(readerSettingsProvider.notifier).updateTheme(next);
+                        },
+                      ),
                     ),
                   ),
                 );
@@ -1112,50 +1119,57 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   child: AnimatedOpacity(
                     opacity: readerState.uiVisible ? 1.0 : 0.0,
                     duration: dur,
-                    child: ReaderBottomBar(
-                      settings: settings,
-                      colors: _chromeColors(settings),
-                      currentChapterIndex: readerState.currentPosition.chapterIndex,
-                      totalChapters: readerState.chapterCount,
-                      scrollProgress: readerState.scrollProgress,
-                      estimatedMinutesLeft: readerState.estimatedMinutesLeft,
-                      estimatedChapterMinutesLeft: readerState.estimatedChapterMinutesLeft,
-                      chapterTitle: readerState.chapterTitle(
-                        readerState.currentPosition.chapterIndex,
+                    child: Listener(
+                      onPointerDown: (_) => _ctrl.holdUi(),
+                      onPointerUp: (_) => _ctrl.releaseUi(),
+                      onPointerCancel: (_) => _ctrl.releaseUi(),
+                      child: ReaderBottomBar(
+                        settings: settings,
+                        colors: _chromeColors(settings),
+                        currentChapterIndex: readerState.currentPosition.chapterIndex,
+                        totalChapters: readerState.chapterCount,
+                        scrollProgress: readerState.scrollProgress,
+                        estimatedMinutesLeft: readerState.estimatedMinutesLeft,
+                        estimatedChapterMinutesLeft: readerState.estimatedChapterMinutesLeft,
+                        chapterTitle: readerState.chapterTitle(
+                          readerState.currentPosition.chapterIndex,
+                        ),
+                        chapterTitleAt: readerState.chapterTitle,
+                        onToc: readerState.metadata != null
+                            ? () {
+                                _ctrl.saveCheckpoint();
+                                _showToc(readerState);
+                              }
+                            : null,
+                        onAppearance: () => _showQuickSettings(),
+                        onPrevPage: isFocusMode ? null : _goToPreviousPage,
+                        onNextPage: isFocusMode ? null : _goToNextPage,
+                        onJumpToProgress: _ctrl.jumpToProgress,
+                        onMenuOpen: _ctrl.onBottomSheetOpen,
+                        onMenuClose: _ctrl.onBottomSheetClose,
+                        onModeChanged: (mode) {
+                          _ctrl.stopAutoScroll();
+                          ref.read(readerSettingsProvider.notifier).updateMode(mode);
+                        },
+                        checkpoints: readerState.checkpoints,
+                        onCheckpointForward: _ctrl.hasCheckpointAhead
+                            ? () => _ctrl.navigateToNearestCheckpoint(forward: true)
+                            : null,
+                        onCheckpointBack: _ctrl.hasCheckpointBehind
+                            ? () => _ctrl.navigateToNearestCheckpoint(forward: false)
+                            : null,
+                        onPrevChapter: readerState.currentPosition.chapterIndex > 0
+                            ? () => _ctrl.navigateToAdjacentChapter(
+                                direction: TwoFingerChapterDirection.previous,
+                              )
+                            : null,
+                        onNextChapter:
+                            readerState.currentPosition.chapterIndex < readerState.chapterCount - 1
+                            ? () => _ctrl.navigateToAdjacentChapter(
+                                direction: TwoFingerChapterDirection.next,
+                              )
+                            : null,
                       ),
-                      chapterTitleAt: readerState.chapterTitle,
-                      onToc: readerState.metadata != null
-                          ? () {
-                              _ctrl.saveCheckpoint();
-                              _showToc(readerState);
-                            }
-                          : null,
-                      onAppearance: () => _showQuickSettings(),
-                      onPrevPage: isFocusMode ? null : _goToPreviousPage,
-                      onNextPage: isFocusMode ? null : _goToNextPage,
-                      onJumpToProgress: _ctrl.jumpToProgress,
-                      onModeChanged: (mode) {
-                        _ctrl.stopAutoScroll();
-                        ref.read(readerSettingsProvider.notifier).updateMode(mode);
-                      },
-                      checkpoints: readerState.checkpoints,
-                      onCheckpointForward: _ctrl.hasCheckpointAhead
-                          ? () => _ctrl.navigateToNearestCheckpoint(forward: true)
-                          : null,
-                      onCheckpointBack: _ctrl.hasCheckpointBehind
-                          ? () => _ctrl.navigateToNearestCheckpoint(forward: false)
-                          : null,
-                      onPrevChapter: readerState.currentPosition.chapterIndex > 0
-                          ? () => _ctrl.navigateToAdjacentChapter(
-                              direction: TwoFingerChapterDirection.previous,
-                            )
-                          : null,
-                      onNextChapter:
-                          readerState.currentPosition.chapterIndex < readerState.chapterCount - 1
-                          ? () => _ctrl.navigateToAdjacentChapter(
-                              direction: TwoFingerChapterDirection.next,
-                            )
-                          : null,
                     ),
                   ),
                 );

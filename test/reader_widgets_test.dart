@@ -903,6 +903,47 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('the open menu of modes keeps the panel on the screen', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db)),
+            readerSettingsProvider.overrideWith(
+              () => _TestReaderSettingsNotifier(const ReaderSettings()),
+            ),
+          ],
+          child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      double opacity() => tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(
+                  of: find.byType(ReaderBottomBar),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(opacity(), 1);
+
+      await tester.tap(find.text('Страницы'));
+      await tester.pump(const Duration(seconds: 10));
+      expect(find.text('Фокус'), findsOneWidget);
+      expect(opacity(), 1);
+
+      await tester.tap(find.text('Страницы').last);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      expect(opacity(), 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('Back restores the position before an in-chapter footnote link', (tester) async {
       const chapter = ReaderChapter(
         index: 0,
