@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,13 @@ import '../../features/library/presentation/library_screen.dart';
 import '../models/book.dart';
 import 'adaptive_panel.dart';
 import 'book_cover_image.dart';
+
+/// Widest book card in a grid: grows with the font so that titles keep whole words,
+/// but a phone still shows two cards in a row.
+double bookCardExtent(BuildContext context, double extent) => math.max(
+  extent,
+  math.min(MediaQuery.textScalerOf(context).scale(extent), MediaQuery.sizeOf(context).width / 2),
+);
 
 class BookCard extends StatefulWidget {
   final Book book;

@@ -45,18 +45,19 @@ part 'library_screen.g.dart';
 
 const _pageSize = 50;
 
-const _gridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
-  maxCrossAxisExtent: 200,
+SliverGridDelegate _gridDelegate(BuildContext context) => SliverGridDelegateWithMaxCrossAxisExtent(
+  maxCrossAxisExtent: bookCardExtent(context, 200),
   mainAxisSpacing: 20,
   crossAxisSpacing: 16,
   childAspectRatio: 0.54,
 );
-const _compactGridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
-  maxCrossAxisExtent: 130,
-  mainAxisSpacing: 16,
-  crossAxisSpacing: 12,
-  childAspectRatio: 0.48,
-);
+SliverGridDelegate _compactGridDelegate(BuildContext context) =>
+    SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: bookCardExtent(context, 130),
+      mainAxisSpacing: 16,
+      crossAxisSpacing: 12,
+      childAspectRatio: 0.48,
+    );
 
 @riverpod
 Future<List<Book>> libraryBooks(Ref ref) async {
@@ -310,7 +311,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return Skeletonizer.zone(
         child: GridView.builder(
           padding: const EdgeInsets.all(16),
-          gridDelegate: _gridDelegate,
+          gridDelegate: _gridDelegate(context),
           itemCount: 6,
           itemBuilder: (_, _) => const BookCardSkeleton(),
         ),
@@ -1422,7 +1423,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
 
     return SliverGrid.builder(
-      gridDelegate: viewMode == LibraryViewMode.compact ? _compactGridDelegate : _gridDelegate,
+      gridDelegate: viewMode == LibraryViewMode.compact
+          ? _compactGridDelegate(context)
+          : _gridDelegate(context),
       itemCount: books.length,
       itemBuilder: (context, index) {
         final book = books[index];

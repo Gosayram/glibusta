@@ -46,8 +46,8 @@ class _CollectionBooks extends ConsumerWidget {
         if (items.isEmpty) return const Center(child: Text('В коллекции пока нет книг'));
         return GridView.builder(
           padding: const EdgeInsets.all(16),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 180,
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: bookCardExtent(context, 180),
             mainAxisSpacing: 12,
             crossAxisSpacing: 12,
             childAspectRatio: .58,

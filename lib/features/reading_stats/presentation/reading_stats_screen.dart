@@ -314,12 +314,15 @@ class _SummaryCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String time(int minutes) => minutes == 0 ? '—' : _formatMinutes(minutes);
-    Widget row(Widget left, Widget right) => Row(
-      spacing: 12,
-      children: [
-        Expanded(child: left),
-        Expanded(child: right),
-      ],
+    Widget row(Widget left, Widget right) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Expanded(child: left),
+          Expanded(child: right),
+        ],
+      ),
     );
 
     return Column(

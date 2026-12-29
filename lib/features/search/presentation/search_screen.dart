@@ -664,7 +664,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: context.isExpanded ? 220 : 180,
+              maxCrossAxisExtent: bookCardExtent(context, context.isExpanded ? 220 : 180),
               mainAxisSpacing: 20,
               crossAxisSpacing: 16,
               childAspectRatio: 0.54,

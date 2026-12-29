@@ -34,7 +34,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final textScaler = MediaQuery.textScalerOf(context);
     final crossAxisCount = screenWidth < 600
-        ? (textScaler.scale(10) > 13 ? 1 : 2)
+        ? (textScaler.scale(10) >= 13 ? 1 : 2)
         : screenWidth < 900
         ? 3
         : 4;
