@@ -29,6 +29,41 @@ static ALT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?i)\balt\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))"#).unwrap()
 });
 
+const CONTAINERS: [&str; 13] = [
+    "div", "section", "article", "header", "footer", "figure", "ul", "ol", "dl", "table", "tbody",
+    "thead", "tr",
+];
+
+fn starts_with_ignore_case(chars: &[char], prefix: &str) -> bool {
+    chars.len() >= prefix.len()
+        && prefix
+            .chars()
+            .zip(chars)
+            .all(|(expected, ch)| ch.eq_ignore_ascii_case(&expected))
+}
+
+/// Characters up to `</p>`, the next block or the end of its container.
+fn paragraph_length(chars: &[char]) -> usize {
+    (0..chars.len())
+        .find(|&i| {
+            chars[i] == '<'
+                && ([
+                    "</p>",
+                    "<p>",
+                    "<p ",
+                    "<div",
+                    "</div",
+                    "<blockquote",
+                    "</blockquote",
+                ]
+                .iter()
+                .any(|tag| starts_with_ignore_case(&chars[i..], tag))
+                    || (starts_with_ignore_case(&chars[i..], "<h")
+                        && chars.get(i + 2).is_some_and(char::is_ascii_digit)))
+        })
+        .unwrap_or(chars.len())
+}
+
 enum MobiHtmlChunk {
     Text(String),
     Image { recindex: u32, alt: Option<String> },
@@ -407,7 +442,15 @@ impl MobiHtmlParser {
                 let is_closing = tag.len() > 1 && chars[i + 1] == '/';
                 let is_self_closing = tag.ends_with("/>") || self.void_elements.contains(name);
 
-                if !is_closing && !is_self_closing && self.block_elements.contains(name) {
+                // A container is not a block: its blocks are read one by one.
+                if CONTAINERS.contains(&name) {
+                    let s = buf.trim().to_string();
+                    if !s.is_empty() {
+                        result.push(s);
+                    }
+                    buf.clear();
+                    i = tag_end + 1;
+                } else if !is_closing && !is_self_closing && self.block_elements.contains(name) {
                     if !buf.is_empty() {
                         let s = buf.trim().to_string();
                         if !s.is_empty() {
@@ -418,11 +461,21 @@ impl MobiHtmlParser {
                     buf.push_str(&tag);
                     i = tag_end + 1;
                     let close_tag: Vec<char> = format!("</{}>", name).chars().collect();
-                    if let Some(close_idx) = chars[i..].windows(close_tag.len()).position(|w| {
-                        w.iter()
-                            .zip(&close_tag)
-                            .all(|(a, b)| a.eq_ignore_ascii_case(b))
-                    }) {
+                    if name == "p" {
+                        // It may be left open, then the next block ends it.
+                        let length = paragraph_length(&chars[i..]);
+                        buf.extend(&chars[i..i + length]);
+                        i += length;
+                        if starts_with_ignore_case(&chars[i..], "</p>") {
+                            i += close_tag.len();
+                        }
+                    } else if let Some(close_idx) =
+                        chars[i..].windows(close_tag.len()).position(|w| {
+                            w.iter()
+                                .zip(&close_tag)
+                                .all(|(a, b)| a.eq_ignore_ascii_case(b))
+                        })
+                    {
                         let inner: String = chars[i..i + close_idx].iter().collect();
                         buf.push_str(&inner);
                         i = i + close_idx + close_tag.len();
@@ -435,52 +488,6 @@ impl MobiHtmlParser {
                 } else if name == "br" || name == "br/" {
                     buf.push('\n');
                     i = tag_end + 1;
-                } else if name == "p" && !is_closing {
-                    if !buf.is_empty() {
-                        let s = buf.trim().to_string();
-                        if !s.is_empty() {
-                            result.push(s);
-                        }
-                        buf.clear();
-                    }
-                    buf.push_str(&tag);
-                    i = tag_end + 1;
-                    if let Some(close_idx) = chars[i..].windows(4).position(|w| {
-                        w[0] == '<' && w[1] == '/' && w[3] == '>' && w[2].eq_ignore_ascii_case(&'p')
-                    }) {
-                        let inner: String = chars[i..i + close_idx].iter().collect();
-                        buf.push_str(&inner);
-                        i = i + close_idx + 4;
-                    }
-                    let s = buf.trim().to_string();
-                    if !s.is_empty() {
-                        result.push(s);
-                    }
-                    buf.clear();
-                } else if name == "div" && !is_closing {
-                    if !buf.is_empty() {
-                        let s = buf.trim().to_string();
-                        if !s.is_empty() {
-                            result.push(s);
-                        }
-                        buf.clear();
-                    }
-                    if let Some(close_idx) = chars[i..].windows(6).position(|w| {
-                        w[0] == '<'
-                            && w[1] == '/'
-                            && w[5] == '>'
-                            && w[2].eq_ignore_ascii_case(&'d')
-                            && w[3].eq_ignore_ascii_case(&'i')
-                            && w[4].eq_ignore_ascii_case(&'v')
-                    }) {
-                        let inner: String = chars[i..i + close_idx].iter().collect();
-                        let sub_chunks = self.split_into_block_chunks(&inner);
-                        result.extend(sub_chunks);
-                        i = i + close_idx + 6;
-                    } else {
-                        buf.push_str(&tag);
-                        i = tag_end + 1;
-                    }
                 } else {
                     buf.push_str(&tag);
                     i = tag_end + 1;
@@ -799,5 +806,18 @@ mod tests {
 
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0].text, "Next page");
+    }
+
+    #[test]
+    fn reads_the_blocks_of_a_container_one_by_one() {
+        let blocks = MobiHtmlParser::new().parse(
+            "<html><body><div><h1>Chapter 1</h1><div><p>One.</p><p>Two<p>Three</div>Tail</div><ul><li>a</li><li>b</li></ul></body></html>",
+        );
+        let texts: Vec<&str> = blocks.iter().map(|block| block.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Chapter 1", "One.", "Two", "Three", "Tail", "a", "b"]
+        );
+        assert_eq!(blocks[0].heading_level, Some(1));
     }
 }

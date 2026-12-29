@@ -26,7 +26,7 @@ pub(crate) use html_parser::MobiHtmlParser;
 pub(crate) static TAG_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
 
 static AUTHORS_SPLIT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"(?i)\s*(?:;|,|and|&)\s*"#).unwrap());
+    LazyLock::new(|| Regex::new(r#"(?i)\s*(?:;|,|\band\b|&)\s*"#).unwrap());
 
 const MAX_TOTAL_TEXT_BYTES: usize = 32 * 1024 * 1024;
 const PALMDOC_LOGICAL_RECORD_BYTES: usize = 4096;
@@ -972,5 +972,13 @@ mod tests {
         let reader = BinaryReader::new(&[]);
 
         assert!(reader.u16be(usize::MAX).is_err());
+    }
+
+    #[test]
+    fn splits_authors_by_the_word_and_only() {
+        assert_eq!(
+            super::split_authors(Some("Andrzej Sapkowski and Jane Sand")),
+            ["Andrzej Sapkowski", "Jane Sand"]
+        );
     }
 }
