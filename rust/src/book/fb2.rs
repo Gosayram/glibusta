@@ -177,7 +177,8 @@ fn parse_fb2_xml(
     // CRT-1.13: FB2 footnotes parsing
     let mut in_notes_body = false;
     let mut note_section_depth = 0_usize;
-    let mut current_note_id: Option<String> = None;
+    // Depth, id and start of the text of each note that is not closed yet.
+    let mut open_notes: Vec<(usize, String, usize)> = Vec::new();
     let mut current_note_text = String::new();
     let mut footnotes: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut current_note_ref: Option<String> = None;
@@ -329,10 +330,19 @@ fn parse_fb2_xml(
                     b"section" if in_body => {
                         if in_notes_body {
                             if note_section_depth == 0 {
-                                current_note_id = get_xml_attr(e, b"id");
                                 current_note_text.clear();
                             }
                             note_section_depth = note_section_depth.saturating_add(1);
+                            // Notes may lie in a section of their own.
+                            if note_section_depth <= MAX_FB2_SECTION_DEPTH {
+                                if let Some(id) = get_xml_attr(e, b"id") {
+                                    open_notes.push((
+                                        note_section_depth,
+                                        id,
+                                        current_note_text.len(),
+                                    ));
+                                }
+                            }
                         } else {
                             if language.is_none() {
                                 language = get_xml_attr(e, b"xml:lang");
@@ -766,6 +776,7 @@ fn parse_fb2_xml(
                         in_body = false;
                         in_notes_body = false;
                         note_section_depth = 0;
+                        open_notes.clear();
                     }
                     b"td" | b"th" if in_table_cell => {
                         current_table_row.push(
@@ -814,17 +825,15 @@ fn parse_fb2_xml(
                     }
                     b"section" => {
                         if in_notes_body {
-                            note_section_depth = note_section_depth.saturating_sub(1);
-                            if note_section_depth == 0 {
-                                if let Some(ref id) = current_note_id {
-                                    let text = tidy_lines(&current_note_text);
-                                    if !text.is_empty() {
-                                        footnotes.insert(id.clone(), text);
-                                    }
+                            if let Some((_, id, start)) =
+                                open_notes.pop_if(|note| note.0 == note_section_depth)
+                            {
+                                let text = tidy_lines(&current_note_text[start..]);
+                                if !text.is_empty() {
+                                    footnotes.insert(id, text);
                                 }
-                                current_note_id = None;
-                                current_note_text.clear();
                             }
+                            note_section_depth = note_section_depth.saturating_sub(1);
                         } else {
                             if section_depth > 0 {
                                 section_depth -= 1;
@@ -1150,7 +1159,7 @@ fn parse_fb2_xml(
                         block_index += 1;
                         in_image = false;
                     }
-                    b"strong" if in_p => {
+                    b"strong" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1166,7 +1175,7 @@ fn parse_fb2_xml(
                         current_span_bold_depth = current_span_bold_depth.saturating_sub(1);
                         current_span_bold = current_span_bold_depth > 0;
                     }
-                    b"emphasis" if in_p => {
+                    b"emphasis" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1197,7 +1206,7 @@ fn parse_fb2_xml(
                         );
                         current_span_href = None;
                     }
-                    b"sup" if in_p => {
+                    b"sup" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1214,7 +1223,7 @@ fn parse_fb2_xml(
                             current_span_superscript_depth.saturating_sub(1);
                         current_span_superscript = current_span_superscript_depth > 0;
                     }
-                    b"sub" if in_p => {
+                    b"sub" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1231,7 +1240,7 @@ fn parse_fb2_xml(
                             current_span_subscript_depth.saturating_sub(1);
                         current_span_subscript = current_span_subscript_depth > 0;
                     }
-                    b"strikethrough" if in_p => {
+                    b"strikethrough" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1248,7 +1257,7 @@ fn parse_fb2_xml(
                             current_span_strikethrough_depth.saturating_sub(1);
                         current_span_strikethrough = current_span_strikethrough_depth > 0;
                     }
-                    b"code" if in_p => {
+                    b"code" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1264,7 +1273,7 @@ fn parse_fb2_xml(
                         current_span_code_depth = current_span_code_depth.saturating_sub(1);
                         current_span_code = current_span_code_depth > 0;
                     }
-                    b"style" if in_p => {
+                    b"style" if in_p || in_subtitle => {
                         flush_rich_span(
                             &mut current_rich_spans,
                             &mut current_span_text,
@@ -1544,7 +1553,8 @@ fn append_binary_data(buffer: &mut String, data: &str) -> Result<()> {
             MAX_IMAGE_SIZE / 1024 / 1024
         );
     }
-    buffer.push_str(data);
+    // Books wrap the lines of a picture, a data link has none.
+    buffer.extend(data.split_ascii_whitespace());
     Ok(())
 }
 
@@ -1670,6 +1680,10 @@ fn detect_fb2_encoding(bytes: &[u8]) -> String {
                             // replacement characters. Use the same statistical fallback as a
                             // missing/unknown declaration instead of assuming Cyrillic.
                             return crate::book::encoding::detect_encoding(bytes).to_string();
+                        }
+                        // A file saved again as UTF-8 often keeps its old declaration.
+                        if !bytes.is_ascii() && std::str::from_utf8(bytes).is_ok() {
+                            return "utf-8".to_string();
                         }
                         return label.to_lowercase();
                     }
@@ -2504,6 +2518,37 @@ mod tests {
                 .and_then(|metadata| metadata["footnotes"]["n1"].as_str()),
             Some("Footnote text")
         );
+    }
+
+    #[test]
+    fn reads_nested_notes_wrapped_pictures_and_formatted_subtitles() {
+        let xml = r##"<?xml version="1.0" encoding="windows-1251"?>
+            <FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description/>
+            <body><section>
+              <subtitle><emphasis>* * *</emphasis></subtitle>
+              <p>Обычный текст</p><image l:href="#pic"/>
+            </section></body>
+            <body name="notes"><section id="all"><title><p>Примечания</p></title>
+              <section id="n1"><p>Первая</p></section>
+              <section id="n2"><p>Вторая</p></section>
+            </section></body>
+            <binary id="pic" content-type="image/png">iVBO
+              Rw0K
+              Ggo=</binary></FictionBook>"##;
+        // The declaration is false: the bytes are UTF-8.
+        let book = parse_fb2(xml.as_bytes(), None).unwrap();
+
+        let blocks = &book.chapters[0].blocks;
+        let text = blocks.iter().find(|b| b.text == "Обычный текст").unwrap();
+        assert!(text.rich_spans.iter().flatten().all(|span| !span.italic));
+        assert!(
+            blocks
+                .iter()
+                .any(|b| { b.image_url.as_deref() == Some("data:image/png;base64,iVBORw0KGgo=") })
+        );
+        let notes = &book.metadata.as_ref().unwrap()["footnotes"];
+        assert_eq!(notes["n1"], "Первая");
+        assert_eq!(notes["n2"], "Вторая");
     }
 
     #[test]
