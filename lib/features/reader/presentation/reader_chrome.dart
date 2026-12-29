@@ -330,10 +330,6 @@ class ReaderBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = this.colors ?? ReaderColors.forTheme(settings.effectiveUiTheme);
-    if (settings.bottomBarContent == BottomBarContent.none) {
-      return const SizedBox.shrink();
-    }
-
     final percent = (scrollProgress * 100).round();
     final safeTotalChapters = totalChapters > 0 ? totalChapters : 1;
     final currentChapter = currentChapterIndex.clamp(0, safeTotalChapters - 1) + 1;
@@ -385,30 +381,32 @@ class ReaderBottomBar extends StatelessWidget {
                               ),
                             ),
                           ),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 12,
-                          children: [
-                            Semantics(
-                              label: 'Позиция чтения: $chapterPosition',
-                              child: ExcludeSemantics(
-                                child: Text(
-                                  _leftLabel(settings, chapterPosition, percent),
-                                  style: detailStyle,
+                        // Only the labels go: the buttons lead back to this setting.
+                        if (settings.bottomBarContent != BottomBarContent.none)
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 12,
+                            children: [
+                              Semantics(
+                                label: 'Позиция чтения: $chapterPosition',
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    _leftLabel(settings, chapterPosition, percent),
+                                    style: detailStyle,
+                                  ),
                                 ),
                               ),
-                            ),
-                            Text(
-                              _rightLabel(
-                                settings,
-                                chapterPosition,
-                                percent,
-                                estimatedMinutesLeft,
+                              Text(
+                                _rightLabel(
+                                  settings,
+                                  chapterPosition,
+                                  percent,
+                                  estimatedMinutesLeft,
+                                ),
+                                style: detailStyle,
                               ),
-                              style: detailStyle,
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
                       ],
                     ),
                   ),

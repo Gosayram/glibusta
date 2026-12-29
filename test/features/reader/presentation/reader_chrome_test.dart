@@ -465,6 +465,27 @@ void main() {
     expect(find.text('30%'), findsOneWidget);
   });
 
+  testWidgets('a bar without labels keeps the way back to the settings', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ReaderBottomBar(
+            settings: ReaderSettings(bottomBarContent: BottomBarContent.none),
+            currentChapterIndex: 2,
+            totalChapters: 15,
+            scrollProgress: 0.3,
+            estimatedMinutesLeft: 0,
+            chapterTitle: '',
+            onAppearance: _noOp,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('30%'), findsNothing);
+    expect(find.text('Оформление'), findsOneWidget);
+  });
+
   testWidgets('renders cover thumbnail for HTTP cover URL', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

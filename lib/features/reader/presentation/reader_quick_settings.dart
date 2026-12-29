@@ -1825,7 +1825,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
       BottomBarContent.page: 'Страница',
       BottomBarContent.chapter: 'Глава',
       BottomBarContent.time: 'Время',
-      BottomBarContent.none: 'Скрыта',
+      BottomBarContent.none: 'Без подписи',
     },
     onChanged: (v) => notifier.updateBottomBarContent(v),
   );
