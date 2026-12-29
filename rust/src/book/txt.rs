@@ -2,7 +2,7 @@ use crate::api::models::{
     BlockType, BookFormat, NormalizedBook, ParseWarning, ReaderBlock, ReaderChapter, TocEntry,
 };
 use crate::book::normalize_whitespace;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -24,11 +24,7 @@ static CHAPTER_SPLIT_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 pub fn parse_txt(bytes: &[u8], forced_encoding: Option<&str>) -> Result<NormalizedBook> {
-    let raw_bytes = if looks_like_zip(bytes) {
-        read_txt_from_zip(bytes)?
-    } else {
-        bytes.to_vec()
-    };
+    let raw_bytes = crate::book::archive::unpack_book(bytes, &["txt"])?;
     let mut warnings = Vec::new();
     let text = if let Some(enc) = forced_encoding {
         decode_text(&raw_bytes, enc)?
@@ -111,37 +107,6 @@ pub fn parse_txt(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
         images: Vec::new(),
         toc,
     })
-}
-
-fn looks_like_zip(bytes: &[u8]) -> bool {
-    bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K'
-}
-
-fn read_txt_from_zip(bytes: &[u8]) -> Result<Vec<u8>> {
-    let mut zip = crate::book::archive::decode_zip(bytes).context("Failed to open TXT.ZIP")?;
-    let Some(name) = zip
-        .entry_names()
-        .iter()
-        .find(|name| is_txt_book_entry(name))
-        .cloned()
-    else {
-        anyhow::bail!("No .txt file found in archive");
-    };
-    zip.read_file_limited(&name, crate::api::models::MAX_FILE_SIZE as usize)?
-        .context("TXT archive entry disappeared")
-}
-
-fn is_txt_book_entry(name: &str) -> bool {
-    let normalized = name.replace('\\', "/");
-    normalized
-        .rsplit_once('.')
-        .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("txt"))
-        && !normalized.starts_with('/')
-        && !normalized.split('/').any(|segment| {
-            segment.is_empty()
-                || matches!(segment, "." | ".." | "__MACOSX")
-                || segment.starts_with('.')
-        })
 }
 
 fn is_scene_break(text: &str) -> bool {

@@ -23,6 +23,8 @@ static CP850_EXTENDED: LazyLock<Vec<char>> = LazyLock::new(|| {
 });
 
 pub fn parse_rtf(bytes: &[u8], forced_encoding: Option<&str>) -> Result<NormalizedBook> {
+    let unpacked = crate::book::archive::unpack_book(bytes, &["rtf"])?;
+    let bytes = unpacked.as_ref();
     let encoding_name = forced_encoding.unwrap_or_else(|| detect_rtf_encoding(bytes));
     let decoded = if encoding_name.eq_ignore_ascii_case("utf-8") {
         String::from_utf8_lossy(bytes).into_owned()
@@ -1004,6 +1006,20 @@ nd\par}";
                 .iter()
                 .any(|span| span.italic && span.text.trim() == "kursiv")
         );
+    }
+
+    #[test]
+    fn reads_a_book_sent_inside_a_zip() {
+        use std::io::Write;
+        for name in ["folder/book.rtf", "Long_name-rtf"] {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            zip.start_file(name, zip::write::FileOptions::<()>::default())
+                .unwrap();
+            zip.write_all(br"{\rtf1\ansi Text\par}").unwrap();
+            let bytes = zip.finish().unwrap().into_inner();
+            let book = parse_rtf(&bytes, None).unwrap();
+            assert_eq!(book.chapters[0].blocks[0].text, "Text");
+        }
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use crate::api::models::{MAX_COMPRESSION_RATIO, MAX_EXTRACTED_FILES, MAX_FILE_SIZE};
 use anyhow::{Context, Result};
+use std::borrow::Cow;
 use std::io::Cursor;
 use std::io::Read;
 use zip::ZipArchive;
@@ -169,6 +170,40 @@ impl<'a> ZipFile<'a> {
     pub fn entry_count(&self) -> usize {
         self.entry_names.len()
     }
+}
+
+/// Catalogues send some books inside a ZIP under the name of the book itself.
+/// Returns the book from it, or the bytes when they are the book.
+pub(crate) fn unpack_book<'a>(bytes: &'a [u8], extensions: &[&str]) -> Result<Cow<'a, [u8]>> {
+    if !bytes.starts_with(b"PK\x03\x04") {
+        return Ok(Cow::Borrowed(bytes));
+    }
+    let mut zip = decode_zip(bytes)?;
+    let files: Vec<&String> = zip
+        .entry_names()
+        .iter()
+        .filter(|name| is_visible_file(name))
+        .collect();
+    let has_extension = |name: &&&String| {
+        name.rsplit_once('.').is_some_and(|(_, extension)| {
+            extensions.iter().any(|e| extension.eq_ignore_ascii_case(e))
+        })
+    };
+    // Long names come cut: "Yuzhnaya_Ukraina-rtf".
+    let name = match (files.iter().find(has_extension), files.as_slice()) {
+        (Some(name), _) => (*name).clone(),
+        (None, [name]) => (*name).clone(),
+        _ => anyhow::bail!("No .{} file found in archive", extensions[0]),
+    };
+    let book = zip.find_file(&name)?.context("Archive entry disappeared")?;
+    Ok(Cow::Owned(book))
+}
+
+fn is_visible_file(name: &str) -> bool {
+    !name
+        .replace('\\', "/")
+        .split('/')
+        .any(|segment| segment.is_empty() || segment == "__MACOSX" || segment.starts_with('.'))
 }
 
 pub fn decode_zip(bytes: &[u8]) -> Result<ZipFile<'_>> {

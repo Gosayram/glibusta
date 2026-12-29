@@ -695,6 +695,8 @@ pub fn parse_mobi(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
             MAX_FILE_SIZE / 1024 / 1024
         );
     }
+    let unpacked = crate::book::archive::unpack_book(bytes, &["mobi", "azw3", "azw", "prc"])?;
+    let bytes = unpacked.as_ref();
     if bytes.len() < 86 {
         bail!("File is too small for PalmDB/MOBI");
     }
