@@ -23,6 +23,11 @@ abstract interface class AppFileStorage {
   Future<Directory> dbDir();
 }
 
+/// Whether [id] names a file or folder right inside its parent. Ids of a backup
+/// file come from outside and must not lead to another folder.
+bool isSinglePathSegment(String id) =>
+    id.isNotEmpty && id != '.' && id != '..' && !id.contains('/') && !id.contains(r'\');
+
 String sanitizeId(String id) {
   if (id.isEmpty) return 'unnamed';
   var sanitized = id.replaceAll(RegExp(r'[/\\:*?"<>|]'), '_');

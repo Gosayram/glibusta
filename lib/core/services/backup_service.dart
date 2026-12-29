@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../database/app_database.dart';
 import '../logging/app_logger.dart';
+import '../platform/app_file_storage.dart';
 
 class ImportResult {
   final bool success;
@@ -192,6 +193,13 @@ class BackupService {
       final settingsMap = parsed['settings'] as Map<String, dynamic>? ?? {};
       final tables = parsed['tables'] as Map<String, dynamic>? ?? {};
       final preferences = parsed['preferences'] as Map<String, dynamic>? ?? {};
+
+      if (!_rowsOf(tables, db.savedBooks).every((book) => isSinglePathSegment('${book['id']}'))) {
+        return const ImportResult(
+          success: false,
+          error: 'в копии есть книга с недопустимым номером',
+        );
+      }
 
       // All or nothing: a broken row must not leave half of the old data replaced.
       await db.transaction(() async {

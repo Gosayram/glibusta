@@ -78,11 +78,7 @@ final class ReaderCacheService {
   }
 
   static void _validateBookId(String bookId) {
-    if (bookId.isEmpty ||
-        bookId == '.' ||
-        bookId == '..' ||
-        bookId.contains('/') ||
-        bookId.contains(r'\')) {
+    if (!isSinglePathSegment(bookId)) {
       throw ArgumentError.value(bookId, 'bookId', 'must be a single path segment');
     }
   }

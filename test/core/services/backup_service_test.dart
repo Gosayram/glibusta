@@ -56,6 +56,7 @@ void main() {
     final data = jsonDecode(await export()) as Map<String, dynamic>;
     for (final breakIt in <void Function(Map<String, dynamic>)>[
       (d) => ((d['tables'] as Map)['reading_time'] as List).add({'book_id': 'x', 'date': 'abc'}),
+      (d) => (((d['tables'] as Map)['saved_books'] as List)[0] as Map)['id'] = '../books',
       (d) => ((d['bookmarks'] as List)[0] as Map)['id'] = null,
     ]) {
       final broken = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;
