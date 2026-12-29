@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show TextAlign;
 
@@ -69,6 +70,13 @@ class RustBookParser implements BookParser {
     String filePath, {
     String? forcedEncoding,
   }) async {
+    if (forcedEncoding != null) {
+      return parse(
+        await File(filePath).readAsBytes(),
+        fileName: filePath,
+        forcedEncoding: forcedEncoding,
+      );
+    }
     try {
       final book = await rust_api.parseBook(path: filePath);
       return _toNormalizedBook(book, filePath);

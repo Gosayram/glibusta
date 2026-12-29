@@ -11,6 +11,7 @@ import 'package:glibusta/features/downloads/data/download_repository.dart';
 import 'package:glibusta/features/home/presentation/reading_stats_provider.dart';
 import 'package:glibusta/features/library/data/book_delete_service.dart';
 import 'package:glibusta/features/library/data/book_repository_impl.dart';
+import 'package:glibusta/features/library/domain/book_file_repository.dart';
 import 'package:glibusta/features/library/presentation/continue_reading_provider.dart';
 import 'package:glibusta/features/reader/presentation/reader_entry_screen.dart';
 import 'package:glibusta/shared/models/book.dart';
@@ -141,6 +142,23 @@ void main() {
     final opened = await container.read(provider.future);
 
     expect(opened, (path: file.path, exists: true, bookId: 'b1'));
+  });
+
+  test('only an encoding chosen by the reader is forced', () async {
+    await addBook('b1');
+    final files = container.read(bookFileRepositoryProvider);
+    await (db.update(db.savedBooks)).write(
+      const SavedBooksCompanion(
+        encodingSource: Value('manual'),
+        userForcedEncoding: Value('koi8-r'),
+      ),
+    );
+    expect(await files.getChosenEncoding('b1'), isNull);
+
+    await db.bookDao.chooseEncoding('b1', 'windows-1251');
+    expect(await files.getChosenEncoding('b1'), 'windows-1251');
+    await db.bookDao.chooseEncoding('b1', null);
+    expect(await files.getChosenEncoding('b1'), isNull);
   });
 
   test('a reading session without an end adds no time', () async {

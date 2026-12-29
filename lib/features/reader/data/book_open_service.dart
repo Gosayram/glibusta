@@ -179,7 +179,10 @@ class BookOpenService {
     NormalizedBook book;
     var format = bookFormat;
     try {
-      book = await parser.parseFile(filePath);
+      book = await parser.parseFile(
+        filePath,
+        forcedEncoding: bookId == null ? null : await _fileRepo.getChosenEncoding(bookId),
+      );
     } on ParserFailure catch (e) {
       if (filePath.toLowerCase().endsWith('.zip')) {
         final cbzParser = _parsers[BookFormat.cbz]!;
@@ -276,8 +279,9 @@ class BookOpenService {
 
     final stat = await file.stat();
     final contentHash = await _fileRepo.getContentHash(bookId);
+    final encoding = await _fileRepo.getChosenEncoding(bookId);
     return CacheSourceFingerprint(
-      format: detectBookFormat(filePath).name,
+      format: [detectBookFormat(filePath).name, ?encoding].join(':'),
       fileSize: stat.size,
       fileMtime: stat.modified.millisecondsSinceEpoch,
       contentHash: contentHash,

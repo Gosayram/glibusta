@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/fonts/custom_font_helper.dart';
 import '../../../core/platform/adaptive_context.dart';
+import '../../library/domain/book_file_repository.dart';
 import '../../settings/presentation/low_vision_switch.dart';
 import '../data/color_preset_service.dart';
 import '../data/per_book_settings_service.dart';
 import '../data/reader_colors.dart';
 import '../domain/reader.dart';
 import 'color_preset_provider.dart';
+import 'reader_controller.dart';
 import 'reader_custom_css_editor.dart';
 import 'reader_providers.dart';
 import 'reader_typography_provider.dart';
@@ -307,7 +309,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         ],
       ]),
       _group('Кодировка и стили книги', [
-        _section('Кодировка', _buildEncodingRow(settings, notifier)),
+        if (bookId != null) _section('Кодировка', _EncodingRow(bookId: bookId)),
         _section('Направление текста', _buildTextDirectionRow(settings, notifier)),
         // LW-10.3: Ignore book CSS overrides
         _buildToggleRow(
@@ -2090,46 +2092,6 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     onChanged: (v) => notifier.updateParagraphIndentMode(v),
   );
 
-  static const _encodingOptions = <String?>[
-    null,
-    'utf-8',
-    'windows-1251',
-    'koi8-r',
-    'ibm866',
-    'iso-8859-5',
-    'utf-16le',
-    'utf-16be',
-  ];
-
-  static const _encodingLabels = <String, String>{
-    'utf-8': 'UTF-8',
-    'windows-1251': 'Windows-1251',
-    'koi8-r': 'KOI8-R',
-    'ibm866': 'CP866',
-    'iso-8859-5': 'ISO-8859-5',
-    'utf-16le': 'UTF-16 LE',
-    'utf-16be': 'UTF-16 BE',
-  };
-
-  static Widget _buildEncodingRow(
-    ReaderSettings settings,
-    ReaderSettingsNotifier notifier,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: _encodingOptions.map((encoding) {
-        final isSelected = settings.forcedEncoding == encoding;
-        final label = encoding == null ? 'Авто' : (_encodingLabels[encoding] ?? encoding);
-        return ChoiceChip(
-          label: Text(label),
-          selected: isSelected,
-          onSelected: (_) => notifier.updateForcedEncoding(encoding),
-        );
-      }).toList(),
-    );
-  }
-
   static Widget _buildPerBookSection(
     BuildContext context,
     WidgetRef ref,
@@ -2496,5 +2458,61 @@ Future<Color?> showColorPicker({
         }).toList(),
       ),
     ),
+  );
+}
+
+/// The encoding belongs to one book: the next one is right without it.
+class _EncodingRow extends ConsumerStatefulWidget {
+  const _EncodingRow({required this.bookId});
+
+  final String bookId;
+
+  @override
+  ConsumerState<_EncodingRow> createState() => _EncodingRowState();
+}
+
+class _EncodingRowState extends ConsumerState<_EncodingRow> {
+  static const _labels = <String?, String>{
+    null: 'Авто',
+    'utf-8': 'UTF-8',
+    'windows-1251': 'Windows-1251',
+    'koi8-r': 'KOI8-R',
+    'ibm866': 'CP866',
+    'iso-8859-5': 'ISO-8859-5',
+    'utf-16le': 'UTF-16 LE',
+    'utf-16be': 'UTF-16 BE',
+  };
+
+  String? _chosen;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final chosen = await ref.read(bookFileRepositoryProvider).getChosenEncoding(widget.bookId);
+    if (mounted) setState(() => _chosen = chosen);
+  }
+
+  void _choose(String? encoding) {
+    if (encoding == _chosen) return;
+    setState(() => _chosen = encoding);
+    unawaited(ref.read(readerControllerProvider(widget.bookId)).chooseEncoding(encoding));
+  }
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      for (final MapEntry(key: encoding, value: label) in _labels.entries)
+        ChoiceChip(
+          label: Text(label),
+          selected: encoding == _chosen,
+          onSelected: (_) => _choose(encoding),
+        ),
+    ],
   );
 }

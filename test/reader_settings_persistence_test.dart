@@ -199,7 +199,6 @@ void main() {
           separateMargins: true,
           paragraphIndentMode: ParagraphIndentMode.emptyLine,
           scrollInertia: ScrollInertia.heavy,
-          forcedEncoding: 'windows-1251',
           tapZoneWidth: 0.4,
           topLeftCornerTapAction: CornerTapAction.nextPage,
           topRightCornerTapAction: CornerTapAction.previousPage,

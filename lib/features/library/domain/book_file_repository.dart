@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/daos/book_dao.dart';
 import '../../../core/database/tables.dart';
 import '../../reader/data/online_read_service.dart';
 import '../../reader/data/parsers/format_detector.dart';
@@ -12,6 +13,9 @@ abstract interface class BookFileRepository {
   Future<bool> exists(String bookId);
   Future<int> getFileSize(String bookId);
   Future<String?> getContentHash(String bookId);
+
+  /// The encoding the reader has chosen for this book, not the detected one.
+  Future<String?> getChosenEncoding(String bookId);
   Future<BookFormat> getFormat(String bookId);
   Future<String?> getFilePath(String bookId);
 }
@@ -74,6 +78,14 @@ class BookFileRepositoryImpl implements BookFileRepository {
   Future<String?> getContentHash(String bookId) async {
     final savedBook = await _findSavedBook(bookId);
     return savedBook?.contentHash;
+  }
+
+  @override
+  Future<String?> getChosenEncoding(String bookId) async {
+    final savedBook = await _findSavedBook(bookId);
+    return savedBook?.encodingSource == BookDao.chosenByReader
+        ? savedBook?.userForcedEncoding
+        : null;
   }
 
   @override

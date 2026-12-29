@@ -423,10 +423,6 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     state = state.copyWith(ignoreBookIndent: value);
   }
 
-  void updateForcedEncoding(String? encoding) {
-    state = state.copyWith(forcedEncoding: encoding);
-  }
-
   void updateHorizontalGesture(HorizontalGesture gesture) {
     state = state.copyWith(horizontalGesture: gesture);
   }

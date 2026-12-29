@@ -1681,6 +1681,13 @@ final class ReaderController {
     return path.contains('glibusta');
   }
 
+  /// Reads the book again in [encoding]; null finds the encoding by itself.
+  Future<void> chooseEncoding(String? encoding) async {
+    saveProgress();
+    await _db.bookDao.chooseEncoding(_bookId, encoding);
+    await clearCacheAndReload();
+  }
+
   Future<void> clearCacheAndReload() async {
     final service = _ref.read(bookOpenServiceProvider);
     await service.invalidateBookCache(_bookId);

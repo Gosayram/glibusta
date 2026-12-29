@@ -43,7 +43,6 @@ void main() {
         doubleTapAction: DoubleTapAction.searchInBook,
         longPressAction: LongPressAction.openMenu,
         restoreLastPosition: false,
-        forcedEncoding: 'windows-1251',
         horizontalGesture: HorizontalGesture.inverse,
         horizontalGestureScroll: HorizontalGestureScroll.threeQuarters,
         tapZoneWidth: 0.4,

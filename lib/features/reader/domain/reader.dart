@@ -266,7 +266,6 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(CornerLongPressAction.inherit) CornerLongPressAction bottomLeftCornerLongPressAction,
     @Default(CornerLongPressAction.inherit) CornerLongPressAction bottomRightCornerLongPressAction,
     @Default(true) bool restoreLastPosition,
-    String? forcedEncoding,
     @Default(HorizontalGesture.on) HorizontalGesture horizontalGesture,
     @Default(HorizontalGestureScroll.half) HorizontalGestureScroll horizontalGestureScroll,
     @Default(0.33) double tapZoneWidth,

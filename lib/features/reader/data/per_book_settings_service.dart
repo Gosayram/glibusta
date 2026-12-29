@@ -216,7 +216,6 @@ ReaderSettings mergeReaderSettings(ReaderSettings global, Map<String, dynamic> o
       'restoreLastPosition',
       global.restoreLastPosition,
     ),
-    forcedEncoding: _stringOverride(overrides, 'forcedEncoding', global.forcedEncoding),
     horizontalGesture: _enumOverride(
       overrides,
       'horizontalGesture',

@@ -150,7 +150,6 @@ class ReaderSettingsPersistence {
           orElse: () => CornerLongPressAction.inherit,
         ),
         restoreLastPosition: map['restoreLastPosition'] as bool? ?? true,
-        forcedEncoding: map['forcedEncoding'] as String?,
         horizontalGesture: HorizontalGesture.values.firstWhere(
           (e) => e.name == map['horizontalGesture'],
           orElse: () => HorizontalGesture.on,
@@ -297,7 +296,6 @@ class ReaderSettingsPersistence {
     'bottomLeftCornerLongPressAction': settings.bottomLeftCornerLongPressAction.name,
     'bottomRightCornerLongPressAction': settings.bottomRightCornerLongPressAction.name,
     'restoreLastPosition': settings.restoreLastPosition,
-    'forcedEncoding': settings.forcedEncoding,
     'horizontalGesture': settings.horizontalGesture.name,
     'horizontalGestureScroll': settings.horizontalGestureScroll.name,
     'tapZoneWidth': settings.tapZoneWidth,

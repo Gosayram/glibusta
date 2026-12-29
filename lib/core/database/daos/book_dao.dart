@@ -188,6 +188,18 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
               .getSingleOrNull())
           ?.id;
 
+  /// The import writes other values for an encoding it has found itself.
+  static const chosenByReader = 'reader';
+
+  /// Null returns to the detected encoding.
+  Future<int> chooseEncoding(String bookId, String? encoding) =>
+      (update(savedBooks)..where((t) => t.id.equals(bookId))).write(
+        SavedBooksCompanion(
+          encodingSource: Value(encoding == null ? null : chosenByReader),
+          userForcedEncoding: Value(encoding),
+        ),
+      );
+
   Future<int> updateReadingStatus(String bookId, String status) =>
       (update(savedBooks)..where((t) => t.id.equals(bookId))).write(
         SavedBooksCompanion(readingStatus: Value(status)),
