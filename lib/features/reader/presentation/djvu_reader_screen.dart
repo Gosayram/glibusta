@@ -153,7 +153,10 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
   void _goToPage(int page) {
     if (page < 1 || page > _totalPages) return;
     _resetZoom();
-    setState(() => _currentPage = page);
+    setState(() {
+      _currentPage = page;
+      _error = null;
+    });
     unawaited(_renderPage(page));
   }
 
@@ -208,7 +211,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
   }
 
   Widget _buildBody(BuildContext context, ColorScheme colorScheme) {
-    if (_error != null) {
+    if (_error != null && _totalPages <= 1) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -224,7 +227,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
       );
     }
 
-    if (_loading && _currentImage == null) {
+    if (_loading && _currentImage == null && _error == null) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -240,7 +243,11 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
               transformationController: _zoomController,
               minScale: DjvuZoom.min,
               maxScale: DjvuZoom.max,
-              child: _currentImage != null
+              child: _error != null
+                  ? Center(
+                      child: Text('Страница $_currentPage повреждена', textAlign: TextAlign.center),
+                    )
+                  : _currentImage != null
                   ? Image.memory(
                       _currentImage!,
                       fit: BoxFit.contain,

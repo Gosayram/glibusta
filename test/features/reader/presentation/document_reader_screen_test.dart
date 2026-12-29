@@ -126,6 +126,32 @@ void main() {
     },
   );
 
+  testWidgets('a damaged DjVu page does not close the way to the next ones', (tester) async {
+    final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DjvuReaderScreen(
+          filePath: file.path,
+          pageCountLoader: (_) async => 3,
+          thumbnailLoader: ({required path, required pageIndex, required maxWidth}) async =>
+              pageIndex == 1 ? throw StateError('damaged') : _transparentPng,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Страница 2 повреждена'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Страница 2 повреждена'), findsNothing);
+    expect(find.text('3 / 3'), findsWidgets);
+  });
+
   testWidgets('a document opens at the page where it was closed', (tester) async {
     final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
     addTearDown(file.deleteSync);
