@@ -405,7 +405,10 @@ final class ReaderController {
   void _updateState(ReaderState newState) {
     if (_disposed) return;
     // The system may end the app without a word: the place must be on the disk.
-    if (_loaded && newState.currentPosition != _state.currentPosition) {
+    // The timer is not started anew: quick page turns would put it off for ever.
+    if (_loaded &&
+        newState.currentPosition != _state.currentPosition &&
+        !_progressDebouncer.isActive) {
       _progressDebouncer.call(saveProgress);
     }
     _state = newState;

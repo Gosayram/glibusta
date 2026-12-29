@@ -460,10 +460,16 @@ void main() {
       );
       await tester.runAsync(ctrl.loadBook);
       final row = await tester.runAsync(() async {
-        ctrl.handleFocusPositionChanged(1, 0);
-        await Future<void>.delayed(
-          AppDuration.readerProgressSave + const Duration(milliseconds: 300),
-        );
+        // Pages turned without a pause, for longer than the saving takes to start.
+        final pages = Stopwatch()..start();
+        for (
+          var i = 0;
+          pages.elapsed < AppDuration.readerProgressSave + const Duration(milliseconds: 600);
+          i++
+        ) {
+          ctrl.handleFocusPositionChanged(1, i);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
         final saved = await db.bookDao.getReadingProgress('long-book');
         // The last save on exit needs the real clock too, or the database never closes.
         ctrl.dispose();
