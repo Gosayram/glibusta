@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/notifications/download_notification_service.dart';
+import 'package:glibusta/core/services/background_task_provider.dart';
 import 'package:glibusta/core/services/task_queue_service.dart';
 import 'package:glibusta/features/downloads/data/background_download_service.dart';
 import 'package:glibusta/features/downloads/domain/download_repository.dart';
@@ -138,6 +141,50 @@ void main() {
     });
 
     tearDown(() => queue.dispose());
+
+    test('the download is finished only after the import, and once', () async {
+      const task = DownloadTask(
+        id: 'task-1',
+        bookId: 'remote',
+        format: BookFormat.epub,
+        sourceUrl: 'https://example.org/b1.epub',
+        targetPath: '/tmp/glib_missing.epub',
+        status: DownloadStatus.running,
+        downloadedBytes: 0,
+        totalBytes: 0,
+      );
+      when(() => mockRepo.getDownloadById('task-1')).thenAnswer((_) async => task);
+      when(() => mockRepo.linkToLibrary(any(), any())).thenAnswer((_) async {});
+      final import = Completer<ImportResult>();
+      when(
+        () => mockTaskQueue.run<ImportResult>(
+          type: BackgroundTaskType.import,
+          message: any(named: 'message'),
+          task: any(named: 'task'),
+        ),
+      ).thenAnswer((_) => import.future);
+
+      final reports = [queue.onDownloadComplete('task-1'), queue.onDownloadComplete('task-1')];
+      await pumpEventQueue();
+      verifyNever(() => mockRepo.updateStatus(any(), DownloadStatus.completed));
+
+      import.complete(ImportResult.success('Book', bookId: 'saved'));
+      await Future.wait(reports);
+      verify(() => mockRepo.linkToLibrary('task-1', 'saved')).called(1);
+      verify(() => mockRepo.updateStatus('task-1', DownloadStatus.completed)).called(1);
+    });
+
+    test('a download the site cannot continue is not paused', () async {
+      when(
+        () => mockRepo.getAllDownloads(),
+      ).thenAnswer((_) async => [saved.copyWith(status: DownloadStatus.running)]);
+      when(() => mockBgDownload.pause('task-1')).thenAnswer((_) async => false);
+      await queue.onDownloadsChanged.first;
+
+      expect(await queue.pause('task-1'), isFalse);
+      expect((await queue.onDownloadsChanged.first).single.status, DownloadStatus.running);
+      verifyNever(() => mockRepo.updateStatus(any(), any()));
+    });
 
     test('a cancelled download is not imported', () async {
       await queue.onDownloadComplete('task-1');

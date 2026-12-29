@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -157,7 +160,11 @@ class DownloadTile extends ConsumerWidget {
             IconButton(
               icon: const Icon(Icons.pause),
               tooltip: 'Приостановить',
-              onPressed: () => queue.pause(task.id),
+              onPressed: () async {
+                if (!await queue.pause(task.id)) {
+                  unawaited(SmartDialog.showToast('Этот сайт не поддерживает паузу'));
+                }
+              },
             ),
           if (task.status == DownloadStatus.paused)
             IconButton(

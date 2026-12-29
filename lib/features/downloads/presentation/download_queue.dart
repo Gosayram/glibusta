@@ -72,6 +72,7 @@ class DownloadQueue {
   /// because without a connection all of them fail.
   final Map<String, List<BookFile>> _allFiles = {};
   final Map<(String, BookFormat), Future<String>> _pendingEnqueues = {};
+  final Set<String> _importing = {};
   List<DownloadTask> _latestTasks = [];
   Future<void>? _tasksHydration;
   bool _disposed = false;
@@ -84,11 +85,6 @@ class DownloadQueue {
   }
 
   Stream<DownloadTask> get onProgress => _progressController.stream;
-
-  /// Initialize the background downloader. Call once at app start.
-  void initialize() {
-    _bgDownload.initialize();
-  }
 
   Future<String> enqueue({
     required String bookId,
@@ -223,14 +219,16 @@ class DownloadQueue {
     _latestTasks = _tasks.values.toList();
   }
 
-  Future<void> pause(String taskId) async {
+  /// False when the site cannot continue a file from the middle: the download goes on.
+  Future<bool> pause(String taskId) async {
     final task = _tasks[taskId];
-    if (task == null || task.status != DownloadStatus.running) return;
+    if (task == null || task.status != DownloadStatus.running) return true;
 
-    await _bgDownload.pause(taskId);
+    if (!await _bgDownload.pause(taskId)) return false;
     await _repository.updateStatus(taskId, DownloadStatus.paused);
     _tasks[taskId] = task.copyWith(status: DownloadStatus.paused);
     _emitUpdate();
+    return true;
   }
 
   Future<void> resume(String taskId) async {
@@ -338,55 +336,63 @@ class DownloadQueue {
       return;
     }
 
-    _tasks[taskId] = task.copyWith(status: DownloadStatus.completed);
+    // The downloader and the recovery after a restart can both report the same file.
+    if (!_importing.add(taskId)) return;
+    try {
+      await _import(task);
+    } finally {
+      _importing.remove(taskId);
+    }
+  }
+
+  /// The download is finished only when the book is in the library: until then a
+  /// restart finds the file and imports it again.
+  Future<void> _import(DownloadTask task) async {
+    final taskId = task.id;
+    final targetPath = task.targetPath;
     _bgDownload.removeTask(taskId);
-    unawaited(_repository.updateStatus(taskId, DownloadStatus.completed));
-    _emitUpdate();
 
-    unawaited(_notificationService.showCompleted(task));
-
-    if (task.targetPath != null) {
-      final targetPath = task.targetPath!;
-      final bookTitle = task.bookTitle;
-      try {
-        final result = await _taskQueue.run<ImportResult>(
+    ImportResult? result;
+    try {
+      if (targetPath != null) {
+        result = await _taskQueue.run<ImportResult>(
           type: BackgroundTaskType.import,
           message: 'Импорт: ${task.bookTitle ?? targetPath.split('/').last}',
-          task: () => _bookImport.importFile(targetPath, fallbackTitle: bookTitle),
+          task: () => _bookImport.importFile(targetPath, fallbackTitle: task.bookTitle),
         );
         final libraryId = result.bookId ?? result.existingBookId;
         if (libraryId != null) await _repository.linkToLibrary(taskId, libraryId);
-        if (result.isSuccess || result.isDuplicate) _otherFiles.remove(taskId);
-        if (result.isSuccess) {
-          _logger.info(
-            'Book imported after download: ${result.title}',
-            name: 'DownloadQueue',
-          );
-          await _tryDeleteFile(task.targetPath);
-        } else if (result.isDuplicate) {
-          _logger.info(
-            'Downloaded book is duplicate: ${result.title}',
-            name: 'DownloadQueue',
-          );
-          await _tryDeleteFile(task.targetPath);
-        } else {
-          _logger.warning(
-            'Import failed after download: ${result.error}',
-            name: 'DownloadQueue',
-          );
-          await _tryDeleteFile(task.targetPath);
-          if (_tryOtherFile(task)) return;
-          _tasks[taskId] = task.copyWith(status: DownloadStatus.failed);
-          await _repository.updateStatus(taskId, DownloadStatus.failed);
-          _emitUpdate();
-        }
-      } on Object catch (e) {
-        _logger.warning(
-          'Import error after download for $taskId: $e',
-          name: 'DownloadQueue',
-        );
       }
+    } on Object catch (e) {
+      _logger.warning(
+        'Import error after download for $taskId: $e',
+        name: 'DownloadQueue',
+        error: e,
+      );
     }
+    await _tryDeleteFile(targetPath);
+
+    if (result != null && (result.isSuccess || result.isDuplicate)) {
+      _logger.info(
+        '${result.isSuccess ? 'Book imported' : 'Downloaded book is duplicate'}: ${result.title}',
+        name: 'DownloadQueue',
+      );
+      _otherFiles.remove(taskId);
+      await _repository.updateStatus(taskId, DownloadStatus.completed);
+      // Removed from the list meanwhile.
+      if (!_tasks.containsKey(taskId)) return;
+      _tasks[taskId] = task.copyWith(status: DownloadStatus.completed);
+      _emitUpdate();
+      unawaited(_notificationService.showCompleted(task));
+      return;
+    }
+
+    _logger.warning(
+      'The downloaded file is not a book: ${result?.error ?? 'no import'}',
+      name: 'DownloadQueue',
+    );
+    await _repository.updateStatus(taskId, DownloadStatus.failed);
+    if (_tasks.containsKey(taskId)) onStatusChanged(taskId, DownloadStatus.failed);
   }
 
   /// Called by [DownloadListener] when a download status changes.

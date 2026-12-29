@@ -107,12 +107,17 @@ class BackgroundDownloadService {
     );
   }
 
-  /// Pause a running download.
-  Future<void> pause(String taskId) async {
+  /// Pause a running download; false when the site does not support it, a pause
+  /// would lose the download then.
+  Future<bool> pause(String taskId) async {
     final bdTask = await _find(taskId);
-    if (bdTask == null) return;
-    await _fileDownloader.pause(bdTask);
+    if (bdTask == null) return false;
+    final canResume = await _fileDownloader
+        .taskCanResume(bdTask)
+        .timeout(const Duration(seconds: 5), onTimeout: () => false);
+    if (!canResume || !await _fileDownloader.pause(bdTask)) return false;
     _logger.info('Paused download: $taskId', name: 'BackgroundDownload');
+    return true;
   }
 
   /// Resume a paused download.
@@ -136,12 +141,6 @@ class BackgroundDownloadService {
   /// Remove a task from tracking.
   void removeTask(String taskId) {
     _bdTasks.remove(taskId);
-  }
-
-  /// Initialize the file downloader. Call once at app start.
-  void initialize() {
-    unawaited(_fileDownloader.start());
-    _logger.info('BackgroundDownloadService initialized', name: 'BackgroundDownload');
   }
 
   /// Extract taskId from a background_downloader [bd.Task] metadata.

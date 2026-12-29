@@ -34,13 +34,25 @@ class DownloadListener {
     unawaited(_subscription?.cancel());
     _subscription = bd.FileDownloader().updates.listen(onUpdate);
     _logger.info('DownloadListener started', name: 'DownloadListener');
-    unawaited(_recoverStaleDownloads());
+    unawaited(_start());
+  }
+
+  /// Gets the news of the time without the app, starts again what the system has
+  /// killed, and only then looks for downloads nobody works on.
+  Future<void> _start() async {
+    final downloader = bd.FileDownloader();
+    try {
+      await downloader.start(doRescheduleKilledTasks: false, autoCleanDatabase: true);
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await downloader.rescheduleKilledTasks();
+    } on Object catch (e) {
+      _logger.warning('Downloader start failed: $e', name: 'DownloadListener', error: e);
+    }
+    await _recoverStaleDownloads();
   }
 
   /// Recover downloads stuck in running/queued status from a previous app session.
-  /// background_downloader does not replay completed events on restart.
   Future<void> _recoverStaleDownloads() async {
-    await Future<void>.delayed(const Duration(seconds: 3));
     try {
       final allTasks = await _repository.getAllDownloads();
       final stale = allTasks
@@ -64,11 +76,12 @@ class DownloadListener {
         // ponytail: measure actual file size, not estimated downloadedBytes
         // which is progress*total rounded — can falsely report completion.
         final actualSize = fileExists ? await File(path).length() : 0;
+        final total = task.totalBytes ?? 0;
+        // Not every site tells the size.
+        final record = await bd.FileDownloader().database.recordForId(task.id);
         final looksComplete =
             fileExists &&
-            task.totalBytes != null &&
-            task.totalBytes! > 0 &&
-            actualSize >= task.totalBytes!;
+            (record?.status == bd.TaskStatus.complete || total > 0 && actualSize >= total);
         if (looksComplete) {
           _logger.info(
             'Stale download file complete, completing: ${task.id}',
@@ -144,7 +157,8 @@ class DownloadListener {
 
   Future<void> _onProgressUpdate(bd.TaskProgressUpdate update) async {
     final taskId = BackgroundDownloadService.extractTaskId(update.task);
-    if (taskId == null) return;
+    // Below zero it is a status, not a part of the file.
+    if (taskId == null || update.progress < 0) return;
 
     final totalBytes = update.expectedFileSize > 0 ? update.expectedFileSize : 0;
     final downloadedBytes = (update.progress * totalBytes).round();
