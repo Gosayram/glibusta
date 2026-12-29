@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 type ListNumberingKey = (String, String);
 
@@ -26,10 +26,11 @@ pub fn parse_docx(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         );
     }
 
-    let (title, authors, created_date) = parse_core_properties(&mut zip, forced_encoding)?;
+    let (title, authors, created_date) = parse_core_properties(&mut zip, forced_encoding);
+    let heading_styles = parse_heading_styles(&mut zip, forced_encoding);
 
     let document_xml = zip
-        .read_file_limited("word/document.xml", crate::api::models::MAX_CHAPTER_SIZE)?
+        .find_file("word/document.xml")?
         .context("DOCX missing word/document.xml")?;
     let doc_text = decode_docx_xml(&document_xml, forced_encoding);
 
@@ -44,6 +45,7 @@ pub fn parse_docx(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         &image_targets,
         &footnotes,
         &numbering_styles,
+        &heading_styles,
     )?;
 
     let id = crate::book::sha256_hex(bytes);
@@ -165,7 +167,7 @@ fn xml_declared_encoding(bytes: &[u8]) -> Option<&str> {
     Some(&value[..end])
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct CoreProps {
     #[serde(rename = "title", default)]
     title: Option<String>,
@@ -178,14 +180,15 @@ struct CoreProps {
 fn parse_core_properties(
     zip: &mut ZipFile<'_>,
     forced_encoding: Option<&str>,
-) -> Result<(String, Vec<String>, String)> {
-    let props_bytes = zip
-        .read_file_limited("docProps/core.xml", crate::api::models::MAX_CHAPTER_SIZE)?
-        .context("DOCX missing docProps/core.xml")?;
-    let props_text = decode_docx_xml(&props_bytes, forced_encoding);
-
-    let core: CoreProps =
-        quick_xml::de::from_str(&props_text).context("Failed to parse core.xml")?;
+) -> (String, Vec<String>, String) {
+    // Only describes the document: other programs write files without it.
+    let core = zip
+        .read_file_limited("docProps/core.xml", crate::api::models::MAX_CHAPTER_SIZE)
+        .unwrap_or(None)
+        .and_then(|bytes| {
+            quick_xml::de::from_str::<CoreProps>(&decode_docx_xml(&bytes, forced_encoding)).ok()
+        })
+        .unwrap_or_default();
 
     let title = core.title.unwrap_or_default();
     let authors: Vec<String> = core
@@ -196,7 +199,37 @@ fn parse_core_properties(
         .collect();
     let created = core.created.unwrap_or_default();
 
-    Ok((title, authors, created))
+    (title, authors, created)
+}
+
+/// Ids of the heading styles. Word translates the ids but not the names: in a
+/// Russian document "heading 1" has the id "1".
+fn parse_heading_styles(zip: &mut ZipFile<'_>, forced_encoding: Option<&str>) -> HashSet<String> {
+    let mut headings = HashSet::new();
+    let Ok(Some(bytes)) =
+        zip.read_file_limited("word/styles.xml", crate::api::models::MAX_CHAPTER_SIZE)
+    else {
+        return headings;
+    };
+    let text = decode_docx_xml(&bytes, forced_encoding);
+    let mut reader = Reader::from_str(&text);
+    let mut style_id = None;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => match e.local_name().as_ref() {
+                b"style" => style_id = word_attribute(e, b"styleId"),
+                b"name" => {
+                    let name = word_value_attribute(e).unwrap_or_default().to_lowercase();
+                    if name.starts_with("heading ") || name == "title" || name == "subtitle" {
+                        headings.extend(style_id.take());
+                    }
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => return headings,
+            Ok(_) => {}
+        }
+    }
 }
 
 fn parse_hyperlink_relationships(
@@ -511,6 +544,7 @@ fn parse_document_xml(text: &str) -> Result<(Vec<ReaderBlock>, String)> {
         &HashMap::new(),
         &HashMap::new(),
         &HashMap::new(),
+        &std::collections::HashSet::new(),
     )
 }
 
@@ -520,6 +554,7 @@ fn parse_document_xml_with_hyperlinks(
     image_targets: &HashMap<String, String>,
     footnotes: &HashMap<String, String>,
     numbering_styles: &HashMap<ListNumberingKey, bool>,
+    heading_styles: &HashSet<String>,
 ) -> Result<(Vec<ReaderBlock>, String)> {
     let mut reader = Reader::from_str(text);
     // Whitespace between XML elements is ignored outside runs; preserve spaces
@@ -532,6 +567,8 @@ fn parse_document_xml_with_hyperlinks(
     let mut in_body = false;
     let mut in_paragraph = false;
     let mut in_run = false;
+    // A run also holds field codes, deleted text and sizes of drawings.
+    let mut in_text = false;
     let mut in_pstyle = false;
     let mut table_depth = 0usize;
     let mut in_table_row = false;
@@ -661,6 +698,7 @@ fn parse_document_xml_with_hyperlinks(
                         current_span_subscript = false;
                         current_span_strikethrough = false;
                     }
+                    "t" if in_run => in_text = true,
                     "b" if in_run => current_span_bold = word_bool_value(e),
                     "i" if in_run => current_span_italic = word_bool_value(e),
                     "strike" | "dstrike" if in_run => {
@@ -691,7 +729,7 @@ fn parse_document_xml_with_hyperlinks(
             }
             Ok(Event::Text(ref e)) => {
                 let text = e.xml10_content().unwrap_or_default().to_string();
-                if in_run && in_paragraph {
+                if in_text && in_run && in_paragraph {
                     current_span_text.push_str(&text);
                 } else if in_pstyle {
                     pstyle_val.push_str(&text);
@@ -699,7 +737,7 @@ fn parse_document_xml_with_hyperlinks(
             }
             Ok(Event::CData(ref e)) => {
                 let text = e.xml10_content().unwrap_or_default();
-                if in_run && in_paragraph {
+                if in_text && in_run && in_paragraph {
                     current_span_text.push_str(&text);
                 } else if in_pstyle {
                     pstyle_val.push_str(&text);
@@ -707,7 +745,7 @@ fn parse_document_xml_with_hyperlinks(
             }
             Ok(Event::GeneralRef(ref e)) => {
                 let text = crate::book::encoding::decode_general_ref(e);
-                if in_run && in_paragraph {
+                if in_text && in_run && in_paragraph {
                     current_span_text.push_str(&text);
                 } else if in_pstyle {
                     pstyle_val.push_str(&text);
@@ -730,6 +768,7 @@ fn parse_document_xml_with_hyperlinks(
                         in_body = false;
                     }
                     "pStyle" => in_pstyle = false,
+                    "t" => in_text = false,
                     "r" if in_paragraph => {
                         if !current_span_text.is_empty() {
                             rich_spans.push(RichSpan {
@@ -764,7 +803,8 @@ fn parse_document_xml_with_hyperlinks(
                         } else if !trimmed.is_empty() {
                             let is_heading = pstyle_val.starts_with("Heading")
                                 || pstyle_val.starts_with("Title")
-                                || pstyle_val.starts_with("Subtitle");
+                                || pstyle_val.starts_with("Subtitle")
+                                || heading_styles.contains(&pstyle_val);
 
                             let block_type = if is_heading {
                                 BlockType::Heading
@@ -1110,6 +1150,49 @@ mod tests {
         zip.write_all(document_xml).expect("write document XML");
         zip.finish().expect("finish DOCX archive");
         bytes.into_inner()
+    }
+
+    fn docx_with(parts: &[(&str, &str)]) -> Vec<u8> {
+        let mut bytes = Cursor::new(Vec::new());
+        let mut zip = zip::ZipWriter::new(&mut bytes);
+        for (name, text) in parts {
+            zip.start_file(*name, zip::write::FileOptions::<()>::default())
+                .unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        bytes.into_inner()
+    }
+
+    #[test]
+    fn reads_a_russian_document_without_properties_and_service_text() {
+        let book = parse_docx(
+            &docx_with(&[
+                (
+                    "word/styles.xml",
+                    r#"<w:styles><w:style w:styleId="1"><w:name w:val="heading 1"/></w:style>
+                       <w:style w:styleId="a"><w:name w:val="Normal"/></w:style></w:styles>"#,
+                ),
+                (
+                    "word/document.xml",
+                    r#"<w:document><w:body>
+                    <w:p><w:pPr><w:pStyle w:val="1"/></w:pPr><w:r><w:t>Глава первая</w:t></w:r></w:p>
+                    <w:p><w:pPr><w:pStyle w:val="a"/></w:pPr>
+                      <w:r><w:t>Текст &amp; ещё</w:t></w:r>
+                      <w:r><w:instrText>PAGEREF _Toc123 \h</w:instrText></w:r>
+                      <w:r><w:delText>удалено</w:delText></w:r>
+                      <w:r><w:drawing><wp:posOffset>457200</wp:posOffset></w:drawing></w:r></w:p>
+                    </w:body></w:document>"#,
+                ),
+            ]),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(book.title, "Глава первая");
+        let blocks = &book.chapters[0].blocks;
+        assert_eq!(blocks[0].block_type, crate::api::models::BlockType::Heading);
+        assert_eq!(blocks[1].text, "Текст & ещё");
     }
 
     fn malformed_docx() -> Vec<u8> {
@@ -1513,6 +1596,7 @@ mod tests {
             &HashMap::new(),
             &HashMap::new(),
             &HashMap::new(),
+            &std::collections::HashSet::new(),
         )
         .expect("parse DOCX links");
         let spans = blocks[0].rich_spans.as_ref().expect("rich spans");
@@ -1641,6 +1725,7 @@ mod tests {
             &images,
             &HashMap::new(),
             &HashMap::new(),
+            &std::collections::HashSet::new(),
         )
         .expect("parse floating DOCX image");
 
