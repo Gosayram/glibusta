@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -354,7 +355,7 @@ class DownloadQueue {
 
     ImportResult? result;
     try {
-      if (targetPath != null) {
+      if (targetPath != null && !await _isWebPage(File(targetPath))) {
         result = await _taskQueue.run<ImportResult>(
           type: BackgroundTaskType.import,
           message: 'Импорт: ${task.bookTitle ?? targetPath.split('/').last}',
@@ -394,6 +395,21 @@ class DownloadQueue {
     await _repository.updateStatus(taskId, DownloadStatus.failed);
     if (_tasks.containsKey(taskId)) onStatusChanged(taskId, DownloadStatus.failed);
   }
+
+  /// Whether a site has sent its page (an error, a sign-in form) instead of a book.
+  static Future<bool> _isWebPage(File file) async {
+    if (!await file.exists()) return false;
+    final head = latin1.decode(
+      await file.openRead(0, 1024).expand((chunk) => chunk).toList(),
+    );
+    return _webPage.hasMatch(head);
+  }
+
+  static final _webPage = RegExp(
+    r'^[^<\w]*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*<(!doctype\s+html|html|head|body)\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
 
   /// Called by [DownloadListener] when a download status changes.
   void onStatusChanged(String taskId, DownloadStatus status) {

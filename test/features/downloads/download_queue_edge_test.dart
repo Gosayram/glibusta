@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/notifications/download_notification_service.dart';
@@ -172,6 +173,24 @@ void main() {
       await Future.wait(reports);
       verify(() => mockRepo.linkToLibrary('task-1', 'saved')).called(1);
       verify(() => mockRepo.updateStatus('task-1', DownloadStatus.completed)).called(1);
+    });
+
+    test('a page of the site instead of the book is a failed download', () async {
+      final dir = await Directory.systemTemp.createTemp('glib_html');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/1.pdf');
+      await file.writeAsString('\uFEFF\n<!DOCTYPE html><html><body>Не найдено</body></html>');
+      when(
+        () => mockRepo.getDownloadById('task-1'),
+      ).thenAnswer(
+        (_) async => saved.copyWith(status: DownloadStatus.running, targetPath: file.path),
+      );
+
+      await queue.onDownloadComplete('task-1');
+
+      verifyZeroInteractions(mockTaskQueue);
+      verify(() => mockRepo.updateStatus('task-1', DownloadStatus.failed)).called(1);
+      expect(file.existsSync(), isFalse);
     });
 
     test('a download the site cannot continue is not paused', () async {
