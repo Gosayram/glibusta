@@ -56,6 +56,21 @@ void main() {
     verify(() => secureStorage.delete(key: 'auth_password')).called(1);
   });
 
+  test('another site gets neither the session nor the saved password', () async {
+    when(
+      () => authRepository.login(name: 'user', password: 'password', persistent: true),
+    ).thenAnswer((_) async => const UserSession(name: 'user', cookies: {'a': 'b'}));
+    final notifier = container.read(authStateProvider.notifier);
+    await container.read(authStateProvider.future);
+    await notifier.login('user', 'password', true);
+
+    await notifier.forgetSession();
+
+    expect(container.read(authStateProvider).value!.session, isNull);
+    verify(() => secureStorage.delete(key: 'auth_password')).called(1);
+    verifyNever(() => authRepository.logout());
+  });
+
   test('stores credentials when signing in with persistence', () async {
     when(
       () => authRepository.login(

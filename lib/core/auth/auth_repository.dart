@@ -297,6 +297,13 @@ class AuthStateNotifier extends _$AuthStateNotifier {
         error: e,
       );
     }
+    await forgetSession();
+  }
+
+  /// The session and the saved password belong to one site: another address must
+  /// not get them.
+  Future<void> forgetSession() async {
+    state = const AsyncValue.data(AuthStateData());
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kSessionNameKey);
@@ -312,7 +319,6 @@ class AuthStateNotifier extends _$AuthStateNotifier {
         error: e,
       );
     }
-    state = const AsyncValue.data(AuthStateData());
   }
 
   void clearError() {

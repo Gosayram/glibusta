@@ -433,7 +433,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             onPressed: () {
               final address = controller.text.trim();
               if (address.isNotEmpty && !isSiteAddress(address)) return _showBadAddress(address);
+              final before = Uri.parse(ref.read(appSettingsControllerProvider).baseUrl);
               ref.read(appSettingsControllerProvider.notifier).updateBaseUrl(address);
+              final after = Uri.parse(ref.read(appSettingsControllerProvider).baseUrl);
+              if (after.resolve('/') != before.resolve('/')) {
+                unawaited(ref.read(authStateProvider.notifier).forgetSession());
+              }
               Navigator.of(context).pop();
             },
             child: const Text('Сохранить'),
