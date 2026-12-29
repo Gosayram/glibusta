@@ -8,18 +8,18 @@ use base64::engine::general_purpose::STANDARD;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use sha2::{Digest, Sha256};
-use zip::ZipArchive;
 
 use crate::api::models::{
-    BlockType, BookFormat, MAX_COMPRESSION_RATIO, MAX_EXTRACTED_FILES, MAX_FILE_SIZE,
-    MAX_IMAGE_SIZE, NormalizedBook, ReaderBlock, ReaderChapter,
+    BlockType, BookFormat, MAX_FILE_SIZE, MAX_IMAGE_SIZE, NormalizedBook, ReaderBlock,
+    ReaderChapter,
 };
+use crate::book::archive::ZipFile;
 use crate::book::encoding::decode_general_ref;
 
 const IMAGE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff", "jxl", "avif",
 ];
-const MAX_COMIC_INFO_BYTES: u64 = 1024 * 1024;
+const MAX_COMIC_INFO_BYTES: usize = 1024 * 1024;
 
 /// Parse a CBZ archive from its filesystem path.
 pub fn parse_cbz_path(path: &Path) -> Result<NormalizedBook> {
@@ -35,82 +35,29 @@ pub fn parse_cbz_path(path: &Path) -> Result<NormalizedBook> {
 
     let file = std::fs::File::open(path)
         .with_context(|| format!("Failed to open CBZ file: {}", path.display()))?;
-    let mut archive = ZipArchive::new(file)
+    let bytes = unsafe { memmap2::Mmap::map(&file) }
+        .with_context(|| format!("Failed to map CBZ file: {}", path.display()))?;
+    let mut archive = ZipFile::open_large(&bytes)
         .with_context(|| format!("Failed to open CBZ archive: {}", path.display()))?;
 
-    if archive.has_overlapping_files().unwrap_or(false) {
-        bail!("CBZ archive contains overlapping files (potential zip bomb)");
-    }
-
-    let entry_count = archive.len();
-    if entry_count > MAX_EXTRACTED_FILES {
-        bail!(
-            "CBZ has too many entries: {} (max {})",
-            entry_count,
-            MAX_EXTRACTED_FILES
-        );
-    }
-
-    let mut total_uncompressed_size: u128 = 0;
     let mut image_entries: Vec<(String, &'static str)> = Vec::new();
     let mut comic_info: Option<ComicInfo> = None;
 
-    for i in 0..entry_count {
-        let entry = archive.by_index(i).context("Failed to read CBZ entry")?;
-        let name = entry.name().to_string();
-        let size = entry.size();
-        let compressed = entry.compressed_size();
-
-        total_uncompressed_size = total_uncompressed_size
-            .checked_add(size as u128)
-            .context("CBZ decompressed size overflow")?;
-        if total_uncompressed_size > MAX_FILE_SIZE as u128 {
-            bail!(
-                "CBZ exceeds maximum decompressed size of {} MiB",
-                MAX_FILE_SIZE / 1024 / 1024
-            );
-        }
-        if size > 0
-            && (compressed == 0
-                || size as u128
-                    > (compressed as u128).saturating_mul(MAX_COMPRESSION_RATIO as u128))
-        {
-            bail!(
-                "CBZ entry '{}' exceeds maximum compression ratio of {}:1",
-                name,
-                MAX_COMPRESSION_RATIO
-            );
-        }
-
+    for name in archive.entry_names().to_vec() {
         let file_name = name.rsplit(['/', '\\']).next().unwrap_or(&name);
-        if file_name.eq_ignore_ascii_case("ComicInfo.xml") && entry.is_file() {
-            if size <= MAX_COMIC_INFO_BYTES {
-                drop(entry);
-                let mut entry = archive.by_index(i)?;
-                let mut bytes = Vec::with_capacity(size as usize);
-                entry.read_to_end(&mut bytes)?;
+        if file_name.eq_ignore_ascii_case("ComicInfo.xml") {
+            // A comic can be read without its description.
+            if let Ok(Some(bytes)) = archive.read_file_limited(&name, MAX_COMIC_INFO_BYTES) {
                 comic_info = parse_comic_info(&bytes);
             }
             continue;
         }
 
-        if !entry.is_file() {
-            continue;
-        }
-
-        let path_parts: Vec<&str> = name.split('/').collect();
-        if path_parts.contains(&"__MACOSX") || file_name.starts_with("._") {
+        if name.split('/').any(|part| part == "__MACOSX") || file_name.starts_with("._") {
             continue;
         }
 
         if let Some(media_type) = image_media_type(file_name) {
-            if size > MAX_IMAGE_SIZE as u64 {
-                bail!(
-                    "CBZ image '{}' exceeds maximum size of {} MiB",
-                    name,
-                    MAX_IMAGE_SIZE / 1024 / 1024
-                );
-            }
             image_entries.push((name, media_type));
         }
     }
@@ -124,13 +71,10 @@ pub fn parse_cbz_path(path: &Path) -> Result<NormalizedBook> {
     for (index, (name, media_type)) in image_entries.iter().enumerate() {
         // The other pages are read when the book is opened.
         let image_url = if index == 0 {
-            let mut entry = archive
-                .by_name(name)
+            let bytes = archive
+                .read_file_limited(name, MAX_IMAGE_SIZE)
+                .with_context(|| format!("Failed to extract CBZ image '{}'", name))?
                 .with_context(|| format!("Failed to read CBZ image '{}'", name))?;
-            let mut bytes = Vec::with_capacity(entry.size() as usize);
-            entry
-                .read_to_end(&mut bytes)
-                .with_context(|| format!("Failed to extract CBZ image '{}'", name))?;
             Some(format!(
                 "data:{media_type};base64,{}",
                 STANDARD.encode(&bytes)
@@ -612,6 +556,31 @@ mod tests {
         let result = parse_cbz_path(&path);
         let _ = std::fs::remove_file(&path);
 
+        assert!(result.is_err());
+    }
+
+    /// A page that declares less than it unpacks to must not fill the memory.
+    #[test]
+    #[cfg_attr(
+        target_os = "windows",
+        ignore = "system temp directory is not sandboxed in every Windows runner"
+    )]
+    fn refuses_a_page_larger_than_declared() {
+        let path = std::env::temp_dir().join(format!("glibusta-bomb-{}.cbz", uuid::Uuid::new_v4()));
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        writer
+            .start_file("1.png", zip::write::FileOptions::<()>::default())
+            .unwrap();
+        writer.write_all(&vec![0; 60 * 1024 * 1024]).unwrap();
+        writer.finish().unwrap();
+        let mut bytes = std::fs::read(&path).unwrap();
+        let declared = (60_u32 * 1024 * 1024).to_le_bytes();
+        while let Some(at) = bytes.windows(4).position(|w| w == declared) {
+            bytes[at..at + 4].copy_from_slice(&70_000_u32.to_le_bytes());
+        }
+        std::fs::write(&path, bytes).unwrap();
+        let result = parse_cbz_path(&path);
+        std::fs::remove_file(&path).unwrap();
         assert!(result.is_err());
     }
 
