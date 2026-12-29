@@ -6,6 +6,14 @@ import '../auth/auth_repository.dart';
 
 final _log = Logger('AppInterceptors');
 
+/// Whether the request goes to the site the user signs in to, that is the base one.
+/// Other catalogues and the hosts of fonts must not get its session.
+bool isAccountSite(RequestOptions options) {
+  final uri = options.uri;
+  final site = Uri.parse(options.baseUrl);
+  return uri.host == site.host && uri.scheme == site.scheme && uri.port == site.port;
+}
+
 class AuthInterceptor extends Interceptor {
   final Ref _ref;
 
@@ -13,9 +21,8 @@ class AuthInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    final authState = _ref.read(authStateProvider);
-    final session = authState.value?.session;
-    if (session != null && session.cookies.isNotEmpty) {
+    final session = _ref.read(authStateProvider).value?.session;
+    if (session != null && session.cookies.isNotEmpty && isAccountSite(options)) {
       final cookieHeader = session.cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
       options.headers['Cookie'] = cookieHeader;
     }

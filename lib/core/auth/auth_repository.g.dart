@@ -40,7 +40,7 @@ final class AuthStateNotifierProvider
         argument: null,
         retry: null,
         name: r'authStateProvider',
-        isAutoDispose: true,
+        isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -53,7 +53,7 @@ final class AuthStateNotifierProvider
   AuthStateNotifier create() => AuthStateNotifier();
 }
 
-String _$authStateNotifierHash() => r'da695d685150931f6437a32096ccc8d4de36b6db';
+String _$authStateNotifierHash() => r'f027ded840f4a60e279eb7bee11cc7b7424157b8';
 
 abstract class _$AuthStateNotifier extends $AsyncNotifier<AuthStateData> {
   FutureOr<AuthStateData> build();

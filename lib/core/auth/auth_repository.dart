@@ -7,6 +7,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../http/app_interceptors.dart' show isAccountSite;
 import '../http/dio_provider.dart';
 import '../logging/app_logger.dart';
 
@@ -147,6 +148,7 @@ class SessionRefreshInterceptor extends Interceptor {
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     if (err.response?.statusCode != 401 ||
         err.requestOptions.path.contains('/user/login') ||
+        !isAccountSite(err.requestOptions) ||
         err.requestOptions.extra['sessionRefreshed'] == true) {
       handler.next(err);
       return;
@@ -217,7 +219,8 @@ final flutterSecureStorageProvider = Provider<FlutterSecureStorage>(
   ),
 );
 
-@riverpod
+// Requests only read it: without keepAlive the session was gone before each of them.
+@Riverpod(keepAlive: true)
 class AuthStateNotifier extends _$AuthStateNotifier {
   @override
   Future<AuthStateData> build() async {
