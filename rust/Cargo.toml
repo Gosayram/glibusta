@@ -8,91 +8,37 @@ license = "Apache-2.0"
 name = "glibusta_core"
 crate-type = ["lib", "cdylib", "staticlib"]
 
-[features]
-default = []
-pdf = ["pdfium-render/image_latest", "image"]
-zune-image = ["dep:zune-image"]
-
 [dependencies]
 aho-corasick = "1"
 anyhow = "1"
 base64 = "0.22"
 bumpalo = "3"
-
-# ─── Файловая система ──────────────────────────────────────────────────
 chardetng = "1.0"
 compact_str = "0.8"
 crc32fast = "1"
-djvu-rs = { version = "0.25.0", default-features = false, features = ["std"] }
-
-# ─── Кодировки ─────────────────────────────────────────────────────────
+djvu-rs = { version = "0.25.0", default-features = false, features = ["std", "mmap"] }
 encoding_rs = "0.8"
 flate2 = "1"
-# ─── FFI / Bridge ──────────────────────────────────────────────────────
 flutter_rust_bridge = { version = "=2.13.0", features = ["serde_json"] }
-
-# ─── Поиск по библиотеке ───────────────────────────────────────────────
 hyphenation = { version = "0.8", features = ["embed_all", "unicode-normalization"] }
-
-# ─── Изображения ───────────────────────────────────────────────────────
-# image crate is gated behind pdf feature
-image = { version = "0.25", optional = true }
-# ─── Структуры данных ──────────────────────────────────────────────────
-
-# ─── CSS / Layout ──────────────────────────────────────────────────────
-lopdf = { version = "0.37", optional = true }
 memchr = "2"
 memmap2 = "0.9"
-
-# ─── Кэш и память ──────────────────────────────────────────────────────
-moka = { version = "0.12", features = ["sync"] }
 nom = { version = "8.0.0", features = ["std"] }
-
-# ─── PDF ───────────────────────────────────────────────────────────────
-pdfium-render = { version = "0.9", optional = true }
-
-# ─── XML / HTML парсинг ────────────────────────────────────────────────
 quick-xml = { version = "0.41", features = ["serialize", "escape-html"] }
-# ─── Параллелизм ───────────────────────────────────────────────────────
-# ─── Хранение / KV ─────────────────────────────────────────────────────
-
-# ─── Регулярки ─────────────────────────────────────────────────────────
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-perl", "unicode-case"] }
-# zune-image = "0.5"  # TODO: replace image when stable
-
-# ─── SVG ───────────────────────────────────────────────────────────────
 scraper = "0.27"
-
-# ─── Сериализация ──────────────────────────────────────────────────────
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-
-# ─── Хэширование ───────────────────────────────────────────────────────
 sha2 = "0.10"
 smallvec = { version = "1", features = ["serde"] }
-
-# ─── Enum / Builder / Errors ───────────────────────────────────────────
-taffy = "0.4"
-tracing = "0.1"
-# ─── Шрифты ────────────────────────────────────────────────────────────
-
-# ─── Текст, Unicode, поиск ─────────────────────────────────────────────
 unicode-segmentation = "1"
 unrar-ng = "0.7"
-# ─── Утилиты ───────────────────────────────────────────────────────────
-
-# ─── ID generation ─────────────────────────────────────────────────────
-uuid = { version = "1", features = ["v4"] }
-whatlang = "0.18"
-# ─── Парсинг бинарных форматов (MOBI/PRC) ──────────────────────────────
-
-# ─── Архивы ────────────────────────────────────────────────────────────
 zip = { version = "8", default-features = false, features = ["deflate"] }
-zune-image = { version = "0.5.0", optional = true }
 
 [dev-dependencies]
 insta = "1"
 pretty_assertions = "1"
+uuid = { version = "1", features = ["v4"] }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

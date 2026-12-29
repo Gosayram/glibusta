@@ -303,23 +303,22 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
                 || b.table_rows.is_some()
                 || b.list_items.is_some()
         };
+        // How many blocks before each one stay. Books with an id on every sentence
+        // have tens of thousands of both.
+        let mut kept_before = Vec::with_capacity(blocks.len() + 1);
+        kept_before.push(0usize);
+        for block in &blocks {
+            kept_before
+                .push(kept_before[kept_before.len() - 1] + usize::from(is_renderable(block)));
+        }
+        let kept = |index: usize| kept_before[index.min(blocks.len())];
         let page_breaks_in_file: Vec<usize> = page_breaks_in_file
             .into_iter()
-            .filter_map(|break_index| {
-                let remapped_index = blocks
-                    .iter()
-                    .take(break_index)
-                    .filter(|block| is_renderable(block))
-                    .count();
-                (remapped_index > 0).then_some(remapped_index)
-            })
+            .map(kept)
+            .filter(|index| *index > 0)
             .collect();
         for (_, block) in &mut ids {
-            *block = blocks
-                .iter()
-                .take(*block)
-                .filter(|block| is_renderable(block))
-                .count();
+            *block = kept(*block);
         }
         blocks.retain(is_renderable);
         block_index = next_block_index;
@@ -1435,11 +1434,21 @@ fn encode_data_uri(mime: &str, bytes: &[u8]) -> String {
     format!("data:{};base64,{}", mime, STANDARD.encode(bytes))
 }
 
+fn contains_ignore_case(text: &str, wanted: &[u8]) -> bool {
+    text.as_bytes()
+        .windows(wanted.len())
+        .any(|part| part.eq_ignore_ascii_case(wanted))
+}
+
 /// Collect CSS class→properties map from `<style>` elements in XHTML.
 /// Uses html5ever (via scraper) for robust extraction from malformed HTML.
 #[allow(unused_mut, unused_variables)]
 fn extract_css(text: &str) -> HashMap<String, HashMap<String, String>> {
     let mut all_style = String::new();
+    // Building a tree of the whole chapter is slow, and few chapters have styles.
+    if !contains_ignore_case(text, b"<style") {
+        return HashMap::new();
+    }
     #[cfg(not(miri))]
     {
         let doc = scraper::Html::parse_document(text);
@@ -1550,7 +1559,11 @@ fn expand_media_queries(css: &str) -> String {
         // Look for @media at start of a rule or after whitespace/newline
         if bytes[i] == b'@' {
             let rest = &css[i..];
-            if rest.to_lowercase().starts_with("@media") {
+            if rest
+                .as_bytes()
+                .get(..6)
+                .is_some_and(|start| start.eq_ignore_ascii_case(b"@media"))
+            {
                 // Skip past @media <query> {
                 if let Some(open) = rest.find('{') {
                     let mut depth = 1;
@@ -1585,6 +1598,9 @@ fn expand_media_queries(css: &str) -> String {
 #[allow(unused_mut, unused_variables)]
 fn extract_font_faces(text: &str) -> Vec<(String, String)> {
     let mut faces = Vec::new();
+    if !contains_ignore_case(text, b"@font-face") {
+        return faces;
+    }
     #[cfg(not(miri))]
     {
         let doc = scraper::Html::parse_document(text);

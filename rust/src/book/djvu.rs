@@ -5,10 +5,12 @@ use crate::api::models::{
 use anyhow::{Context, Result, bail};
 use crc32fast::Hasher as Crc32;
 use djvu_rs::DjVuDocument;
+use djvu_rs::djvu_document::MmapDocument;
 use djvu_rs::djvu_render::{RenderOptions, render_pixmap};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use std::io::Write;
+use std::path::Path;
 
 pub struct DjvuEngine;
 
@@ -226,18 +228,40 @@ fn write_chunk(out: &mut Vec<u8>, typ: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&crc.finalize().to_be_bytes());
 }
 
+/// Reads pages from the mapped file when they are asked for: the whole document may
+/// be larger than the memory of a phone.
+pub fn open_document(path: &Path) -> Result<MmapDocument> {
+    let file = std::fs::File::open(path).context("Failed to open DjVu file")?;
+    let bytes = unsafe { memmap2::Mmap::map(&file) }.context("Failed to map DjVu file")?;
+    validate_djvu_container(&bytes)?;
+    MmapDocument::open(path).context("Failed to parse DjVu document")
+}
+
+pub fn render_page_to_png(
+    doc: &DjVuDocument,
+    page_index: usize,
+    max_width: u32,
+) -> Result<Vec<u8>> {
+    let page = doc
+        .page(page_index)
+        .with_context(|| format!("Page {} not found", page_index))?;
+    let opts = RenderOptions::fit_to_width(page, max_width.min(1080));
+    let pixmap = render_pixmap(page, &opts).context("Failed to render DjVu page")?;
+    encode_png(&pixmap.data, pixmap.width, pixmap.height)
+}
+
+#[cfg(test)]
 impl DjvuEngine {
-    pub fn render_page_to_png(bytes: &[u8], page_index: usize, max_width: u16) -> Result<Vec<u8>> {
-        let doc = parse_document(bytes)?;
-        let page = doc
-            .page(page_index)
-            .with_context(|| format!("Page {} not found", page_index))?;
-        let viewport = (max_width as u32).min(1080);
-        let opts = RenderOptions::fit_to_width(page, viewport);
-        let pixmap = render_pixmap(page, &opts).context("Failed to render DjVu page")?;
-        encode_png(&pixmap.data, pixmap.width, pixmap.height)
+    fn page_count(bytes: &[u8]) -> Result<i32> {
+        Ok(parse_document(bytes)?.page_count() as i32)
     }
 
+    fn render_page_to_png(bytes: &[u8], page_index: usize, max_width: u32) -> Result<Vec<u8>> {
+        render_page_to_png(&parse_document(bytes)?, page_index, max_width)
+    }
+}
+
+impl DjvuEngine {
     pub fn extract_text(bytes: &[u8]) -> Result<String> {
         let doc = parse_document(bytes)?;
         let mut text = String::new();
@@ -251,11 +275,6 @@ impl DjvuEngine {
             }
         }
         Ok(text)
-    }
-
-    pub fn page_count(bytes: &[u8]) -> Result<i32> {
-        let doc = parse_document(bytes)?;
-        Ok(doc.page_count() as i32)
     }
 
     pub fn parse_djvu(bytes: &[u8]) -> Result<NormalizedBook> {

@@ -237,33 +237,17 @@ class BookOpenService {
         await rust_api.extractCbrPages(path: filePath, directory: imagesDir.path),
       );
     }
-    final resolved = <String, String>{};
-
-    for (final assetId in assetIds) {
-      File? temporaryFile;
-      try {
-        final imageFile = File('${imagesDir.path}/${_docxImageFileName(assetId)}');
-        final bytes = await rust_api.getAssetBytes(path: filePath, assetId: assetId);
-        if (bytes.isEmpty || bytes.lengthInBytes == 0) continue;
-        temporaryFile = File('${imageFile.path}.tmp');
-        await temporaryFile.writeAsBytes(bytes, flush: true);
-        await temporaryFile.rename(imageFile.path);
-        resolved[assetId] = imageFile.path;
-      } on Object catch (e, st) {
-        if (temporaryFile != null) {
-          try {
-            await temporaryFile.delete();
-          } on Object catch (_) {}
-        }
-        _logger.warning(
-          'Unable to materialize archive image $assetId',
-          name: 'Reader',
-          error: e,
-          st: st,
-        );
-      }
+    final resolved = await rust_api.extractArchiveAssets(
+      path: filePath,
+      assets: {for (final assetId in assetIds) assetId: _docxImageFileName(assetId)},
+      directory: imagesDir.path,
+    );
+    if (resolved.length < assetIds.length) {
+      _logger.warning(
+        '${assetIds.length - resolved.length} pictures of $bookId are not readable',
+        name: 'Reader',
+      );
     }
-
     return book.withResolvedImageUrls(resolved);
   }
 

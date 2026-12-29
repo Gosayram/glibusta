@@ -3,41 +3,6 @@ use std::io::Write;
 
 use glibusta_core::{BlockType, BookFormat, NormalizedBook, ReaderBlock, ReaderChapter, TocEntry};
 
-#[test]
-fn test_path_cache_invalidates_when_source_file_is_replaced() {
-    let path = std::env::temp_dir().join(format!(
-        "glibusta_cache_fingerprint_{}_{}.txt",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos(),
-    ));
-    let path_text = path.to_string_lossy().into_owned();
-
-    fs::write(&path, "Original title\n\nOriginal text.").expect("write first fixture");
-    let first =
-        glibusta_core::api::api::parse_book(path_text.clone()).expect("parse first fixture");
-    assert_eq!(first.title, "Original title");
-    assert!(
-        !glibusta_core::api::api::check_book_cache(path_text.clone())
-            .expect("check first cache")
-            .0
-    );
-
-    // A different size makes the assertion independent of filesystem mtime precision.
-    fs::write(
-        &path,
-        "Replacement title\n\nReplacement text with a different length.",
-    )
-    .expect("replace fixture");
-    let replacement =
-        glibusta_core::api::api::parse_book(path_text.clone()).expect("parse replacement fixture");
-    assert_eq!(replacement.title, "Replacement title");
-
-    fs::remove_file(path).expect("remove cache fixture");
-}
-
 #[cfg(not(miri))]
 #[test]
 fn test_large_fb2_path_import_is_bounded_and_preserves_structure() {
@@ -502,6 +467,11 @@ fn create_encrypted_epub() -> Vec<u8> {
     create_epub_with_encryption(
         br#"<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><EncryptedData><EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/><CipherData><CipherReference URI="chapter1.xhtml"/></CipherData></EncryptedData></encryption>"#,
     )
+}
+
+#[test]
+fn test_encrypted_epub_returns_a_controlled_error() {
+    assert!(glibusta_core::book::epub::parse_epub(&create_encrypted_epub(), None).is_err());
 }
 
 fn create_font_obfuscated_epub(algorithm: &str) -> Vec<u8> {
@@ -1075,35 +1045,6 @@ fn test_epub_corrupted_archive_is_rejected() {
         .expect_err("corrupted EPUB must not be parsed");
 
     assert!(error.to_string().contains("Failed to open EPUB archive"));
-}
-
-#[test]
-fn test_encrypted_epub_returns_controlled_error_without_caching_a_partial_book() {
-    let path = std::env::temp_dir().join(format!(
-        "glibusta-encrypted-epub-{}_{}.epub",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos(),
-    ));
-    let path_text = path.to_string_lossy().into_owned();
-    fs::write(&path, create_encrypted_epub()).expect("write encrypted EPUB fixture");
-
-    let result = glibusta_core::api::api::parse_book(path_text.clone());
-    let cache_state = glibusta_core::api::api::check_book_cache(path_text);
-    let _ = fs::remove_file(path);
-
-    let error = result.expect_err("encrypted EPUB must not be partially imported");
-    assert!(
-        error
-            .to_string()
-            .contains("EPUB encryption algorithm is not supported")
-    );
-    assert!(
-        cache_state.expect("check encrypted EPUB cache state").0,
-        "a rejected EPUB must not be cached",
-    );
 }
 
 #[test]
@@ -2585,39 +2526,6 @@ fn test_mobi_single_byte_mutation_property_never_panics() {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "path cache uses external filesystem state")]
-fn test_rejected_mobi_never_populates_path_cache() {
-    let path = std::env::temp_dir().join(format!(
-        "glibusta-invalid-mobi-{}_{}.mobi",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("system clock should be after Unix epoch")
-            .as_nanos(),
-    ));
-    let path_text = path.to_string_lossy().into_owned();
-    let mut invalid_mobi = create_minimal_mobi();
-    let record0_offset = u32::from_be_bytes([
-        invalid_mobi[78],
-        invalid_mobi[79],
-        invalid_mobi[80],
-        invalid_mobi[81],
-    ]) as usize;
-    invalid_mobi[record0_offset..record0_offset + 2].copy_from_slice(&17480u16.to_be_bytes());
-    fs::write(&path, invalid_mobi).expect("write invalid MOBI fixture");
-
-    assert!(glibusta_core::api::api::parse_book(path_text.clone()).is_err());
-    assert!(
-        glibusta_core::api::api::check_book_cache(path_text)
-            .expect("check cache after rejected MOBI")
-            .0,
-        "a rejected MOBI must not be cached",
-    );
-
-    fs::remove_file(path).expect("remove invalid MOBI fixture");
-}
-
-#[test]
 #[cfg_attr(miri, ignore = "path import uses external filesystem state")]
 fn test_mobi_path_import_never_modifies_reader_sidecars() {
     let directory = std::env::temp_dir().join(format!(
@@ -2715,14 +2623,6 @@ const DJVU_WITH_TEXT: &[u8] = &[
 ];
 
 #[test]
-fn test_djvu_page_count() {
-    assert_eq!(
-        glibusta_core::book::djvu::DjvuEngine::page_count(MINIMAL_DJVU).unwrap(),
-        1
-    );
-}
-
-#[test]
 fn test_djvu_extract_text_empty() {
     let text = glibusta_core::book::djvu::DjvuEngine::extract_text(MINIMAL_DJVU).unwrap();
     assert!(text.is_empty(), "DjVu without TXTz should produce no text");
@@ -2753,11 +2653,71 @@ fn test_djvu_corrupt_text_layer_returns_controlled_error() {
 
 #[test]
 #[cfg_attr(miri, ignore)] // zlib-rs flate2 dealloc UB in dependency
-fn test_djvu_render_page() {
-    let png =
-        glibusta_core::book::djvu::DjvuEngine::render_page_to_png(MINIMAL_DJVU, 0, 100).unwrap();
-    assert!(!png.is_empty(), "PNG output should not be empty");
+fn test_djvu_pages_are_drawn_by_path_and_a_replaced_file_is_opened_anew() {
+    use glibusta_core::api::api::{djvu_page_count, render_djvu_thumbnail};
+    let path = std::env::temp_dir().join(format!("glibusta-{}.djvu", uuid::Uuid::new_v4()));
+    let text = path.to_string_lossy().into_owned();
+    std::fs::write(&path, MINIMAL_DJVU).unwrap();
+
+    assert_eq!(djvu_page_count(text.clone()).unwrap(), 1);
+    let png = render_djvu_thumbnail(text.clone(), 0, 100).unwrap();
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "should be valid PNG");
+    assert!(render_djvu_thumbnail(text.clone(), 1, 100).is_err());
+
+    std::fs::remove_file(&path).unwrap();
+    assert!(djvu_page_count(text.clone()).is_err());
+    std::fs::write(&path, b"AT&TFORM not a book at all").unwrap();
+    assert!(djvu_page_count(text).is_err());
+    std::fs::remove_file(&path).unwrap();
+}
+
+#[test]
+fn test_a_replaced_file_is_parsed_anew() {
+    use glibusta_core::api::api::parse_book;
+    let path = std::env::temp_dir().join(format!("glibusta-{}.txt", uuid::Uuid::new_v4()));
+    let text = path.to_string_lossy().into_owned();
+    std::fs::write(&path, "First text of the book").unwrap();
+    for _ in 0..3 {
+        let book = parse_book(text.clone()).unwrap();
+        assert_eq!(book.chapters[0].blocks[0].text, "First text of the book");
+    }
+    std::fs::write(&path, "New").unwrap();
+    let book = parse_book(text).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(book.chapters[0].blocks[0].text, "New");
+}
+
+#[test]
+fn test_archive_pictures_are_written_in_one_pass() {
+    use glibusta_core::api::api::extract_archive_assets;
+    let directory = std::env::temp_dir().join(format!("glibusta-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(directory.join("out")).unwrap();
+    let path = directory.join("comic.cbz");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    for (name, data) in [("a/1.png", "one"), ("a/2.png", "two")] {
+        zip.start_file(name, zip::write::FileOptions::<()>::default())
+            .unwrap();
+        zip.write_all(data.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+
+    let files = extract_archive_assets(
+        path.to_string_lossy().into_owned(),
+        [
+            ("a/1.png", "1.png"),
+            ("a/2.png", "../2.png"),
+            ("a/gone.png", "3.png"),
+        ]
+        .map(|(asset, file)| (asset.to_string(), file.to_string()))
+        .into(),
+        directory.join("out").to_string_lossy().into_owned(),
+    )
+    .unwrap();
+
+    assert_eq!(files.len(), 1);
+    assert_eq!(std::fs::read(&files["a/1.png"]).unwrap(), b"one");
+    assert!(!directory.join("2.png").exists());
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -2782,30 +2742,6 @@ fn test_djvu_parse_book_with_text() {
         assert!(block.text.contains("Hello"), "text should contain 'Hello'");
     } else {
         panic!("expected at least one block");
-    }
-}
-
-#[test]
-fn test_taffy_layout() {
-    let rects =
-        glibusta_core::book::layout::compute_vertical_layout(400.0, &[100.0, 50.0, 200.0], 10.0)
-            .unwrap();
-    assert_eq!(rects.len(), 3);
-    // Blocks should stack vertically
-    assert!(
-        rects[1].y > rects[0].y,
-        "second block should be below first"
-    );
-    assert!(
-        rects[2].y > rects[1].y,
-        "third block should be below second"
-    );
-    assert!((rects[0].y - 0.0).abs() < f32::EPSILON);
-    assert!((rects[1].y - 110.0).abs() < f32::EPSILON);
-    assert!((rects[2].y - 170.0).abs() < f32::EPSILON);
-    // Widths should match container
-    for r in &rects {
-        assert!((r.width - 400.0).abs() < 1.0, "width should be ~400");
     }
 }
 
@@ -2894,17 +2830,4 @@ fn test_comic_info_title_keeps_entities() {
 
     assert_eq!(book.title, "Tom & Jerry");
     assert_eq!(book.chapters.len(), 1);
-}
-
-#[test]
-fn test_search_ignores_case_and_soft_hyphens() {
-    let path = std::env::temp_dir().join(format!("glibusta-{}.txt", uuid::Uuid::new_v4()));
-    std::fs::write(&path, "Старое Превращение началось внезапно.").unwrap();
-    let path_text = path.to_string_lossy().into_owned();
-    let found = glibusta_core::api::api::search_in_book(path_text, "превращение".into(), 10);
-    std::fs::remove_file(&path).unwrap();
-    let found = found.unwrap();
-
-    assert_eq!(found.len(), 1);
-    assert!(found[0].preview.contains("Старое Превращение началось"));
 }

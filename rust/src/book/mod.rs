@@ -8,10 +8,7 @@ pub mod epub;
 pub mod fb2;
 pub mod hash;
 pub(crate) mod html_parser;
-pub mod layout;
 pub mod mobi;
-#[cfg(feature = "pdf")]
-pub mod pdf;
 pub(crate) mod repair;
 pub mod rtf;
 pub mod txt;

@@ -1686,7 +1686,7 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("glibusta-docx-image-{}.docx", uuid::Uuid::new_v4()));
         std::fs::write(&path, archive).expect("write DOCX fixture");
-        let image = crate::api::api::get_asset_bytes(
+        let image = crate::api::api::asset_for_test(
             path.to_string_lossy().into_owned(),
             "word/media/image1.png".to_string(),
         );
@@ -1787,7 +1787,7 @@ mod tests {
             uuid::Uuid::new_v4()
         ));
         std::fs::write(&path, archive).expect("write DOCX fixture");
-        let image = crate::api::api::get_asset_bytes(
+        let image = crate::api::api::asset_for_test(
             path.to_string_lossy().into_owned(),
             "word/media/figures/cover.webp".to_string(),
         );

@@ -11,8 +11,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'api/api.dart';
 import 'api/models.dart';
 import 'frb_generated.dart';
-import 'frb_generated.io.dart'
-    if (dart.library.js_interop) 'frb_generated.web.dart';
+import 'frb_generated.io.dart' if (dart.library.js_interop) 'frb_generated.web.dart';
 
 /// Main entrypoint of the Rust API
 class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
@@ -53,12 +52,10 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   static void dispose() => instance.disposeImpl();
 
   @override
-  ApiImplConstructor<RustLibApiImpl, RustLibWire> get apiImplConstructor =>
-      RustLibApiImpl.new;
+  ApiImplConstructor<RustLibApiImpl, RustLibWire> get apiImplConstructor => RustLibApiImpl.new;
 
   @override
-  WireConstructor<RustLibWire> get wireConstructor =>
-      RustLibWire.fromExternalLibrary;
+  WireConstructor<RustLibWire> get wireConstructor => RustLibWire.fromExternalLibrary;
 
   @override
   Future<void> executeRustInitializers() async {}
@@ -71,118 +68,40 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1376185670;
+  int get rustContentHash => 995203663;
 
-  static const kDefaultExternalLibraryLoaderConfig =
-      ExternalLibraryLoaderConfig(
-        stem: 'glibusta_core',
-        ioDirectory: 'rust/target/release/',
-        webPrefix: 'pkg/',
-      );
+  static const kDefaultExternalLibraryLoaderConfig = ExternalLibraryLoaderConfig(
+    stem: 'glibusta_core',
+    ioDirectory: 'rust/target/release/',
+    webPrefix: 'pkg/',
+  );
 }
 
 abstract class RustLibApi extends BaseApi {
-  Future<BigInt> crateApiApiBookEngineChapterCount({required BookEngine that});
-
-  Future<void> crateApiApiBookEngineDropEngine({required BookEngine that});
-
-  Future<ReaderChapter?> crateApiApiBookEngineGetChapter({
-    required BookEngine that,
-    required BigInt index,
-  });
-
-  Future<BookEngine> crateApiApiBookEngineNew({required NormalizedBook book});
-
-  Future<String> crateApiApiBookEngineTitle({required BookEngine that});
-
   Future<void> crateApiModelsBlockTypeAsStr({required BlockType that});
 
   Future<BlockType> crateApiModelsBlockTypeFromStr({required String s});
 
-  Future<BookDiff> crateApiModelsBookDiffCompute({
-    required NormalizedBook old,
-    required NormalizedBook new_,
-  });
-
   Future<void> crateApiModelsBookFormatAsStr({required BookFormat that});
-
-  Future<FormatCapabilities> crateApiModelsBookFormatCapabilities({
-    required BookFormat that,
-  });
-
-  Future<void> crateApiModelsBookFormatExtensions();
 
   Future<BookFormat> crateApiModelsBookFormatFromExt({required String ext});
 
   Future<String> crateApiApiCalculateHash({required String path});
 
-  Future<(bool, String, BigInt)> crateApiApiCheckBookCache({
-    required String path,
-  });
-
-  Future<List<String>> crateApiApiDecodeZipEntries({required List<int> bytes});
-
-  Future<ChapterLanguage> crateApiApiDetectChapterLanguage({
-    required String text,
-  });
-
-  Future<String> crateApiApiDetectEncoding({required List<int> bytes});
-
-  Future<String> crateApiApiDetectFormat({required String path});
-
-  Future<BookDiff> crateApiApiDiffParsedBook({
-    required String oldPath,
-    required String newPath,
-  });
-
   Future<int> crateApiApiDjvuPageCount({required String path});
+
+  Future<Map<String, String>> crateApiApiExtractArchiveAssets({
+    required String path,
+    required Map<String, String> assets,
+    required String directory,
+  });
 
   Future<Map<String, String>> crateApiApiExtractCbrPages({
     required String path,
     required String directory,
   });
 
-  Future<Uint8List> crateApiApiExtractCover({required String path});
-
-  Future<String> crateApiApiExtractDjvuText({required String path});
-
-  Future<BookMeta> crateApiApiExtractMetadata({required String path});
-
-  Future<String> crateApiApiExtractPdfText({required String path});
-
-  Future<Uint8List> crateApiApiExtractZipEntry({
-    required List<int> bytes,
-    required String entryName,
-  });
-
-  Future<ImportReport> crateApiApiGenerateImportReport({required String path});
-
-  Future<Uint8List> crateApiApiGetAssetBytes({
-    required String path,
-    required String assetId,
-  });
-
-  Future<List<BookAssetMeta>> crateApiApiGetBookAssets({required String path});
-
-  Future<FormatCapabilities> crateApiApiGetFormatCapabilities({
-    required String path,
-  });
-
   Future<Uint64List> crateApiApiHyphenateWord({required String word});
-
-  Future<String> crateApiModelsNormalizedBookAnnotationAnchorId({
-    required BigInt chapterIndex,
-    required BigInt blockIndex,
-    required BigInt charOffset,
-  });
-
-  Future<String> crateApiModelsNormalizedBookAssetId({required String url});
-
-  Future<String> crateApiModelsNormalizedBookBlockId({
-    required NormalizedBook that,
-    required BigInt chapterIndex,
-    required BigInt blockIndex,
-  });
 
   Future<List<(int, String)>> crateApiModelsNormalizedBookChapterHashes({
     required NormalizedBook that,
@@ -197,17 +116,9 @@ abstract class RustLibApi extends BaseApi {
     required String json,
   });
 
-  Future<int> crateApiModelsNormalizedBookMigrateChapterIndex({
-    required String oldChapterId,
-    required NormalizedBook oldBook,
-    required NormalizedBook newBook,
-  });
-
   Future<String> crateApiModelsNormalizedBookToJsonString({
     required NormalizedBook that,
   });
-
-  Future<ArcBookEngine> crateApiApiOpenBookEngine({required String path});
 
   Future<NormalizedBook> crateApiApiParseBook({required String path});
 
@@ -220,11 +131,6 @@ abstract class RustLibApi extends BaseApi {
   Future<NormalizedBook> crateApiApiParseCbr({required String path});
 
   Future<NormalizedBook> crateApiApiParseCbz({required String path});
-
-  Future<ReaderChapter> crateApiApiParseChapter({
-    required String path,
-    required int chapterIndex,
-  });
 
   Future<NormalizedBook> crateApiApiParseDocx({
     required List<int> bytes,
@@ -241,8 +147,6 @@ abstract class RustLibApi extends BaseApi {
     String? forcedEncoding,
   });
 
-  Future<List<ReaderBlock>> crateApiApiParseHtmlBlocks({required String html});
-
   Future<NormalizedBook> crateApiApiParseMobi({
     required List<int> bytes,
     String? forcedEncoding,
@@ -253,14 +157,10 @@ abstract class RustLibApi extends BaseApi {
     String? forcedEncoding,
   });
 
-  Future<List<TocEntry>> crateApiApiParseToc({required String path});
-
   Future<NormalizedBook> crateApiApiParseTxt({
     required List<int> bytes,
     String? forcedEncoding,
   });
-
-  Future<int> crateApiApiPdfPageCount({required String path});
 
   Future<Uint8List> crateApiApiRenderDjvuThumbnail({
     required String path,
@@ -268,47 +168,12 @@ abstract class RustLibApi extends BaseApi {
     required BigInt maxWidth,
   });
 
-  Future<Uint8List> crateApiApiRenderPdfThumbnail({
-    required String path,
-    required BigInt pageIndex,
-    required BigInt maxWidth,
-  });
-
-  Future<NormalizedBook> crateApiApiRepairBook({required String path});
-
-  Future<NormalizedBook> crateApiApiSafeParseBook({required String path});
-
   Future<double> crateApiApiScoreEncodingQuality({required String text});
-
-  Future<List<SearchMatch>> crateApiApiSearchInBook({
-    required String path,
-    required String query,
-    required BigInt limit,
-  });
 
   Future<String> crateApiApiSha256Hash({
     required List<int> bytes,
     BigInt? maxBytes,
   });
-
-  Future<BookValidationResult> crateApiApiValidateBook({required String path});
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_ArcBookEngine;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_ArcBookEngine;
-
-  CrossPlatformFinalizerArg
-  get rust_arc_decrement_strong_count_ArcBookEnginePtr;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_BookEngine;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_BookEngine;
-
-  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_BookEnginePtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -320,176 +185,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Future<BigInt> crateApiApiBookEngineChapterCount({required BookEngine that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 1,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_usize,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiApiBookEngineChapterCountConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiBookEngineChapterCountConstMeta =>
-      const TaskConstMeta(
-        debugName: 'BookEngine_chapter_count',
-        argNames: ['that'],
-      );
-
-  @override
-  Future<void> crateApiApiBookEngineDropEngine({required BookEngine that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 2,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiApiBookEngineDropEngineConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiBookEngineDropEngineConstMeta =>
-      const TaskConstMeta(
-        debugName: 'BookEngine_drop_engine',
-        argNames: ['that'],
-      );
-
-  @override
-  Future<ReaderChapter?> crateApiApiBookEngineGetChapter({
-    required BookEngine that,
-    required BigInt index,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-            that,
-            serializer,
-          );
-          sse_encode_usize(index, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 3,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_reader_chapter,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiApiBookEngineGetChapterConstMeta,
-        argValues: [that, index],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiBookEngineGetChapterConstMeta =>
-      const TaskConstMeta(
-        debugName: 'BookEngine_get_chapter',
-        argNames: ['that', 'index'],
-      );
-
-  @override
-  Future<BookEngine> crateApiApiBookEngineNew({required NormalizedBook book}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_normalized_book(book, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 4,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiApiBookEngineNewConstMeta,
-        argValues: [book],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiBookEngineNewConstMeta => const TaskConstMeta(
-    debugName: 'BookEngine_new',
-    argNames: ['book'],
-  );
-
-  @override
-  Future<String> crateApiApiBookEngineTitle({required BookEngine that}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-            that,
-            serializer,
-          );
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 5,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiApiBookEngineTitleConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiBookEngineTitleConstMeta => const TaskConstMeta(
-    debugName: 'BookEngine_title',
-    argNames: ['that'],
-  );
-
-  @override
   Future<void> crateApiModelsBlockTypeAsStr({required BlockType that}) {
     return handler.executeNormal(
       NormalTask(
@@ -499,7 +194,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 1,
             port: port_,
           );
         },
@@ -514,11 +209,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsBlockTypeAsStrConstMeta =>
-      const TaskConstMeta(
-        debugName: 'block_type_as_str',
-        argNames: ['that'],
-      );
+  TaskConstMeta get kCrateApiModelsBlockTypeAsStrConstMeta => const TaskConstMeta(
+    debugName: 'block_type_as_str',
+    argNames: ['that'],
+  );
 
   @override
   Future<BlockType> crateApiModelsBlockTypeFromStr({required String s}) {
@@ -530,7 +224,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 2,
             port: port_,
           );
         },
@@ -545,46 +239,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsBlockTypeFromStrConstMeta =>
-      const TaskConstMeta(
-        debugName: 'block_type_from_str',
-        argNames: ['s'],
-      );
-
-  @override
-  Future<BookDiff> crateApiModelsBookDiffCompute({
-    required NormalizedBook old,
-    required NormalizedBook new_,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_normalized_book(old, serializer);
-          sse_encode_box_autoadd_normalized_book(new_, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 8,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_book_diff,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsBookDiffComputeConstMeta,
-        argValues: [old, new_],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsBookDiffComputeConstMeta =>
-      const TaskConstMeta(
-        debugName: 'book_diff_compute',
-        argNames: ['old', 'new_'],
-      );
+  TaskConstMeta get kCrateApiModelsBlockTypeFromStrConstMeta => const TaskConstMeta(
+    debugName: 'block_type_from_str',
+    argNames: ['s'],
+  );
 
   @override
   Future<void> crateApiModelsBookFormatAsStr({required BookFormat that}) {
@@ -596,7 +254,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 3,
             port: port_,
           );
         },
@@ -611,74 +269,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsBookFormatAsStrConstMeta =>
-      const TaskConstMeta(
-        debugName: 'book_format_as_str',
-        argNames: ['that'],
-      );
-
-  @override
-  Future<FormatCapabilities> crateApiModelsBookFormatCapabilities({
-    required BookFormat that,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_book_format(that, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 10,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_format_capabilities,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsBookFormatCapabilitiesConstMeta,
-        argValues: [that],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsBookFormatCapabilitiesConstMeta =>
-      const TaskConstMeta(
-        debugName: 'book_format_capabilities',
-        argNames: ['that'],
-      );
-
-  @override
-  Future<void> crateApiModelsBookFormatExtensions() {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 11,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsBookFormatExtensionsConstMeta,
-        argValues: [],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsBookFormatExtensionsConstMeta =>
-      const TaskConstMeta(
-        debugName: 'book_format_extensions',
-        argNames: [],
-      );
+  TaskConstMeta get kCrateApiModelsBookFormatAsStrConstMeta => const TaskConstMeta(
+    debugName: 'book_format_as_str',
+    argNames: ['that'],
+  );
 
   @override
   Future<BookFormat> crateApiModelsBookFormatFromExt({required String ext}) {
@@ -690,7 +284,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 4,
             port: port_,
           );
         },
@@ -705,11 +299,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsBookFormatFromExtConstMeta =>
-      const TaskConstMeta(
-        debugName: 'book_format_from_ext',
-        argNames: ['ext'],
-      );
+  TaskConstMeta get kCrateApiModelsBookFormatFromExtConstMeta => const TaskConstMeta(
+    debugName: 'book_format_from_ext',
+    argNames: ['ext'],
+  );
 
   @override
   Future<String> crateApiApiCalculateHash({required String path}) {
@@ -721,7 +314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 5,
             port: port_,
           );
         },
@@ -742,196 +335,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<(bool, String, BigInt)> crateApiApiCheckBookCache({
-    required String path,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 14,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_record_bool_string_u_64,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiCheckBookCacheConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiCheckBookCacheConstMeta => const TaskConstMeta(
-    debugName: 'check_book_cache',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<List<String>> crateApiApiDecodeZipEntries({required List<int> bytes}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_list_prim_u_8_loose(bytes, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 15,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_String,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiDecodeZipEntriesConstMeta,
-        argValues: [bytes],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiDecodeZipEntriesConstMeta =>
-      const TaskConstMeta(
-        debugName: 'decode_zip_entries',
-        argNames: ['bytes'],
-      );
-
-  @override
-  Future<ChapterLanguage> crateApiApiDetectChapterLanguage({
-    required String text,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(text, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 16,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_chapter_language,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiDetectChapterLanguageConstMeta,
-        argValues: [text],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiDetectChapterLanguageConstMeta =>
-      const TaskConstMeta(
-        debugName: 'detect_chapter_language',
-        argNames: ['text'],
-      );
-
-  @override
-  Future<String> crateApiApiDetectEncoding({required List<int> bytes}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_list_prim_u_8_loose(bytes, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 17,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiDetectEncodingConstMeta,
-        argValues: [bytes],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiDetectEncodingConstMeta => const TaskConstMeta(
-    debugName: 'detect_encoding',
-    argNames: ['bytes'],
-  );
-
-  @override
-  Future<String> crateApiApiDetectFormat({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 18,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiDetectFormatConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiDetectFormatConstMeta => const TaskConstMeta(
-    debugName: 'detect_format',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<BookDiff> crateApiApiDiffParsedBook({
-    required String oldPath,
-    required String newPath,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(oldPath, serializer);
-          sse_encode_String(newPath, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 19,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_book_diff,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiDiffParsedBookConstMeta,
-        argValues: [oldPath, newPath],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiDiffParsedBookConstMeta => const TaskConstMeta(
-    debugName: 'diff_parsed_book',
-    argNames: ['oldPath', 'newPath'],
-  );
-
-  @override
   Future<int> crateApiApiDjvuPageCount({required String path}) {
     return handler.executeNormal(
       NormalTask(
@@ -941,7 +344,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 6,
             port: port_,
           );
         },
@@ -962,6 +365,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<Map<String, String>> crateApiApiExtractArchiveAssets({
+    required String path,
+    required Map<String, String> assets,
+    required String directory,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_Map_String_String_None(assets, serializer);
+          sse_encode_String(directory, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_Map_String_String_None,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiApiExtractArchiveAssetsConstMeta,
+        argValues: [path, assets, directory],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiApiExtractArchiveAssetsConstMeta => const TaskConstMeta(
+    debugName: 'extract_archive_assets',
+    argNames: ['path', 'assets', 'directory'],
+  );
+
+  @override
   Future<Map<String, String>> crateApiApiExtractCbrPages({
     required String path,
     required String directory,
@@ -975,7 +414,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 8,
             port: port_,
           );
         },
@@ -996,288 +435,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<Uint8List> crateApiApiExtractCover({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 22,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiExtractCoverConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiExtractCoverConstMeta => const TaskConstMeta(
-    debugName: 'extract_cover',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<String> crateApiApiExtractDjvuText({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 23,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiExtractDjvuTextConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiExtractDjvuTextConstMeta => const TaskConstMeta(
-    debugName: 'extract_djvu_text',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<BookMeta> crateApiApiExtractMetadata({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 24,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_book_meta,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiExtractMetadataConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiExtractMetadataConstMeta => const TaskConstMeta(
-    debugName: 'extract_metadata',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<String> crateApiApiExtractPdfText({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 25,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiExtractPdfTextConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiExtractPdfTextConstMeta => const TaskConstMeta(
-    debugName: 'extract_pdf_text',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<Uint8List> crateApiApiExtractZipEntry({
-    required List<int> bytes,
-    required String entryName,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_list_prim_u_8_loose(bytes, serializer);
-          sse_encode_String(entryName, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 26,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiExtractZipEntryConstMeta,
-        argValues: [bytes, entryName],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiExtractZipEntryConstMeta => const TaskConstMeta(
-    debugName: 'extract_zip_entry',
-    argNames: ['bytes', 'entryName'],
-  );
-
-  @override
-  Future<ImportReport> crateApiApiGenerateImportReport({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 27,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_import_report,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiGenerateImportReportConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiGenerateImportReportConstMeta =>
-      const TaskConstMeta(
-        debugName: 'generate_import_report',
-        argNames: ['path'],
-      );
-
-  @override
-  Future<Uint8List> crateApiApiGetAssetBytes({
-    required String path,
-    required String assetId,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          sse_encode_String(assetId, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 28,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiGetAssetBytesConstMeta,
-        argValues: [path, assetId],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiGetAssetBytesConstMeta => const TaskConstMeta(
-    debugName: 'get_asset_bytes',
-    argNames: ['path', 'assetId'],
-  );
-
-  @override
-  Future<List<BookAssetMeta>> crateApiApiGetBookAssets({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 29,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_book_asset_meta,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiGetBookAssetsConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiGetBookAssetsConstMeta => const TaskConstMeta(
-    debugName: 'get_book_assets',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<FormatCapabilities> crateApiApiGetFormatCapabilities({
-    required String path,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 30,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_format_capabilities,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiGetFormatCapabilitiesConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiGetFormatCapabilitiesConstMeta =>
-      const TaskConstMeta(
-        debugName: 'get_format_capabilities',
-        argNames: ['path'],
-      );
-
-  @override
   Future<Uint64List> crateApiApiHyphenateWord({required String word}) {
     return handler.executeNormal(
       NormalTask(
@@ -1287,7 +444,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 9,
             port: port_,
           );
         },
@@ -1308,111 +465,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<String> crateApiModelsNormalizedBookAnnotationAnchorId({
-    required BigInt chapterIndex,
-    required BigInt blockIndex,
-    required BigInt charOffset,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_usize(chapterIndex, serializer);
-          sse_encode_usize(blockIndex, serializer);
-          sse_encode_usize(charOffset, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 32,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsNormalizedBookAnnotationAnchorIdConstMeta,
-        argValues: [chapterIndex, blockIndex, charOffset],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsNormalizedBookAnnotationAnchorIdConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_annotation_anchor_id',
-        argNames: ['chapterIndex', 'blockIndex', 'charOffset'],
-      );
-
-  @override
-  Future<String> crateApiModelsNormalizedBookAssetId({required String url}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(url, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 33,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsNormalizedBookAssetIdConstMeta,
-        argValues: [url],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsNormalizedBookAssetIdConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_asset_id',
-        argNames: ['url'],
-      );
-
-  @override
-  Future<String> crateApiModelsNormalizedBookBlockId({
-    required NormalizedBook that,
-    required BigInt chapterIndex,
-    required BigInt blockIndex,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_box_autoadd_normalized_book(that, serializer);
-          sse_encode_usize(chapterIndex, serializer);
-          sse_encode_usize(blockIndex, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 34,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_String,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsNormalizedBookBlockIdConstMeta,
-        argValues: [that, chapterIndex, blockIndex],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsNormalizedBookBlockIdConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_block_id',
-        argNames: ['that', 'chapterIndex', 'blockIndex'],
-      );
-
-  @override
   Future<List<(int, String)>> crateApiModelsNormalizedBookChapterHashes({
     required NormalizedBook that,
   }) {
@@ -1424,7 +476,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 10,
             port: port_,
           );
         },
@@ -1439,11 +491,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsNormalizedBookChapterHashesConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_chapter_hashes',
-        argNames: ['that'],
-      );
+  TaskConstMeta get kCrateApiModelsNormalizedBookChapterHashesConstMeta => const TaskConstMeta(
+    debugName: 'normalized_book_chapter_hashes',
+    argNames: ['that'],
+  );
 
   @override
   Future<String> crateApiModelsNormalizedBookChapterId({
@@ -1459,7 +510,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 11,
             port: port_,
           );
         },
@@ -1474,11 +525,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsNormalizedBookChapterIdConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_chapter_id',
-        argNames: ['that', 'chapterIndex'],
-      );
+  TaskConstMeta get kCrateApiModelsNormalizedBookChapterIdConstMeta => const TaskConstMeta(
+    debugName: 'normalized_book_chapter_id',
+    argNames: ['that', 'chapterIndex'],
+  );
 
   @override
   Future<NormalizedBook> crateApiModelsNormalizedBookFromJsonStr({
@@ -1492,7 +542,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 12,
             port: port_,
           );
         },
@@ -1507,48 +557,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsNormalizedBookFromJsonStrConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_from_json_str',
-        argNames: ['json'],
-      );
-
-  @override
-  Future<int> crateApiModelsNormalizedBookMigrateChapterIndex({
-    required String oldChapterId,
-    required NormalizedBook oldBook,
-    required NormalizedBook newBook,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(oldChapterId, serializer);
-          sse_encode_box_autoadd_normalized_book(oldBook, serializer);
-          sse_encode_box_autoadd_normalized_book(newBook, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 38,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_i_32,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiModelsNormalizedBookMigrateChapterIndexConstMeta,
-        argValues: [oldChapterId, oldBook, newBook],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiModelsNormalizedBookMigrateChapterIndexConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_migrate_chapter_index',
-        argNames: ['oldChapterId', 'oldBook', 'newBook'],
-      );
+  TaskConstMeta get kCrateApiModelsNormalizedBookFromJsonStrConstMeta => const TaskConstMeta(
+    debugName: 'normalized_book_from_json_str',
+    argNames: ['json'],
+  );
 
   @override
   Future<String> crateApiModelsNormalizedBookToJsonString({
@@ -1562,7 +574,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 13,
             port: port_,
           );
         },
@@ -1577,41 +589,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiModelsNormalizedBookToJsonStringConstMeta =>
-      const TaskConstMeta(
-        debugName: 'normalized_book_to_json_string',
-        argNames: ['that'],
-      );
-
-  @override
-  Future<ArcBookEngine> crateApiApiOpenBookEngine({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 40,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData:
-              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiOpenBookEngineConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiOpenBookEngineConstMeta => const TaskConstMeta(
-    debugName: 'open_book_engine',
-    argNames: ['path'],
+  TaskConstMeta get kCrateApiModelsNormalizedBookToJsonStringConstMeta => const TaskConstMeta(
+    debugName: 'normalized_book_to_json_string',
+    argNames: ['that'],
   );
 
   @override
@@ -1624,7 +604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 14,
             port: port_,
           );
         },
@@ -1660,7 +640,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 15,
             port: port_,
           );
         },
@@ -1690,7 +670,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 16,
             port: port_,
           );
         },
@@ -1720,7 +700,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 17,
             port: port_,
           );
         },
@@ -1741,40 +721,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<ReaderChapter> crateApiApiParseChapter({
-    required String path,
-    required int chapterIndex,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          sse_encode_i_32(chapterIndex, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 45,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_reader_chapter,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiParseChapterConstMeta,
-        argValues: [path, chapterIndex],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiParseChapterConstMeta => const TaskConstMeta(
-    debugName: 'parse_chapter',
-    argNames: ['path', 'chapterIndex'],
-  );
-
-  @override
   Future<NormalizedBook> crateApiApiParseDocx({
     required List<int> bytes,
     String? forcedEncoding,
@@ -1788,7 +734,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 18,
             port: port_,
           );
         },
@@ -1822,7 +768,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 19,
             port: port_,
           );
         },
@@ -1856,7 +802,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 20,
             port: port_,
           );
         },
@@ -1877,36 +823,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<List<ReaderBlock>> crateApiApiParseHtmlBlocks({required String html}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(html, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 49,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_reader_block,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiParseHtmlBlocksConstMeta,
-        argValues: [html],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiParseHtmlBlocksConstMeta => const TaskConstMeta(
-    debugName: 'parse_html_blocks',
-    argNames: ['html'],
-  );
-
-  @override
   Future<NormalizedBook> crateApiApiParseMobi({
     required List<int> bytes,
     String? forcedEncoding,
@@ -1920,7 +836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 21,
             port: port_,
           );
         },
@@ -1954,7 +870,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 22,
             port: port_,
           );
         },
@@ -1975,36 +891,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<List<TocEntry>> crateApiApiParseToc({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 52,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_toc_entry,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiParseTocConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiParseTocConstMeta => const TaskConstMeta(
-    debugName: 'parse_toc',
-    argNames: ['path'],
-  );
-
-  @override
   Future<NormalizedBook> crateApiApiParseTxt({
     required List<int> bytes,
     String? forcedEncoding,
@@ -2018,7 +904,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 23,
             port: port_,
           );
         },
@@ -2039,36 +925,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<int> crateApiApiPdfPageCount({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 54,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_i_32,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiPdfPageCountConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiPdfPageCountConstMeta => const TaskConstMeta(
-    debugName: 'pdf_page_count',
-    argNames: ['path'],
-  );
-
-  @override
   Future<Uint8List> crateApiApiRenderDjvuThumbnail({
     required String path,
     required BigInt pageIndex,
@@ -2084,7 +940,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 24,
             port: port_,
           );
         },
@@ -2099,107 +955,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiApiRenderDjvuThumbnailConstMeta =>
-      const TaskConstMeta(
-        debugName: 'render_djvu_thumbnail',
-        argNames: ['path', 'pageIndex', 'maxWidth'],
-      );
-
-  @override
-  Future<Uint8List> crateApiApiRenderPdfThumbnail({
-    required String path,
-    required BigInt pageIndex,
-    required BigInt maxWidth,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          sse_encode_usize(pageIndex, serializer);
-          sse_encode_usize(maxWidth, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 56,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiRenderPdfThumbnailConstMeta,
-        argValues: [path, pageIndex, maxWidth],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiRenderPdfThumbnailConstMeta =>
-      const TaskConstMeta(
-        debugName: 'render_pdf_thumbnail',
-        argNames: ['path', 'pageIndex', 'maxWidth'],
-      );
-
-  @override
-  Future<NormalizedBook> crateApiApiRepairBook({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 57,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_normalized_book,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiRepairBookConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiRepairBookConstMeta => const TaskConstMeta(
-    debugName: 'repair_book',
-    argNames: ['path'],
-  );
-
-  @override
-  Future<NormalizedBook> crateApiApiSafeParseBook({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 58,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_normalized_book,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiSafeParseBookConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiSafeParseBookConstMeta => const TaskConstMeta(
-    debugName: 'safe_parse_book',
-    argNames: ['path'],
+  TaskConstMeta get kCrateApiApiRenderDjvuThumbnailConstMeta => const TaskConstMeta(
+    debugName: 'render_djvu_thumbnail',
+    argNames: ['path', 'pageIndex', 'maxWidth'],
   );
 
   @override
@@ -2212,7 +970,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 59,
+            funcId: 25,
             port: port_,
           );
         },
@@ -2227,46 +985,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiApiScoreEncodingQualityConstMeta =>
-      const TaskConstMeta(
-        debugName: 'score_encoding_quality',
-        argNames: ['text'],
-      );
-
-  @override
-  Future<List<SearchMatch>> crateApiApiSearchInBook({
-    required String path,
-    required String query,
-    required BigInt limit,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          sse_encode_String(query, serializer);
-          sse_encode_usize(limit, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 60,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_search_match,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiSearchInBookConstMeta,
-        argValues: [path, query, limit],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiSearchInBookConstMeta => const TaskConstMeta(
-    debugName: 'search_in_book',
-    argNames: ['path', 'query', 'limit'],
+  TaskConstMeta get kCrateApiApiScoreEncodingQualityConstMeta => const TaskConstMeta(
+    debugName: 'score_encoding_quality',
+    argNames: ['text'],
   );
 
   @override
@@ -2283,7 +1004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 61,
+            funcId: 26,
             port: port_,
           );
         },
@@ -2303,83 +1024,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     argNames: ['bytes', 'maxBytes'],
   );
 
-  @override
-  Future<BookValidationResult> crateApiApiValidateBook({required String path}) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(path, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 62,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_book_validation_result,
-          decodeErrorData: sse_decode_AnyhowException,
-        ),
-        constMeta: kCrateApiApiValidateBookConstMeta,
-        argValues: [path],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiApiValidateBookConstMeta => const TaskConstMeta(
-    debugName: 'validate_book',
-    argNames: ['path'],
-  );
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_ArcBookEngine => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_ArcBookEngine => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine;
-
-  RustArcIncrementStrongCountFnType
-  get rust_arc_increment_strong_count_BookEngine => wire
-      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine;
-
-  RustArcDecrementStrongCountFnType
-  get rust_arc_decrement_strong_count_BookEngine => wire
-      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine;
-
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AnyhowException(raw as String);
-  }
-
-  @protected
-  ArcBookEngine
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return ArcBookEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  BookEngine
-  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return BookEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  BookEngine
-  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return BookEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2390,24 +1038,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         raw,
       ).map((e) => MapEntry(e.$1, e.$2)),
     );
-  }
-
-  @protected
-  ArcBookEngine
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return ArcBookEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
-  }
-
-  @protected
-  BookEngine
-  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    dynamic raw,
-  ) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return BookEngineImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -2429,67 +1059,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BookAssetMeta dco_decode_book_asset_meta(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return BookAssetMeta(
-      assetId: dco_decode_String(arr[0]),
-      mediaType: dco_decode_String(arr[1]),
-      size: dco_decode_usize(arr[2]),
-    );
-  }
-
-  @protected
-  BookDiff dco_decode_book_diff(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return BookDiff(
-      chaptersChanged: dco_decode_bool(arr[0]),
-      textChanged: dco_decode_bool(arr[1]),
-      metadataOnly: dco_decode_bool(arr[2]),
-      needsAnchorMigration: dco_decode_bool(arr[3]),
-    );
-  }
-
-  @protected
   BookFormat dco_decode_book_format(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BookFormat.values[raw as int];
-  }
-
-  @protected
-  BookMeta dco_decode_book_meta(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
-    return BookMeta(
-      title: dco_decode_String(arr[0]),
-      authors: dco_decode_list_String(arr[1]),
-      description: dco_decode_opt_String(arr[2]),
-      language: dco_decode_opt_String(arr[3]),
-      genres: dco_decode_list_String(arr[4]),
-      coverData: dco_decode_opt_list_prim_u_8_strict(arr[5]),
-      toc: dco_decode_list_toc_entry(arr[6]),
-    );
-  }
-
-  @protected
-  BookValidationResult dco_decode_book_validation_result(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
-    return BookValidationResult(
-      valid: dco_decode_bool(arr[0]),
-      emptyChapters: dco_decode_list_prim_i_32_strict(arr[1]),
-      duplicateChapters: dco_decode_list_prim_i_32_strict(arr[2]),
-      spineTocMismatch: dco_decode_bool(arr[3]),
-    );
   }
 
   @protected
@@ -2523,35 +1095,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ReaderChapter dco_decode_box_autoadd_reader_chapter(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_reader_chapter(raw);
-  }
-
-  @protected
   BigInt dco_decode_box_autoadd_usize(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_usize(raw);
   }
 
   @protected
-  ChapterLanguage dco_decode_chapter_language(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return ChapterLanguage(
-      lang: dco_decode_String(arr[0]),
-      confidence: dco_decode_f_64(arr[1]),
-    );
-  }
-
-  @protected
   EmbeddedImage dco_decode_embedded_image(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 3) throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return EmbeddedImage(
       id: dco_decode_String(arr[0]),
       mediaType: dco_decode_String(arr[1]),
@@ -2566,57 +1119,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  FormatCapabilities dco_decode_format_capabilities(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
-    return FormatCapabilities(
-      metadata: dco_decode_bool(arr[0]),
-      cover: dco_decode_bool(arr[1]),
-      toc: dco_decode_bool(arr[2]),
-      text: dco_decode_bool(arr[3]),
-      images: dco_decode_bool(arr[4]),
-      css: dco_decode_bool(arr[5]),
-      footnotes: dco_decode_bool(arr[6]),
-    );
-  }
-
-  @protected
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
   }
 
   @protected
-  ImportReport dco_decode_import_report(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
-    return ImportReport(
-      format: dco_decode_book_format(arr[0]),
-      parserUsed: dco_decode_String(arr[1]),
-      chaptersCount: dco_decode_usize(arr[2]),
-      blocksCount: dco_decode_usize(arr[3]),
-      imagesCount: dco_decode_usize(arr[4]),
-      footnotesCount: dco_decode_usize(arr[5]),
-      warnings: dco_decode_list_parse_warning(arr[6]),
-      parseTimeMs: dco_decode_u_64(arr[7]),
-      fileHash: dco_decode_String(arr[8]),
-    );
-  }
-
-  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
-  }
-
-  @protected
-  List<BookAssetMeta> dco_decode_list_book_asset_meta(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_book_asset_meta).toList();
   }
 
   @protected
@@ -2635,12 +1146,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<ParseWarning> dco_decode_list_parse_warning(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_parse_warning).toList();
-  }
-
-  @protected
-  Int32List dco_decode_list_prim_i_32_strict(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw as Int32List;
   }
 
   @protected
@@ -2692,12 +1197,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  List<SearchMatch> dco_decode_list_search_match(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return (raw as List<dynamic>).map(dco_decode_search_match).toList();
-  }
-
-  @protected
   List<TocEntry> dco_decode_list_toc_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_toc_entry).toList();
@@ -2707,8 +1206,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NormalizedBook dco_decode_normalized_book(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 13) throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return NormalizedBook(
       id: dco_decode_String(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -2757,12 +1255,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ReaderChapter? dco_decode_opt_box_autoadd_reader_chapter(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_reader_chapter(raw);
-  }
-
-  @protected
   BigInt? dco_decode_opt_box_autoadd_usize(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_usize(raw);
@@ -2772,12 +1264,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<List<String>>? dco_decode_opt_list_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_list_String(raw);
-  }
-
-  @protected
-  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
   }
 
   @protected
@@ -2796,8 +1282,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ParseWarning dco_decode_parse_warning(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 1)
-      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
+    if (arr.length != 1) throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
     return ParseWarning(
       message: dco_decode_String(arr[0]),
     );
@@ -2807,8 +1292,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReaderBlock dco_decode_reader_block(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 17) throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return ReaderBlock(
       index: dco_decode_i_32(arr[0]),
       text: dco_decode_String(arr[1]),
@@ -2834,26 +1318,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReaderChapter dco_decode_reader_chapter(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 3) throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return ReaderChapter(
       index: dco_decode_i_32(arr[0]),
       title: dco_decode_String(arr[1]),
       blocks: dco_decode_list_reader_block(arr[2]),
-    );
-  }
-
-  @protected
-  (bool, String, BigInt) dco_decode_record_bool_string_u_64(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3) {
-      throw Exception('Expected 3 elements, got ${arr.length}');
-    }
-    return (
-      dco_decode_bool(arr[0]),
-      dco_decode_String(arr[1]),
-      dco_decode_u_64(arr[2]),
     );
   }
 
@@ -2887,8 +1356,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RichSpan dco_decode_rich_span(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 10) throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return RichSpan(
       text: dco_decode_String(arr[0]),
       bold: dco_decode_bool(arr[1]),
@@ -2904,37 +1372,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SearchMatch dco_decode_search_match(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
-    return SearchMatch(
-      chapterIndex: dco_decode_i_32(arr[0]),
-      blockIndex: dco_decode_i_32(arr[1]),
-      spanStart: dco_decode_usize(arr[2]),
-      spanEnd: dco_decode_usize(arr[3]),
-      preview: dco_decode_String(arr[4]),
-    );
-  }
-
-  @protected
   TocEntry dco_decode_toc_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 3) throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return TocEntry(
       title: dco_decode_String(arr[0]),
       chapterIndex: dco_decode_i_32(arr[1]),
       children: dco_decode_list_toc_entry(arr[2]),
     );
-  }
-
-  @protected
-  BigInt dco_decode_u_64(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dcoDecodeU64(raw);
   }
 
   @protected
@@ -2963,72 +1409,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ArcBookEngine
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return ArcBookEngineImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  BookEngine
-  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return BookEngineImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  BookEngine
-  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return BookEngineImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
   Map<String, String> sse_decode_Map_String_String_None(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     final inner = sse_decode_list_record_string_string(deserializer);
     return Map.fromEntries(inner.map((e) => MapEntry(e.$1, e.$2)));
-  }
-
-  @protected
-  ArcBookEngine
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return ArcBookEngineImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
-  }
-
-  @protected
-  BookEngine
-  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return BookEngineImpl.frbInternalSseDecode(
-      sse_decode_usize(deserializer),
-      sse_decode_i_32(deserializer),
-    );
   }
 
   @protected
@@ -3053,78 +1439,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  BookAssetMeta sse_decode_book_asset_meta(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_assetId = sse_decode_String(deserializer);
-    final var_mediaType = sse_decode_String(deserializer);
-    final var_size = sse_decode_usize(deserializer);
-    return BookAssetMeta(
-      assetId: var_assetId,
-      mediaType: var_mediaType,
-      size: var_size,
-    );
-  }
-
-  @protected
-  BookDiff sse_decode_book_diff(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_chaptersChanged = sse_decode_bool(deserializer);
-    final var_textChanged = sse_decode_bool(deserializer);
-    final var_metadataOnly = sse_decode_bool(deserializer);
-    final var_needsAnchorMigration = sse_decode_bool(deserializer);
-    return BookDiff(
-      chaptersChanged: var_chaptersChanged,
-      textChanged: var_textChanged,
-      metadataOnly: var_metadataOnly,
-      needsAnchorMigration: var_needsAnchorMigration,
-    );
-  }
-
-  @protected
   BookFormat sse_decode_book_format(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     final inner = sse_decode_i_32(deserializer);
     return BookFormat.values[inner];
-  }
-
-  @protected
-  BookMeta sse_decode_book_meta(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_title = sse_decode_String(deserializer);
-    final var_authors = sse_decode_list_String(deserializer);
-    final var_description = sse_decode_opt_String(deserializer);
-    final var_language = sse_decode_opt_String(deserializer);
-    final var_genres = sse_decode_list_String(deserializer);
-    final var_coverData = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    final var_toc = sse_decode_list_toc_entry(deserializer);
-    return BookMeta(
-      title: var_title,
-      authors: var_authors,
-      description: var_description,
-      language: var_language,
-      genres: var_genres,
-      coverData: var_coverData,
-      toc: var_toc,
-    );
-  }
-
-  @protected
-  BookValidationResult sse_decode_book_validation_result(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_valid = sse_decode_bool(deserializer);
-    final var_emptyChapters = sse_decode_list_prim_i_32_strict(deserializer);
-    final var_duplicateChapters = sse_decode_list_prim_i_32_strict(
-      deserializer,
-    );
-    final var_spineTocMismatch = sse_decode_bool(deserializer);
-    return BookValidationResult(
-      valid: var_valid,
-      emptyChapters: var_emptyChapters,
-      duplicateChapters: var_duplicateChapters,
-      spineTocMismatch: var_spineTocMismatch,
-    );
   }
 
   @protected
@@ -3160,25 +1478,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ReaderChapter sse_decode_box_autoadd_reader_chapter(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_reader_chapter(deserializer));
-  }
-
-  @protected
   BigInt sse_decode_box_autoadd_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_usize(deserializer));
-  }
-
-  @protected
-  ChapterLanguage sse_decode_chapter_language(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_lang = sse_decode_String(deserializer);
-    final var_confidence = sse_decode_f_64(deserializer);
-    return ChapterLanguage(lang: var_lang, confidence: var_confidence);
   }
 
   @protected
@@ -3197,57 +1499,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  FormatCapabilities sse_decode_format_capabilities(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_metadata = sse_decode_bool(deserializer);
-    final var_cover = sse_decode_bool(deserializer);
-    final var_toc = sse_decode_bool(deserializer);
-    final var_text = sse_decode_bool(deserializer);
-    final var_images = sse_decode_bool(deserializer);
-    final var_css = sse_decode_bool(deserializer);
-    final var_footnotes = sse_decode_bool(deserializer);
-    return FormatCapabilities(
-      metadata: var_metadata,
-      cover: var_cover,
-      toc: var_toc,
-      text: var_text,
-      images: var_images,
-      css: var_css,
-      footnotes: var_footnotes,
-    );
-  }
-
-  @protected
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
-  }
-
-  @protected
-  ImportReport sse_decode_import_report(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_format = sse_decode_book_format(deserializer);
-    final var_parserUsed = sse_decode_String(deserializer);
-    final var_chaptersCount = sse_decode_usize(deserializer);
-    final var_blocksCount = sse_decode_usize(deserializer);
-    final var_imagesCount = sse_decode_usize(deserializer);
-    final var_footnotesCount = sse_decode_usize(deserializer);
-    final var_warnings = sse_decode_list_parse_warning(deserializer);
-    final var_parseTimeMs = sse_decode_u_64(deserializer);
-    final var_fileHash = sse_decode_String(deserializer);
-    return ImportReport(
-      format: var_format,
-      parserUsed: var_parserUsed,
-      chaptersCount: var_chaptersCount,
-      blocksCount: var_blocksCount,
-      imagesCount: var_imagesCount,
-      footnotesCount: var_footnotesCount,
-      warnings: var_warnings,
-      parseTimeMs: var_parseTimeMs,
-      fileHash: var_fileHash,
-    );
   }
 
   @protected
@@ -3258,20 +1512,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     final ans_ = <String>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_String(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<BookAssetMeta> sse_decode_list_book_asset_meta(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    final len_ = sse_decode_i_32(deserializer);
-    final ans_ = <BookAssetMeta>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_book_asset_meta(deserializer));
     }
     return ans_;
   }
@@ -3314,13 +1554,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_parse_warning(deserializer));
     }
     return ans_;
-  }
-
-  @protected
-  Int32List sse_decode_list_prim_i_32_strict(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final len_ = sse_decode_i_32(deserializer);
-    return deserializer.buffer.getInt32List(len_);
   }
 
   @protected
@@ -3406,18 +1639,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     final ans_ = <RichSpan>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_rich_span(deserializer));
-    }
-    return ans_;
-  }
-
-  @protected
-  List<SearchMatch> sse_decode_list_search_match(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    final len_ = sse_decode_i_32(deserializer);
-    final ans_ = <SearchMatch>[];
-    for (var idx_ = 0; idx_ < len_; ++idx_) {
-      ans_.add(sse_decode_search_match(deserializer));
     }
     return ans_;
   }
@@ -3523,19 +1744,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  ReaderChapter? sse_decode_opt_box_autoadd_reader_chapter(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_reader_chapter(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   BigInt? sse_decode_opt_box_autoadd_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3554,17 +1762,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_list_list_String(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
-  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_list_prim_u_8_strict(deserializer));
     } else {
       return null;
     }
@@ -3656,17 +1853,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  (bool, String, BigInt) sse_decode_record_bool_string_u_64(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_field0 = sse_decode_bool(deserializer);
-    final var_field1 = sse_decode_String(deserializer);
-    final var_field2 = sse_decode_u_64(deserializer);
-    return (var_field0, var_field1, var_field2);
-  }
-
-  @protected
   (int, String) sse_decode_record_i_32_string(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     final var_field0 = sse_decode_i_32(deserializer);
@@ -3712,23 +1898,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SearchMatch sse_decode_search_match(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    final var_chapterIndex = sse_decode_i_32(deserializer);
-    final var_blockIndex = sse_decode_i_32(deserializer);
-    final var_spanStart = sse_decode_usize(deserializer);
-    final var_spanEnd = sse_decode_usize(deserializer);
-    final var_preview = sse_decode_String(deserializer);
-    return SearchMatch(
-      chapterIndex: var_chapterIndex,
-      blockIndex: var_blockIndex,
-      spanStart: var_spanStart,
-      spanEnd: var_spanEnd,
-      preview: var_preview,
-    );
-  }
-
-  @protected
   TocEntry sse_decode_toc_entry(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     final var_title = sse_decode_String(deserializer);
@@ -3739,12 +1908,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       chapterIndex: var_chapterIndex,
       children: var_children,
     );
-  }
-
-  @protected
-  BigInt sse_decode_u_64(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getBigUint64();
   }
 
   @protected
@@ -3774,45 +1937,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine(
-    ArcBookEngine self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as ArcBookEngineImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    BookEngine self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as BookEngineImpl).frbInternalSseEncode(move: true),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    BookEngine self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as BookEngineImpl).frbInternalSseEncode(move: false),
-      serializer,
-    );
-  }
-
-  @protected
   void sse_encode_Map_String_String_None(
     Map<String, String> self,
     SseSerializer serializer,
@@ -3820,32 +1944,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_record_string_string(
       self.entries.map((e) => (e.key, e.value)).toList(),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArcBookEngine(
-    ArcBookEngine self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as ArcBookEngineImpl).frbInternalSseEncode(),
-      serializer,
-    );
-  }
-
-  @protected
-  void
-  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBookEngine(
-    BookEngine self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_usize(
-      (self as BookEngineImpl).frbInternalSseEncode(),
       serializer,
     );
   }
@@ -3869,53 +1967,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_book_asset_meta(
-    BookAssetMeta self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.assetId, serializer);
-    sse_encode_String(self.mediaType, serializer);
-    sse_encode_usize(self.size, serializer);
-  }
-
-  @protected
-  void sse_encode_book_diff(BookDiff self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.chaptersChanged, serializer);
-    sse_encode_bool(self.textChanged, serializer);
-    sse_encode_bool(self.metadataOnly, serializer);
-    sse_encode_bool(self.needsAnchorMigration, serializer);
-  }
-
-  @protected
   void sse_encode_book_format(BookFormat self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
-  }
-
-  @protected
-  void sse_encode_book_meta(BookMeta self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.title, serializer);
-    sse_encode_list_String(self.authors, serializer);
-    sse_encode_opt_String(self.description, serializer);
-    sse_encode_opt_String(self.language, serializer);
-    sse_encode_list_String(self.genres, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.coverData, serializer);
-    sse_encode_list_toc_entry(self.toc, serializer);
-  }
-
-  @protected
-  void sse_encode_book_validation_result(
-    BookValidationResult self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.valid, serializer);
-    sse_encode_list_prim_i_32_strict(self.emptyChapters, serializer);
-    sse_encode_list_prim_i_32_strict(self.duplicateChapters, serializer);
-    sse_encode_bool(self.spineTocMismatch, serializer);
   }
 
   @protected
@@ -3952,28 +2006,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_reader_chapter(
-    ReaderChapter self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_reader_chapter(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(self, serializer);
-  }
-
-  @protected
-  void sse_encode_chapter_language(
-    ChapterLanguage self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_String(self.lang, serializer);
-    sse_encode_f_64(self.confidence, serializer);
   }
 
   @protected
@@ -3991,38 +2026,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_format_capabilities(
-    FormatCapabilities self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.metadata, serializer);
-    sse_encode_bool(self.cover, serializer);
-    sse_encode_bool(self.toc, serializer);
-    sse_encode_bool(self.text, serializer);
-    sse_encode_bool(self.images, serializer);
-    sse_encode_bool(self.css, serializer);
-    sse_encode_bool(self.footnotes, serializer);
-  }
-
-  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
-  }
-
-  @protected
-  void sse_encode_import_report(ImportReport self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_book_format(self.format, serializer);
-    sse_encode_String(self.parserUsed, serializer);
-    sse_encode_usize(self.chaptersCount, serializer);
-    sse_encode_usize(self.blocksCount, serializer);
-    sse_encode_usize(self.imagesCount, serializer);
-    sse_encode_usize(self.footnotesCount, serializer);
-    sse_encode_list_parse_warning(self.warnings, serializer);
-    sse_encode_u_64(self.parseTimeMs, serializer);
-    sse_encode_String(self.fileHash, serializer);
   }
 
   @protected
@@ -4031,18 +2037,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_String(item, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_list_book_asset_meta(
-    List<BookAssetMeta> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_book_asset_meta(item, serializer);
     }
   }
 
@@ -4080,16 +2074,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_parse_warning(item, serializer);
     }
-  }
-
-  @protected
-  void sse_encode_list_prim_i_32_strict(
-    Int32List self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    serializer.buffer.putInt32List(self);
   }
 
   @protected
@@ -4185,18 +2169,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_list_search_match(
-    List<SearchMatch> self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.length, serializer);
-    for (final item in self) {
-      sse_encode_search_match(item, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_list_toc_entry(
     List<TocEntry> self,
     SseSerializer serializer,
@@ -4280,19 +2252,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_reader_chapter(
-    ReaderChapter? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_reader_chapter(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_opt_box_autoadd_usize(
     BigInt? self,
     SseSerializer serializer,
@@ -4315,19 +2274,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_list_list_String(self, serializer);
-    }
-  }
-
-  @protected
-  void sse_encode_opt_list_prim_u_8_strict(
-    Uint8List? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_list_prim_u_8_strict(self, serializer);
     }
   }
 
@@ -4394,17 +2340,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_record_bool_string_u_64(
-    (bool, String, BigInt) self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.$1, serializer);
-    sse_encode_String(self.$2, serializer);
-    sse_encode_u_64(self.$3, serializer);
-  }
-
-  @protected
   void sse_encode_record_i_32_string(
     (int, String) self,
     SseSerializer serializer,
@@ -4440,27 +2375,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_search_match(SearchMatch self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_i_32(self.chapterIndex, serializer);
-    sse_encode_i_32(self.blockIndex, serializer);
-    sse_encode_usize(self.spanStart, serializer);
-    sse_encode_usize(self.spanEnd, serializer);
-    sse_encode_String(self.preview, serializer);
-  }
-
-  @protected
   void sse_encode_toc_entry(TocEntry self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.title, serializer);
     sse_encode_i_32(self.chapterIndex, serializer);
     sse_encode_list_toc_entry(self.children, serializer);
-  }
-
-  @protected
-  void sse_encode_u_64(BigInt self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putBigUint64(self);
   }
 
   @protected
@@ -4479,63 +2398,4 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
   }
-}
-
-@sealed
-class ArcBookEngineImpl extends RustOpaque implements ArcBookEngine {
-  // Not to be used by end users
-  ArcBookEngineImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  ArcBookEngineImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_ArcBookEngine,
-    rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_ArcBookEngine,
-    rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_ArcBookEnginePtr,
-  );
-}
-
-@sealed
-class BookEngineImpl extends RustOpaque implements BookEngine {
-  // Not to be used by end users
-  BookEngineImpl.frbInternalDcoDecode(List<dynamic> wire)
-    : super.frbInternalDcoDecode(wire, _kStaticData);
-
-  // Not to be used by end users
-  BookEngineImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
-    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
-
-  static final _kStaticData = RustArcStaticData(
-    rustArcIncrementStrongCount:
-        RustLib.instance.api.rust_arc_increment_strong_count_BookEngine,
-    rustArcDecrementStrongCount:
-        RustLib.instance.api.rust_arc_decrement_strong_count_BookEngine,
-    rustArcDecrementStrongCountPtr:
-        RustLib.instance.api.rust_arc_decrement_strong_count_BookEnginePtr,
-  );
-
-  Future<BigInt> chapterCount() =>
-      RustLib.instance.api.crateApiApiBookEngineChapterCount(
-        that: this,
-      );
-
-  Future<void> dropEngine() =>
-      RustLib.instance.api.crateApiApiBookEngineDropEngine(
-        that: this,
-      );
-
-  Future<ReaderChapter?> getChapter({required BigInt index}) => RustLib
-      .instance
-      .api
-      .crateApiApiBookEngineGetChapter(that: this, index: index);
-
-  Future<String> title() => RustLib.instance.api.crateApiApiBookEngineTitle(
-    that: this,
-  );
 }
