@@ -1,4 +1,4 @@
-import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -8,6 +8,7 @@ import 'package:xml/xml.dart';
 
 import '../../shared/models/book.dart';
 import '../config/app_settings.dart';
+import '../encoding/encoding_detection.dart';
 import '../http/http_client.dart';
 
 /// A library from the environment: an OPDS catalogue or a site for the browser.
@@ -480,7 +481,8 @@ class OpdsService {
         validateStatus: (status) => status != null && (status < 300 || status == 401),
       ),
     );
-    return (address, utf8.decode(response.data ?? const [], allowMalformed: true));
+    final bytes = Uint8List.fromList(response.data ?? const []);
+    return (address, bytes.isEmpty ? '' : (await BookEncodingDetector().detect(bytes)).text);
   }
 }
 

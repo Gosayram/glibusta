@@ -930,8 +930,6 @@ class FlibustaHtmlSource extends BookSource {
         return BookFormat.djvu;
       case 'rtf':
         return BookFormat.rtf;
-      case 'html':
-        return BookFormat.unknown;
       default:
         return null;
     }
