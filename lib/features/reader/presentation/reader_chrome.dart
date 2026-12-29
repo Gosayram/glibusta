@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_radius.dart';
@@ -7,6 +5,7 @@ import '../../../core/theme/app_radius.dart';
 import '../data/reader_colors.dart';
 import '../data/reading_info_formatter.dart';
 import '../domain/reader.dart';
+import 'reader_content.dart' show cachedBase64Decode;
 
 /// Explains the reader controls that are temporarily revealed by a central tap.
 ///
@@ -935,10 +934,8 @@ class _CoverThumbnailState extends State<_CoverThumbnail> {
   ImageProvider? _load() {
     final url = widget.coverUrl;
     if (!url.startsWith(RegExp('data:', caseSensitive: false))) return NetworkImage(url);
-    final parts = url.split(',');
-    if (parts.length != 2) return null;
     try {
-      return MemoryImage(base64Decode(parts.last));
+      return MemoryImage(cachedBase64Decode(url));
     } on FormatException {
       return null;
     }

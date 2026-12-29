@@ -57,5 +57,13 @@ void main() {
       clearBase64Cache();
       expect(base64CacheSize, 0);
     });
+
+    test('big pictures of closed books do not pile up in memory', () {
+      for (var i = 0; i < 5; i++) {
+        final picture = Uint8List(10 << 20)..[0] = i;
+        expect(cachedBase64Decode('data:image/png;base64,${base64Encode(picture)}'), picture);
+      }
+      expect(base64CacheSize, 2);
+    });
   });
 }

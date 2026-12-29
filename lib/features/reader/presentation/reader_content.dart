@@ -368,6 +368,9 @@ void putRenderItemsForTest(
 }
 
 const int _base64CacheMaxSize = 20;
+
+/// The cache outlives the book, so big pictures must not pile up in it.
+const int _base64CacheMaxBytes = 24 << 20;
 final LinkedHashMap<String, Uint8List> _base64Cache = LinkedHashMap<String, Uint8List>();
 
 @visibleForTesting
@@ -376,18 +379,21 @@ void clearBase64Cache() => _base64Cache.clear();
 @visibleForTesting
 int get base64CacheSize => _base64Cache.length;
 
-@visibleForTesting
-Uint8List cachedBase64Decode(String dataPart) => _cachedBase64Decode(dataPart);
+bool _isDataUri(String url) => url.startsWith(RegExp('data:', caseSensitive: false));
 
-Uint8List _cachedBase64Decode(String dataPart) {
-  final cached = _base64Cache.remove(dataPart);
+/// Decodes a data link or only its base64 part. The whole link is the key: the
+/// same string is found at once, a part cut out of it is hashed every time.
+Uint8List cachedBase64Decode(String url) {
+  final cached = _base64Cache.remove(url);
   if (cached != null) {
-    _base64Cache[dataPart] = cached;
+    _base64Cache[url] = cached;
     return cached;
   }
-  final bytes = base64Decode(dataPart);
-  _base64Cache[dataPart] = bytes;
-  if (_base64Cache.length > _base64CacheMaxSize) {
+  final bytes = base64Decode(url.substring(url.indexOf(',') + 1));
+  _base64Cache[url] = bytes;
+  while (_base64Cache.length > _base64CacheMaxSize ||
+      _base64Cache.length > 1 &&
+          _base64Cache.values.fold(0, (sum, b) => sum + b.length) > _base64CacheMaxBytes) {
     _base64Cache.remove(_base64Cache.keys.first);
   }
   return bytes;
@@ -1171,10 +1177,11 @@ Widget _readerImageWidget(
   BuildContext? context,
 }) {
   final colorFilter = _imageColorFilter(settings);
-  final uri = Uri.tryParse(imageUrl);
-  final isDataUri = imageUrl.toLowerCase().startsWith('data:');
+  // An embedded picture is megabytes of text: do not parse it as a link.
+  final isDataUri = _isDataUri(imageUrl);
+  final uri = isDataUri ? null : Uri.tryParse(imageUrl);
   final isFileUri = uri != null && uri.scheme == 'file';
-  final isPlainPath = uri == null || !uri.isAbsolute;
+  final isPlainPath = !isDataUri && (uri == null || !uri.isAbsolute);
 
   int? cacheDimension(double maxDisplaySize) {
     final ctx = context;
@@ -1206,11 +1213,11 @@ Widget _readerImageWidget(
   }
 
   if (isDataUri) {
-    final data = imageUrl.split(',');
-    if (data.length == 2 && data[0].toLowerCase().contains(';base64')) {
+    final comma = imageUrl.indexOf(',');
+    if (comma > 0 && imageUrl.substring(0, comma).toLowerCase().contains(';base64')) {
       Uint8List bytes;
       try {
-        bytes = _cachedBase64Decode(data.last);
+        bytes = cachedBase64Decode(imageUrl);
       } on FormatException {
         return Icon(Icons.broken_image, size: 64, color: errorColor);
       }
@@ -1221,7 +1228,6 @@ Widget _readerImageWidget(
             bytes,
             fit: BoxFit.contain,
             cacheWidth: cacheDimension(600),
-            cacheHeight: cacheDimension(800),
             errorBuilder: (ctx, e, s) => Icon(Icons.broken_image, size: 64, color: errorColor),
           ),
         ),
@@ -1252,7 +1258,6 @@ Widget _readerImageWidget(
                 File(path),
                 fit: BoxFit.contain,
                 cacheWidth: cacheDimension(600),
-                cacheHeight: cacheDimension(800),
                 errorBuilder: (ctx, e, s) => Icon(Icons.broken_image, size: 64, color: errorColor),
               ),
       ),
@@ -1464,7 +1469,7 @@ Future<(File, bool)?> _shareableImageFile(String imageUrl) async {
   final data = imageUrl.split(',');
   if (data.length != 2) return null;
   try {
-    final bytes = _cachedBase64Decode(data.last);
+    final bytes = cachedBase64Decode(imageUrl);
     final mime = RegExp(r'^data:image/([^;,]+)', caseSensitive: false).firstMatch(data.first);
     final extension = mime?.group(1)?.toLowerCase() ?? 'img';
     final file = File(
@@ -1645,10 +1650,10 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
   }
 
   Widget _buildThumbnail(String imageUrl) {
-    final uri = Uri.tryParse(imageUrl);
-    final isDataUri = uri != null && uri.scheme == 'data';
+    final isDataUri = _isDataUri(imageUrl);
+    final uri = isDataUri ? null : Uri.tryParse(imageUrl);
     final isFileUri = uri != null && uri.scheme == 'file';
-    final isPlainPath = uri == null || !uri.isAbsolute;
+    final isPlainPath = !isDataUri && (uri == null || !uri.isAbsolute);
     final thumbSize = (56 * MediaQuery.devicePixelRatioOf(context)).round();
 
     if (isDataUri) {
@@ -1656,10 +1661,9 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
       if (data.length == 2) {
         try {
           return Image.memory(
-            _cachedBase64Decode(data.last),
+            cachedBase64Decode(imageUrl),
             fit: BoxFit.cover,
             cacheWidth: thumbSize,
-            cacheHeight: thumbSize,
             errorBuilder: (_, _, _) =>
                 const Icon(Icons.broken_image, size: 24, color: Colors.white),
           );
@@ -1673,7 +1677,6 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
         File(isFileUri ? uri.path : imageUrl),
         fit: BoxFit.cover,
         cacheWidth: thumbSize,
-        cacheHeight: thumbSize,
         errorBuilder: (_, _, _) => const Icon(Icons.broken_image, size: 24, color: Colors.white),
       );
     }
@@ -1681,20 +1684,19 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
   }
 
   Widget _buildImage(String imageUrl, {BoxFit fit = BoxFit.contain}) {
-    final uri = Uri.tryParse(imageUrl);
-    final isDataUri = uri != null && uri.scheme == 'data';
+    final isDataUri = _isDataUri(imageUrl);
+    final uri = isDataUri ? null : Uri.tryParse(imageUrl);
     final isFileUri = uri != null && uri.scheme == 'file';
-    final isPlainPath = uri == null || !uri.isAbsolute;
+    final isPlainPath = !isDataUri && (uri == null || !uri.isAbsolute);
 
     if (isDataUri) {
       final data = imageUrl.split(',');
       if (data.length == 2) {
         try {
           return Image.memory(
-            _cachedBase64Decode(data.last),
+            cachedBase64Decode(imageUrl),
             fit: fit,
             cacheWidth: (600 * MediaQuery.devicePixelRatioOf(context)).round(),
-            cacheHeight: (800 * MediaQuery.devicePixelRatioOf(context)).round(),
             errorBuilder: (_, _, _) => const Icon(
               Icons.broken_image,
               size: 64,
@@ -1711,7 +1713,6 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
         File(isFileUri ? uri.path : imageUrl),
         fit: fit,
         cacheWidth: (600 * MediaQuery.devicePixelRatioOf(context)).round(),
-        cacheHeight: (800 * MediaQuery.devicePixelRatioOf(context)).round(),
         errorBuilder: (_, _, _) => const Icon(
           Icons.broken_image,
           size: 64,
@@ -2714,6 +2715,15 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   final Map<int, double> _heightCache = {};
   bool _isRepaginating = false;
   int _repaginationGeneration = 0;
+
+  // Loaded chapters that can be split into pages without freezing the screen.
+  // A long one counts as still loading until its paragraphs are measured.
+  Map<int, ReaderChapter> _readyChapters = const {};
+  final _isMeasured = Expando<bool>();
+  bool _isMeasuring = false;
+
+  /// About 30 ms of text layout on a phone.
+  static const int _lettersMeasuredAtOnce = 60000;
   StreamSubscription<int>? _pageTurnsSub;
 
   // What the reader sees now. Page numbers shift when chapters get loaded, so
@@ -2839,7 +2849,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final pageIndex = useTwoPageLayout ? index * 2 : index;
     if (pageIndex >= _pages.length) return;
     final page = _pages[pageIndex];
-    final isLoaded = widget.loadedChapters[page.chapterIndex] != null;
+    final isLoaded = _readyChapters[page.chapterIndex] != null;
     // A page of a chapter that is still loading must not reset the target.
     if (page.chapterIndex != _shownChapter || (isLoaded && !page.contains(_shownParagraph))) {
       _shownChapter = page.chapterIndex;
@@ -2857,7 +2867,10 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     widget.onPageChanged?.call(_shownChapter);
     widget.onPositionChanged?.call(_shownChapter, _shownParagraph);
     final lastShown = useTwoPageLayout ? pageIndex + 1 : pageIndex;
-    if (page.chapterIndex == widget.metadata.chapterCount - 1 && lastShown >= _pages.length - 1) {
+    // The placeholder of a chapter that is still loading is not the end of the book.
+    if (isLoaded &&
+        page.chapterIndex == widget.metadata.chapterCount - 1 &&
+        lastShown >= _pages.length - 1) {
       widget.onEndReached?.call();
     }
   }
@@ -2889,6 +2902,59 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     super.dispose();
   }
 
+  void _updateReadyChapters(double contentWidth, TextScaler textScaler) {
+    final waiting = [
+      for (final MapEntry(key: index, value: chapter) in widget.loadedChapters.entries)
+        if (!(_isMeasured[chapter] ??=
+            chapter.blocks.fold(0, (sum, block) => sum + block.text.length) <=
+                _lettersMeasuredAtOnce ||
+            _chapterPageCache.keys.any((key) => key.startsWith('${index}_'))))
+          index,
+    ];
+    if (waiting.isEmpty) {
+      _readyChapters = widget.loadedChapters;
+      return;
+    }
+    _readyChapters = {...widget.loadedChapters}..removeWhere((index, _) => waiting.contains(index));
+    if (_isMeasuring) return;
+    final next = waiting.reduce(
+      (a, b) => (a - _shownChapter).abs() <= (b - _shownChapter).abs() ? a : b,
+    );
+    unawaited(_measureLongChapter(next, widget.loadedChapters[next]!, contentWidth, textScaler));
+  }
+
+  /// Fills [_heightCache] in short steps, so that frames are drawn in between.
+  Future<void> _measureLongChapter(
+    int index,
+    ReaderChapter chapter,
+    double contentWidth,
+    TextScaler textScaler,
+  ) async {
+    _isMeasuring = true;
+    final generation = _repaginationGeneration;
+    final settings = widget.settings;
+    final step = Stopwatch();
+    for (final block in chapter.blocks) {
+      if (!step.isRunning || step.elapsedMilliseconds >= 8) {
+        await Future<void>.delayed(Duration.zero);
+        if (_disposed) return;
+        // Heights for the old settings are of no use.
+        if (generation != _repaginationGeneration) break;
+        step
+          ..reset()
+          ..start();
+      }
+      _currentChapterForCss = index;
+      _heightCache.putIfAbsent(
+        _blockHeightCacheKey(block, settings, contentWidth, textScaler),
+        () => _estimateBlockHeight(block, settings, contentWidth, textScaler),
+      );
+    }
+    _isMeasuring = false;
+    _isMeasured[chapter] = true;
+    if (mounted) setState(() {});
+  }
+
   /// MD-2.3: paginate a single chapter, with per-chapter caching.
   List<_PageContent> _paginateSingleChapter(
     int chIdx,
@@ -2903,7 +2969,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     if (cached != null) return cached;
 
     final settings = widget.settings;
-    final chapter = widget.loadedChapters[chIdx];
+    final chapter = _readyChapters[chIdx];
 
     if (chapter == null || chapter.blocks.isEmpty) {
       // Not cached: the chapter may still be loading.
@@ -3466,7 +3532,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       );
     }
 
-    final chapter = widget.loadedChapters[page.chapterIndex];
+    final chapter = _readyChapters[page.chapterIndex];
     final baseAlign = _resolveTextAlign(settings.textAlign);
     final isAsInBook = settings.textAlign == ReaderTextAlign.asInBook;
     final chapterHighlights = widget.chapterHighlights[page.chapterIndex];
@@ -3662,6 +3728,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final pageContentWidth = useTwoPageLayout
             ? ((safeContentWidth - 1) / 2).clamp(1.0, safeContentWidth)
             : safeContentWidth;
+        _updateReadyChapters(pageContentWidth, textScaler);
         final key =
             '${s.fontSize}_${s.lineHeight}_${layoutMargin.top}_${layoutMargin.bottom}_'
             '${layoutMargin.left}_${layoutMargin.right}_${s.paragraphSpacing}_'
@@ -3670,7 +3737,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             '${s.ignoreBookIndent}_${s.wordSpacing}_${s.fontWeightDelta}_${s.textDirection.name}_'
             '${s.customCss}_${s.showImages}_${s.imageWidth}_${useTwoPageLayout}_'
             '${safeAvailableHeight.toStringAsFixed(1)}_${pageContentWidth.toStringAsFixed(1)}_'
-            '${widget.loadedChapters.length}_$textScaler';
+            '${_readyChapters.length}_$textScaler';
         if (_isRepaginating) {
           _pages = _paginateContent(safeAvailableHeight, pageContentWidth, textScaler);
         } else if (key == _cacheKey && _cachedPages.isNotEmpty) {
@@ -4056,17 +4123,17 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
   }
 
   Widget _loadImage(String url, BoxFit fit) {
-    final dims = _imageDimensions;
+    final cacheWidth = (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
+        .round();
     final uri = Uri.tryParse(url);
     if (uri != null && uri.scheme == 'data') {
       final separator = url.indexOf(',');
       if (separator > 0 && url.substring(0, separator).toLowerCase().contains(';base64')) {
         try {
           return Image.memory(
-            _cachedBase64Decode(url.substring(separator + 1)),
+            cachedBase64Decode(url),
             fit: fit,
-            cacheWidth: dims.width,
-            cacheHeight: dims.height,
+            cacheWidth: cacheWidth,
             errorBuilder: (_, _, _) => const Icon(
               Icons.broken_image,
               size: 64,
@@ -4082,8 +4149,7 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
       return Image.file(
         File(uri.path),
         fit: fit,
-        cacheWidth: dims.width,
-        cacheHeight: dims.height,
+        cacheWidth: cacheWidth,
         errorBuilder: (_, _, _) => const Icon(Icons.broken_image, size: 64, color: Colors.white),
       );
     }
@@ -4091,27 +4157,12 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
       return Image.file(
         File(url),
         fit: fit,
-        cacheWidth: dims.width,
-        cacheHeight: dims.height,
+        cacheWidth: cacheWidth,
         errorBuilder: (_, _, _) => const Icon(Icons.broken_image, size: 64, color: Colors.white),
       );
     }
     return const Icon(Icons.broken_image, size: 64, color: Colors.white);
   }
-
-  _ImageDimensions get _imageDimensions {
-    final width = MediaQuery.sizeOf(context).width;
-    return _ImageDimensions(
-      width: (width * MediaQuery.devicePixelRatioOf(context)).round(),
-      height: (width * MediaQuery.devicePixelRatioOf(context) * 1.5).round(),
-    );
-  }
-}
-
-class _ImageDimensions {
-  final int width;
-  final int height;
-  const _ImageDimensions({required this.width, required this.height});
 }
 
 // LW-3.1: speed-reading mode — one word at a time

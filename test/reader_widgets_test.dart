@@ -2208,6 +2208,65 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a long chapter opens at the saved paragraph after it is measured', (tester) async {
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+    final positions = <(int, int)>[];
+    var ends = 0;
+    Widget reader(ReaderSettings settings) => wrapInApp(
+      SizedBox(
+        width: 320,
+        height: 480,
+        child: ReaderContentBody(
+          metadata: const NormalizedBookMetadata(
+            id: 'long-chapter',
+            title: 'Long chapter',
+            authors: [],
+            chapterCount: 2,
+            chapterTitles: ['One', 'Two'],
+          ),
+          loadedChapters: {
+            1: ReaderChapter(
+              index: 1,
+              title: '',
+              blocks: [
+                for (var i = 0; i < 900; i++)
+                  ReaderBlock(index: i, text: 'Paragraph number $i. ${'word ' * 14}'),
+              ],
+            ),
+            0: const ReaderChapter(
+              index: 0,
+              title: '',
+              blocks: [ReaderBlock(index: 0, text: 'The start')],
+            ),
+          },
+          settings: settings,
+          scrollController: scrollController,
+          onTap: _ignoreTap,
+          initialPage: 1,
+          initialParagraph: 700,
+          onEndReached: () => ends++,
+          onFocusPositionChanged: (chapter, paragraph) => positions.add((chapter, paragraph)),
+        ),
+      ),
+    );
+    await tester.pumpWidget(reader(const ReaderSettings()));
+    // The first frames do not wait for the whole chapter, even when the screen is
+    // rebuilt with an equal copy of the settings.
+    expect(find.textContaining('Paragraph number'), findsNothing);
+    await tester.pumpWidget(reader(const ReaderSettings().copyWith()));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.textContaining('Paragraph number'), findsNothing);
+
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Paragraph number 700.'), findsOneWidget);
+    expect(positions.where((p) => p.$1 != 1 || (p.$2 - 700).abs() > 10), isEmpty);
+    // A waiting chapter is not the end of the book: that would mark it as read and close it.
+    expect(ends, 0);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('keeps an oversized paginated block vertically reachable', (tester) async {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);
