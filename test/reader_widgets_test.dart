@@ -1995,7 +1995,8 @@ void main() {
               initialPage: place.$1,
               initialParagraph: place.$2,
               onTap: (_) => taps++,
-              onFocusPositionChanged: (chapter, paragraph) => place = (chapter, paragraph),
+              onFocusPositionChanged: (chapter, paragraph, {part = 0}) =>
+                  place = (chapter, paragraph),
             ),
           ),
         ),
@@ -2067,7 +2068,7 @@ void main() {
             scrollController: scrollController,
             initialParagraph: 1,
             onTap: _ignoreTap,
-            onFocusPositionChanged: (chapter, paragraph) {
+            onFocusPositionChanged: (chapter, paragraph, {part = 0}) {
               reportedPositions.add((chapter, paragraph));
             },
           ),
@@ -2449,7 +2450,8 @@ void main() {
           initialPage: 1,
           initialParagraph: 700,
           onEndReached: () => ends++,
-          onFocusPositionChanged: (chapter, paragraph) => positions.add((chapter, paragraph)),
+          onFocusPositionChanged: (chapter, paragraph, {part = 0}) =>
+              positions.add((chapter, paragraph)),
         ),
       ),
     );

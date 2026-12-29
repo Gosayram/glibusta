@@ -22,6 +22,7 @@ import '../data/reader_colors.dart';
 import '../domain/reader.dart';
 import 'fillable_field_widget.dart';
 import 'highlighted_text.dart';
+import 'image_size.dart';
 import 'quiz_widget.dart';
 import 'reader_spread_layout.dart';
 
@@ -467,6 +468,31 @@ Widget _buildReaderBlock(
 }) {
   final s = ctx.settings;
   final style = ctx.style;
+  final highlights = blockHighlights ?? const <TextHighlight>[];
+
+  /// The text of the block with what the reader has marked in it.
+  Widget text(
+    TextStyle style,
+    TextAlign align, {
+    List<RichSpan>? richSpans,
+    bool softWrap = true,
+  }) => highlights.isEmpty
+      ? _readerHighlightedText(
+          ctx,
+          block.text,
+          style,
+          align,
+          richSpans: richSpans,
+          softWrap: softWrap,
+        )
+      : HighlightedText(
+          text: block.text,
+          style: style,
+          textAlign: align,
+          highlights: highlights,
+          spans: _highlightableSpans(ctx, block, style),
+        );
+
   switch (block.type) {
     case BlockType.heading:
       final level = block.headingLevel ?? 2;
@@ -482,9 +508,7 @@ Widget _buildReaderBlock(
                 fontSize: s.fontSize * scale,
                 fontWeight: FontWeight.bold,
               );
-              return _readerHighlightedText(
-                ctx,
-                block.text,
+              return text(
                 heading.copyWith(
                   fontSize: fittingHeadingSize(
                     block.text,
@@ -503,9 +527,7 @@ Widget _buildReaderBlock(
     case BlockType.subtitle:
       return Padding(
         padding: EdgeInsets.only(top: s.paragraphSpacing * 2, bottom: s.paragraphSpacing),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(fontStyle: FontStyle.italic, fontSize: s.fontSize * 1.1),
           block.textAlign ?? TextAlign.center,
         ),
@@ -514,9 +536,7 @@ Widget _buildReaderBlock(
       return Container(
         margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 2),
         padding: EdgeInsets.symmetric(horizontal: s.margin * 0.5, vertical: 12),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(fontStyle: FontStyle.italic, fontSize: s.fontSize * 0.95),
           block.textAlign ?? TextAlign.end,
         ),
@@ -526,9 +546,7 @@ Widget _buildReaderBlock(
       return Container(
         margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 2),
         padding: EdgeInsetsDirectional.only(start: s.margin * 0.6, end: s.margin * 0.4),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(fontStyle: FontStyle.italic),
           block.textAlign ?? TextAlign.center,
           softWrap: false,
@@ -547,9 +565,7 @@ Widget _buildReaderBlock(
             ),
           ),
         ),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(fontStyle: FontStyle.italic),
           TextAlign.start,
         ),
@@ -581,9 +597,7 @@ Widget _buildReaderBlock(
             ),
           ),
         ),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(fontStyle: FontStyle.italic),
           textAlign,
         ),
@@ -668,9 +682,7 @@ Widget _buildReaderBlock(
       final noteFontSize = s.noteFontSize ?? s.fontSize;
       return Padding(
         padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing / 2),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(
             fontSize: noteFontSize * 0.85,
             color: ctx.colors.footnote,
@@ -691,9 +703,7 @@ Widget _buildReaderBlock(
     case BlockType.preformatted:
       return Padding(
         padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing),
-        child: _readerHighlightedText(
-          ctx,
-          block.text,
+        child: text(
           style.copyWith(
             fontFamily: 'monospace',
             fontSize: s.fontSize * 0.9,
@@ -727,7 +737,7 @@ Widget _buildReaderBlock(
       final effectiveAlign = wsMode != null
           ? textAlign
           : (s.ignoreBookAlignment ? textAlign : (block.textAlign ?? textAlign));
-      if (block.hasDropCap && block.text.trim().isNotEmpty) {
+      if (block.hasDropCap && highlights.isEmpty && block.text.trim().isNotEmpty) {
         final trimmedText = block.text.trim();
         final firstLetter = trimmedText.substring(0, 1);
         final rest = trimmedText.substring(1);
@@ -759,12 +769,12 @@ Widget _buildReaderBlock(
       }
       return Padding(
         padding: EdgeInsets.only(bottom: bottomPadding),
-        child: blockHighlights != null && blockHighlights.isNotEmpty
+        child: highlights.isNotEmpty
             ? HighlightedText(
                 text: block.text,
                 style: effectiveStyle,
                 textAlign: effectiveAlign,
-                highlights: blockHighlights,
+                highlights: highlights,
                 spans: _highlightableSpans(ctx, block, effectiveStyle),
                 firstLineIndent: effectiveIndent,
               )
@@ -1914,6 +1924,9 @@ List<Widget> _readerOverlays(ReaderSettings s, Color textColor, double available
   ];
 }
 
+/// [part] is how much of the paragraph lies before the shown page, from 0 to 1.
+typedef ReadingPlaceChanged = void Function(int chapterIndex, int paragraphIndex, {double part});
+
 class ReaderContentBody extends StatefulWidget {
   const ReaderContentBody({
     super.key,
@@ -1924,6 +1937,7 @@ class ReaderContentBody extends StatefulWidget {
     required this.onTap,
     this.initialPage = 0,
     this.initialParagraph = 0,
+    this.initialPart = 0,
     this.highlightQuery,
     this.chapterHighlights = const <int, List<TextHighlight>>{},
     this.blockTransformers,
@@ -1942,6 +1956,9 @@ class ReaderContentBody extends StatefulWidget {
   final GestureTapUpCallback onTap;
   final int initialPage;
   final int initialParagraph;
+
+  /// How much of the paragraph was read, from 0 to 1.
+  final double initialPart;
   final String? highlightQuery;
   final Map<int, List<TextHighlight>> chapterHighlights;
   final List<BlockTransformer>? blockTransformers;
@@ -1951,7 +1968,7 @@ class ReaderContentBody extends StatefulWidget {
 
   /// The last page of the book is on screen.
   final VoidCallback? onEndReached;
-  final void Function(int chapterIndex, int paragraphIndex)? onFocusPositionChanged;
+  final ReadingPlaceChanged? onFocusPositionChanged;
 
   /// Requests to turn the page by +1 or -1; used by the paged layouts.
   final Stream<int>? pageTurns;
@@ -1972,7 +1989,7 @@ String _textLayoutKey(ReaderSettings s, double width, TextScaler textScaler) =>
     '${s.letterSpacing}_${s.paragraphFirstLineIndent}_${s.font}_'
     '${s.hyphenation}_${s.textAlign.name}_${s.paragraphIndentMode.name}_'
     '${s.ignoreBookIndent}_${s.wordSpacing}_${s.fontWeightDelta}_${s.textDirection.name}_'
-    '${s.customCss}_${s.showImages}_${s.imageWidth}_'
+    '${s.customCss}_${s.showImages}_${s.imageWidth}_${s.bionicReading}_'
     '${width.toStringAsFixed(1)}_$textScaler';
 
 class _BlockRenderItem extends _ChapterRenderItem {
@@ -2348,6 +2365,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         onTap: widget.onTap,
         initialPage: widget.initialPage,
         initialParagraph: widget.initialParagraph,
+        initialPart: widget.initialPart,
         highlightQuery: widget.highlightQuery,
         chapterHighlights: widget.chapterHighlights,
         blockTransformers: widget.blockTransformers,
@@ -2641,7 +2659,7 @@ class _FocusModeBody extends StatefulWidget {
   final ReaderColors? customColors;
   final ValueChanged<String>? onLinkTap;
   final ValueChanged<int>? onPageChanged;
-  final void Function(int chapterIndex, int paragraphIndex)? onFocusPositionChanged;
+  final ReadingPlaceChanged? onFocusPositionChanged;
 
   @override
   State<_FocusModeBody> createState() => _FocusModeBodyState();
@@ -2672,6 +2690,25 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  // How far a paragraph taller than the screen is pulled past its edge.
+  double _pulled = 0;
+
+  /// Such a paragraph takes every swipe, so at its edge it turns the page itself.
+  bool _onParagraphScroll(ScrollNotification notification) {
+    if (notification is ScrollStartNotification) _pulled = 0;
+    if (notification is! OverscrollNotification || notification.dragDetails == null) return false;
+    final before = _pulled.abs();
+    _pulled += notification.overscroll;
+    if (before < 40 && _pulled.abs() >= 40) {
+      _controller.animateToPage(
+        (_page + _pulled.sign.toInt()).clamp(0, _blocks.length - 1),
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+    return true;
   }
 
   List<(int, int)> _buildBlocks() => [
@@ -2736,12 +2773,20 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
           return Padding(
             padding: margin,
             child: Center(
-              child: SingleChildScrollView(
-                child: _buildReaderBlock(
-                  context,
-                  readerCtx,
-                  block,
-                  block.textAlign ?? TextAlign.center,
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onParagraphScroll,
+                child: SingleChildScrollView(
+                  // The others give no notice of a pull past the edge.
+                  physics: const ClampingScrollPhysics(),
+                  child: _buildReaderBlock(
+                    context,
+                    readerCtx,
+                    block,
+                    block.textAlign ?? TextAlign.center,
+                    blockHighlights: widget.chapterHighlights?[chapterIndex]
+                        ?.where((h) => h.blockIndex == blockIndex)
+                        .toList(),
+                  ),
                 ),
               ),
             ),
@@ -2768,6 +2813,7 @@ class _PaginatedContentBody extends StatefulWidget {
     required this.onTap,
     required this.initialPage,
     required this.initialParagraph,
+    required this.initialPart,
     this.highlightQuery,
     this.chapterHighlights = const <int, List<TextHighlight>>{},
     this.blockTransformers,
@@ -2785,13 +2831,16 @@ class _PaginatedContentBody extends StatefulWidget {
   final GestureTapUpCallback onTap;
   final int initialPage;
   final int initialParagraph;
+
+  /// How much of the paragraph was read, from 0 to 1.
+  final double initialPart;
   final String? highlightQuery;
   final Map<int, List<TextHighlight>> chapterHighlights;
   final List<BlockTransformer>? blockTransformers;
   final ReaderColors? customColors;
   final ValueChanged<String>? onLinkTap;
   final ValueChanged<int>? onPageChanged;
-  final void Function(int chapterIndex, int paragraphIndex)? onPositionChanged;
+  final ReadingPlaceChanged? onPositionChanged;
   final VoidCallback? onEndReached;
   final Stream<int>? pageTurns;
 
@@ -2862,8 +2911,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   late int _shownParagraph = widget.initialParagraph;
   static const int _coverParagraph = -1;
 
-  // Pages between the start of the shown paragraph and the shown page.
-  int _shownPart = 0;
+  // How much of the shown paragraph lies before the shown page. Not a number of
+  // pages: another font or screen splits the paragraph anew.
+  late double _shownPart = widget.initialPart;
 
   @override
   void initState() {
@@ -2886,7 +2936,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       if (!isShown) {
         _shownChapter = widget.initialPage;
         _shownParagraph = widget.initialParagraph;
-        _shownPart = 0;
+        _shownPart = widget.initialPart;
         _showPositionAfterFrame();
       }
     }
@@ -2911,17 +2961,24 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   }
 
   int _shownPage() {
-    var target = _pageForSemanticPosition(
+    final target = _pageForSemanticPosition(
       chapterIndex: _shownChapter,
       paragraphIndex: _shownParagraph,
       useTwoPageLayout: _twoPageLayout,
     );
-    for (var i = _twoPageLayout ? 0 : _shownPart; i > 0 && target + 1 < _pages.length; i--) {
-      final next = _pages[target + 1];
-      if (next.chapterIndex != _shownChapter || !next.contains(_shownParagraph)) break;
-      target++;
+    if (_twoPageLayout || _shownPart <= 0) return target;
+    return target + (_shownPart * _partsFrom(target) + 0.001).floor();
+  }
+
+  /// On how many pages from [first] on the shown paragraph lies.
+  int _partsFrom(int first) {
+    var count = 1;
+    while (first + count < _pages.length &&
+        _pages[first + count].chapterIndex == _shownChapter &&
+        _pages[first + count].contains(_shownParagraph)) {
+      count++;
     }
-    return target;
+    return count;
   }
 
   void _showPositionAfterFrame() {
@@ -2950,7 +3007,19 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   }
 
   void _turnPage(int step) {
-    if (!_pageController.hasClients || _pages.isEmpty || _isPreview) return;
+    if (!_pageController.hasClients || _pages.isEmpty) return;
+    if (_isPreview) {
+      // The pages of the chapter are not split yet, but the text goes on.
+      final next = _pages[_twoPageLayout ? _currentPage * 2 : _currentPage].blockEnd;
+      if (step < 0 || next >= widget.loadedChapters[_shownChapter]!.blocks.length) return;
+      setState(() {
+        _shownParagraph = next;
+        _shownPart = 0;
+        _cacheKey = null;
+      });
+      widget.onPositionChanged?.call(_shownChapter, _shownParagraph);
+      return;
+    }
     final pageCount = _twoPageLayout ? (_pages.length + 1) ~/ 2 : _pages.length;
     final target = (_currentPage + step).clamp(0, pageCount - 1);
     if (widget.settings.pageTurnAnimation == PageTurnAnimation.none ||
@@ -2976,16 +3045,15 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       _shownParagraph = page.isCover ? _coverParagraph : page.blockStart;
     }
     if (isLoaded) {
-      _shownPart =
-          index -
-          _pageForSemanticPosition(
-            chapterIndex: _shownChapter,
-            paragraphIndex: _shownParagraph,
-            useTwoPageLayout: useTwoPageLayout,
-          );
+      final first = _pageForSemanticPosition(
+        chapterIndex: _shownChapter,
+        paragraphIndex: _shownParagraph,
+        useTwoPageLayout: useTwoPageLayout,
+      );
+      _shownPart = useTwoPageLayout ? 0 : (index - first) / _partsFrom(first);
     }
     widget.onPageChanged?.call(_shownChapter);
-    widget.onPositionChanged?.call(_shownChapter, _shownParagraph);
+    widget.onPositionChanged?.call(_shownChapter, _shownParagraph, part: _shownPart);
     final lastShown = useTwoPageLayout ? pageIndex + 1 : pageIndex;
     // The placeholder of a chapter that is still loading is not the end of the book.
     if (isLoaded &&
@@ -3371,6 +3439,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       _hashListItems(block.listItems),
       block.tableRows,
       block.imageCaption,
+      block.imageUrl,
+      block.hasDropCap,
       settings.fontSize,
       settings.lineHeight,
       settings.font,
@@ -3495,8 +3565,21 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           return _measureBlockHeight(block, settings, colors, width, textScaler, fontScale: 0.85) +
               ps;
         }
+        final natural = imageSizeOf(block.imageUrl!);
+        final viewport = MediaQuery.sizeOf(context);
         final imgWidth = (width * settings.imageWidth).clamp(math.min(50.0, width), width);
-        final imgHeight = (imgWidth / 1.4).clamp(math.min(80.0, width * 0.7), width * 0.7) + ps;
+        final double imgHeight;
+        if (natural == null || natural.isEmpty) {
+          imgHeight = (imgWidth / 1.4).clamp(math.min(80.0, width * 0.7), width * 0.7) + ps * 2;
+        } else {
+          // The limits of _buildReaderBlock.
+          final fit = [
+            1.0,
+            math.min(width, viewport.width * settings.imageWidth) / natural.width,
+            viewport.height * 0.7 * settings.imageWidth / natural.height,
+          ].reduce(math.min);
+          imgHeight = natural.height * fit + ps * 2;
+        }
         if (block.imageCaption != null && block.imageCaption!.isNotEmpty) {
           final capBlock = ReaderBlock(
             text: block.imageCaption!,
@@ -3586,32 +3669,54 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
 
     final effectiveFontScale = fontScale ?? _blockFontScale(block);
     final embFont = _embeddedFontFamily(widget.metadata);
-    if (block.richSpans != null && block.richSpans!.isNotEmpty) {
-      final baseStyle = _readerTextStyle(s, colors, embeddedFontFamily: embFont).copyWith(
-        fontSize: s.fontSize * effectiveFontScale,
-        height: s.lineHeight,
+    // As the block is drawn: plain paragraphs take the size of the reader's CSS.
+    final base = _readerTextStyle(s, colors, embeddedFontFamily: embFont);
+    final textStyle = base.copyWith(
+      fontSize:
+          block.fontSize ?? (effectiveFontScale == 1 ? null : s.fontSize * effectiveFontScale),
+    );
+    Size? dropCap;
+    if (block.type == BlockType.paragraph && block.hasDropCap && block.text.trim().isNotEmpty) {
+      final text = block.text.trim();
+      _reusablePainter
+        ..text = TextSpan(
+          text: text.substring(0, 1),
+          style: textStyle.copyWith(fontSize: s.fontSize * 3, height: 1),
+        )
+        ..textDirection = dir
+        ..textScaler = textScaler
+        ..layout();
+      dropCap = Size(_reusablePainter.width + 4, _reusablePainter.height);
+      textSpan = TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.top,
+            child: SizedBox.fromSize(size: dropCap),
+          ),
+          TextSpan(text: text.substring(1), style: textStyle),
+        ],
       );
+    } else if (block.richSpans != null && block.richSpans!.isNotEmpty) {
       final spans = _readerRichTextSpans(
         block.richSpans!,
-        baseStyle,
+        textStyle,
         colors.link,
         forMeasurement: true,
         applyBookColors: _applyBookColors(s, MediaQuery.platformBrightnessOf(context)),
       );
       textSpan = TextSpan(children: spans);
+    } else if (s.bionicReading) {
+      textSpan = TextSpan(children: _bionicReadingSpans(block.text, textStyle));
     } else {
-      final fontSize = block.fontSize ?? s.fontSize * effectiveFontScale;
-      final textStyle = _readerTextStyle(s, colors, embeddedFontFamily: embFont).copyWith(
-        fontSize: fontSize,
-        height: s.lineHeight,
-      );
       textSpan = TextSpan(text: block.text, style: textStyle);
     }
 
-    if (firstLineIndent > 0) {
+    // The drawn drop cap has no indent.
+    final indent = dropCap == null ? firstLineIndent : 0.0;
+    if (indent > 0) {
       textSpan = TextSpan(
         children: [
-          WidgetSpan(child: SizedBox(width: firstLineIndent)),
+          WidgetSpan(child: SizedBox(width: indent)),
           textSpan,
         ],
       );
@@ -3621,11 +3726,11 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       ..textDirection = dir
       ..locale = locale
       ..textScaler = textScaler;
-    if (firstLineIndent > 0) {
+    if (indent > 0 || dropCap != null) {
       _reusablePainter.setPlaceholderDimensions([
         PlaceholderDimensions(
-          size: Size(firstLineIndent, 0),
-          alignment: PlaceholderAlignment.bottom,
+          size: dropCap ?? Size(indent, 0),
+          alignment: dropCap == null ? PlaceholderAlignment.bottom : PlaceholderAlignment.top,
         ),
       ]);
     }
@@ -3872,7 +3977,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final pageContentWidth = useTwoPageLayout
             ? ((safeContentWidth - 1) / 2).clamp(1.0, safeContentWidth)
             : safeContentWidth;
-        final layoutKey = _textLayoutKey(s, pageContentWidth, textScaler);
+        // Pictures are limited by the height of the screen.
+        final layoutKey =
+            '${_textLayoutKey(s, pageContentWidth, textScaler)}_${MediaQuery.sizeOf(context).height}';
         _updateReadyChapters(safeAvailableHeight, pageContentWidth, textScaler, layoutKey);
         final key =
             '${layoutKey}_${useTwoPageLayout}_${safeAvailableHeight.toStringAsFixed(1)}_'
@@ -4299,7 +4406,7 @@ class _RsvpModeBody extends StatefulWidget {
   final int initialParagraphIndex;
   final ReaderColors? customColors;
   final ValueChanged<int>? onPageChanged;
-  final void Function(int chapterIndex, int paragraphIndex)? onPositionChanged;
+  final ReadingPlaceChanged? onPositionChanged;
 
   @override
   State<_RsvpModeBody> createState() => _RsvpModeBodyState();

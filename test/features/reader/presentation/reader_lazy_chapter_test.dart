@@ -117,7 +117,8 @@ void main() {
               scrollController: controller,
               initialPage: reported.value.$1,
               initialParagraph: reported.value.$2,
-              onFocusPositionChanged: (chapter, paragraph) => reported.value = (chapter, paragraph),
+              onFocusPositionChanged: (chapter, paragraph, {part = 0}) =>
+                  reported.value = (chapter, paragraph),
               onEndReached: onEndReached,
               onTap: (_) {},
             ),

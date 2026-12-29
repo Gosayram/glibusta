@@ -129,9 +129,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   ReaderColors? _cachedCustomColors;
   Map<int, List<TextHighlight>>? _cachedHighlightsMap;
   List<TextHighlight>? _lastHighlightsSource;
-  // HG-6.4: spinner during layout recalculation
-  Timer? _relayoutTimer;
-  bool _isRelayouting = false;
   ReaderLayoutDeviceClass? _layoutDeviceClass;
   bool? _autoHideSuspendedByAccessibility;
 
@@ -201,35 +198,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (prev.mode != next.mode && next.mode == ReaderMode.focus) {
       _ctrl.hideUi();
     }
-    final layoutChanged =
-        prev.fontSize != next.fontSize ||
-        prev.lineHeight != next.lineHeight ||
-        prev.margin != next.margin ||
-        prev.paragraphSpacing != next.paragraphSpacing ||
-        prev.letterSpacing != next.letterSpacing ||
-        prev.textAlign != next.textAlign ||
-        prev.font != next.font ||
-        prev.paragraphFirstLineIndent != next.paragraphFirstLineIndent ||
-        prev.readerWidth != next.readerWidth ||
-        prev.twoPageEnabled != next.twoPageEnabled ||
-        prev.hyphenation != next.hyphenation;
-    if (layoutChanged) {
-      // HG-6.4: show spinner if relayout takes >300ms
-      _relayoutTimer?.cancel();
-      _relayoutTimer = Timer(const Duration(milliseconds: 300), () {
-        if (mounted) setState(() => _isRelayouting = true);
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _relayoutTimer?.cancel();
-        if (mounted && _isRelayouting) setState(() => _isRelayouting = false);
-      });
-    }
   }
 
   void _handleVerticalDragStart(DragStartDetails details) {
     final settings = ref.read(readerSettingsProvider);
     final screenSize = MediaQuery.sizeOf(context);
-    _dragStartedInTopZone = details.globalPosition.dy < screenSize.height * 0.1;
+    // The very edge pulls down the status bar.
+    final y = details.globalPosition.dy;
+    _dragStartedInTopZone =
+        y > MediaQuery.viewPaddingOf(context).top + 24 && y < screenSize.height * 0.15;
     _dragStartedInLeftHalf = details.globalPosition.dx < screenSize.width / 2;
     if (!settings.verticalSwipeBrightness) return;
     _dragStartBrightness = settings.brightness;
@@ -286,9 +263,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _handleTwoFingerChapterScaleUpdate(ScaleUpdateDetails details) {
     if (_linkBackPinchGesture.update(details)) {
-      if (_scaleStartFontSize > 0) {
-        ref.read(readerSettingsProvider.notifier).updateFontSize(_scaleStartFontSize);
-      }
+      _pinchedFontSize = null;
+      _pinchStart.clear();
       _showVerticalGestureFeedback(
         _ctrl.popLinkPosition() ? 'Назад к ссылке' : 'Нет перехода назад',
       );
@@ -411,30 +387,51 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   // MD-19.1: pinch-to-zoom font size (like Apple Books)
   final Map<int, Offset> _activePointers = {};
-  double _pinchStartDistance = 0;
-  double _scaleStartFontSize = 0;
+  final Map<int, Offset> _pinchStart = {};
+  double? _pinchedFontSize;
   String? _pendingSearchQuery;
+
+  /// A thumb that rests on the edge while the other hand turns pages is not a pinch.
+  static const _pinchSlop = 24.0;
 
   void _handlePointerDown(PointerDownEvent event) {
     if (!_canInteract) return;
     _activePointers[event.pointer] = event.position;
-    if (_activePointers.length == 2) {
-      final points = _activePointers.values.toList();
-      _pinchStartDistance = (points[0] - points[1]).distance;
-      _scaleStartFontSize = ref.read(readerSettingsProvider).fontSize;
-    }
+    _pinchedFontSize = null;
+    _pinchStart.clear();
+    if (_activePointers.length == 2) _pinchStart.addAll(_activePointers);
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
     if (!_canInteract) return;
     _activePointers[event.pointer] = event.position;
-    if (_activePointers.length != 2) return;
-    final points = _activePointers.values.toList();
-    final currentDistance = (points[0] - points[1]).distance;
-    if (_pinchStartDistance <= 0) return;
-    final scale = currentDistance / _pinchStartDistance;
-    final newSize = (_scaleStartFontSize * scale).clamp(minReaderFontSize, maxReaderFontSize);
-    ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
+    if (_pinchStart.length != 2 || _activePointers.length != 2) return;
+    if (_activePointers.entries.any(
+      (entry) => (entry.value - _pinchStart[entry.key]!).distance < _pinchSlop,
+    )) {
+      return;
+    }
+    double distance(Iterable<Offset> points) => (points.first - points.last).distance;
+    final scale = distance(_activePointers.values) / max(distance(_pinchStart.values), 1);
+    // Fingers that go the same way turn chapters.
+    if (_pinchedFontSize == null && (scale - 1).abs() < 0.1) return;
+    final size = (ref.read(readerSettingsProvider).fontSize * scale).clamp(
+      minReaderFontSize,
+      maxReaderFontSize,
+    );
+    _pinchedFontSize = size.roundToDouble();
+    _showVerticalGestureFeedback('Размер шрифта ${size.round()}');
+  }
+
+  /// The pages are split once, when the fingers are up.
+  void _handlePointerEnd(PointerEvent event) {
+    _activePointers.remove(event.pointer);
+    final size = _pinchedFontSize;
+    _pinchedFontSize = null;
+    _pinchStart.clear();
+    if (size != null && event is PointerUpEvent) {
+      ref.read(readerSettingsProvider.notifier).updateFontSize(size);
+    }
   }
 
   void _handleLinkTap(String href, ReaderState readerState) {
@@ -646,7 +643,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void dispose() {
     TtsController.instance.stop();
-    _relayoutTimer?.cancel();
     _verticalGestureFeedbackTimer?.cancel();
     _exitImmersiveMode();
     _lifecycleListener?.dispose();
@@ -696,6 +692,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   bool _handleKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
+    // The volume belongs to the system under a sheet or another screen.
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
 
     // Other keys go through ReaderShortcuts; a second handler turned two pages.
     final settings = ref.read(readerSettingsProvider);
@@ -715,54 +713,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   Widget build(BuildContext context) {
     ref.watch(readerControllerProvider(widget.bookId));
+    // Not in the builder below: each of its calls would subscribe once more.
+    final settings = ref.watch(readerSettingsProvider);
+    ref.watch(colorPresetListProvider);
     return StreamBuilder<ReaderState>(
       stream: _ctrl.stateStream,
       initialData: _ctrl.state,
       builder: (context, snapshot) {
-        return _buildForState(context, snapshot.data ?? _ctrl.state);
+        return _buildForState(context, snapshot.data ?? _ctrl.state, settings);
       },
     );
   }
 
-  Widget _buildForState(BuildContext context, ReaderState readerState) {
-    final settings = ref.read(readerSettingsProvider);
-    final brightness = ref.watch(readerSettingsProvider.select((s) => s.brightness));
-    final warmth = ref.watch(readerSettingsProvider.select((s) => s.warmth));
-    final eink = ref.watch(readerSettingsProvider.select((s) => s.eink));
-    final backgroundStyle = ref.watch(readerSettingsProvider.select((s) => s.backgroundStyle));
-    final uiTheme = ref.watch(readerSettingsProvider.select((s) => s.uiTheme));
-    final themeSetting = ref.watch(readerSettingsProvider.select((s) => s.theme));
-    ref.watch(readerSettingsProvider.select((s) => s.activeColorPresetId));
-    ref.watch(colorPresetListProvider);
-    final mode = ref.watch(readerSettingsProvider.select((s) => s.mode));
-    final fontSize = ref.watch(readerSettingsProvider.select((s) => s.fontSize));
-    final font = ref.watch(readerSettingsProvider.select((s) => s.font));
-    final lineHeight = ref.watch(readerSettingsProvider.select((s) => s.lineHeight));
-    final textAlign = ref.watch(readerSettingsProvider.select((s) => s.textAlign));
-    final hyphenation = ref.watch(readerSettingsProvider.select((s) => s.hyphenation));
-    final readerWidth = ref.watch(readerSettingsProvider.select((s) => s.readerWidth));
-    final twoPageEnabled = ref.watch(readerSettingsProvider.select((s) => s.twoPageEnabled));
-    final showTopInfoBar = ref.watch(readerSettingsProvider.select((s) => s.showTopInfoBar));
-    final showTopToolbar = ref.watch(readerSettingsProvider.select((s) => s.showTopToolbar));
-    final showBottomBar = ref.watch(readerSettingsProvider.select((s) => s.showBottomBar));
+  Widget _buildForState(BuildContext context, ReaderState readerState, ReaderSettings settings) {
+    final uiTheme = settings.uiTheme;
     final effectiveSettings = settings.copyWith(
-      brightness: brightness,
-      warmth: warmth,
-      eink: eink,
-      backgroundStyle: backgroundStyle,
       uiTheme: uiTheme == null ? null : _resolveTheme(uiTheme),
-      theme: _resolveTheme(themeSetting, preset: _resolveCustomColors(settings)),
-      mode: mode,
-      fontSize: fontSize,
-      font: font,
-      lineHeight: lineHeight,
-      textAlign: textAlign,
-      hyphenation: hyphenation,
-      readerWidth: readerWidth,
-      twoPageEnabled: twoPageEnabled,
-      showTopInfoBar: showTopInfoBar,
-      showTopToolbar: showTopToolbar,
-      showBottomBar: showBottomBar,
+      theme: _resolveTheme(settings.theme, preset: _resolveCustomColors(settings)),
     );
     final theme = _getThemeData(effectiveSettings);
     final themeTransition = effectiveSettings.eink
@@ -957,14 +924,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
           child: content,
         ),
-        // HG-6.4: spinner overlay during layout recalculation
-        if (_isRelayouting)
-          Positioned.fill(
-            child: ColoredBox(
-              color: _pageColors(settings).scaffold.withValues(alpha: 0.5),
-              child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-            ),
-          ),
         _buildWarmthOverlay(settings),
         _buildBrightnessOverlay(settings),
         _buildEdgeFadeOverlay(settings),
@@ -987,20 +946,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             bottom: 60,
             child: _ScrollbarIndicator(progress: readerState.scrollProgress),
           ),
-        Positioned(
-          left: 48,
-          right: 48,
-          top: 48,
-          height: 48,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragEnd: (details) {
-              final v = details.primaryVelocity ?? 0;
-              if (v.abs() < 200) return;
-              _cycleColorPreset(v > 0 ? 1 : -1);
-            },
-          ),
-        ),
         if (!isFocusMode && settings.showTopInfoBar)
           _buildReadingInfoBar(
             context,
@@ -1448,9 +1393,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         onPointerSignal: _handlePointerSignal,
         onPointerDown: _handlePointerDown,
         onPointerMove: _handlePointerMove,
-        onPointerUp: (event) => _activePointers.remove(event.pointer),
+        onPointerUp: _handlePointerEnd,
         // The system took the touch over, e.g. for its back gesture.
-        onPointerCancel: (event) => _activePointers.remove(event.pointer),
+        onPointerCancel: _handlePointerEnd,
         child: GestureDetector(
           onVerticalDragStart: _canInteract && settings.verticalSwipeBrightness
               ? _handleVerticalDragStart
@@ -1511,6 +1456,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ) {},
                 initialPage: readerState.currentPosition.chapterIndex,
                 initialParagraph: readerState.currentPosition.paragraphIndex,
+                initialPart: readerState.currentPosition.localOffset / 100,
                 highlightQuery: readerState.highlightedQuery,
                 chapterHighlights: _buildChapterHighlights(),
                 customColors: _resolveCustomColors(settings),
@@ -1559,6 +1505,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       onReminderDue: () => _showReadingBreakReminder(context, breakReminder),
       child: Scaffold(
         backgroundColor: _pageColors(settings).scaffold,
+        // The keyboard covers the page: pages split anew for it would jump.
+        resizeToAvoidBottomInset: false,
         body: _buildReaderContentStack(
           context,
           readerState,
@@ -1577,28 +1525,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     ReadingBreakReminderController controller,
   ) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Expanded(
-                child: Text('Время дать глазам отдохнуть. Посмотрите вдаль 20 секунд.'),
-              ),
-              TextButton(
-                onPressed: controller.dismiss,
-                child: const Text('Готово'),
-              ),
-            ],
-          ),
-          persist: false,
-          action: SnackBarAction(
-            label: 'Через 5 мин',
-            onPressed: controller.snooze,
-          ),
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final reminder = messenger.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Expanded(
+              child: Text('Время дать глазам отдохнуть. Посмотрите вдаль 20 секунд.'),
+            ),
+            TextButton(
+              onPressed: controller.dismiss,
+              child: const Text('Готово'),
+            ),
+          ],
         ),
-      );
+        persist: false,
+        action: SnackBarAction(
+          label: 'Через 5 мин',
+          onPressed: controller.snooze,
+        ),
+      ),
+    );
+    // Not answered: the next one comes at its usual time.
+    unawaited(
+      reminder.closed.then((_) {
+        if (mounted) controller.dismiss();
+      }),
+    );
   }
 
   ThemeData _getThemeData(ReaderSettings settings) {
@@ -1754,17 +1707,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   String _formatBattery() {
     if (_batteryLevel < 0) return '';
     return '$_batteryLevel%';
-  }
-
-  void _cycleColorPreset(int direction) {
-    final presetsAsync = ref.read(colorPresetListProvider);
-    final presets = presetsAsync.value;
-    if (presets == null || presets.isEmpty) return;
-    final currentSettings = ref.read(readerSettingsProvider);
-    final currentId = currentSettings.activeColorPresetId;
-    final currentIndex = presets.indexWhere((p) => p.id == currentId);
-    final nextIndex = (currentIndex + direction).clamp(0, presets.length - 1);
-    ref.read(readerSettingsProvider.notifier).updateActiveColorPresetId(presets[nextIndex].id);
   }
 
   void _showToc(ReaderState readerState) {

@@ -236,7 +236,8 @@ void main() {
               scrollController: ScrollController(),
               initialPage: 4,
               initialParagraph: 15,
-              onFocusPositionChanged: (chapter, paragraph) => positions.add((chapter, paragraph)),
+              onFocusPositionChanged: (chapter, paragraph, {part = 0}) =>
+                  positions.add((chapter, paragraph)),
               onTap: (_) {},
             ),
           ),
