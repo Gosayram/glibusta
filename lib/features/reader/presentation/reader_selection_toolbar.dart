@@ -238,11 +238,10 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                 onTap: () async {
                   if (_selectedText != null && _selectedText!.isNotEmpty) {
                     final query = _selectedText!.trim();
-                    if (context.mounted) {
-                      unawaited(_startDictionaryLookup(context, query));
-                    }
+                    // The toolbar and its context are gone after the dismissal.
+                    if (context.mounted) await _startDictionaryLookup(context, query);
                   }
-                  widget.onDismiss();
+                  if (mounted) widget.onDismiss();
                 },
               ),
               _ToolbarButton(
@@ -600,9 +599,12 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
     if (_selectedText == null || _selectedText!.isEmpty) return;
 
     final repo = ref.read(highlightRepositoryProvider);
-    final parts = widget.parts.isNotEmpty
-        ? widget.parts
-        : [(block: widget.paragraphIndex, start: 0, text: widget.selectedText)];
+    final parts = widget.parts;
+    if (parts.isEmpty) {
+      // Better no mark than a mark on another text.
+      unawaited(SmartDialog.showToast('Не удалось найти этот текст. Выделите его в одной главе'));
+      return;
+    }
     try {
       for (final part in parts) {
         await repo.saveHighlight(
