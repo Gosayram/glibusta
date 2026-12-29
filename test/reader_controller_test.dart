@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/logging/app_logger.dart';
 import 'package:glibusta/core/platform/app_file_storage.dart';
+import 'package:glibusta/core/theme/app_duration.dart';
 import 'package:glibusta/features/library/domain/book_file_repository.dart';
 import 'package:glibusta/features/reader/data/book_open_service.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
@@ -449,6 +450,27 @@ void main() {
       ctrl.toggleUi();
       expect(ctrl.state.uiVisible, isTrue);
       ctrl.dispose();
+    });
+
+    testWidgets('the place is saved while reading, not only on exit', (tester) async {
+      final ctrl = await createController(
+        tester,
+        'long-book',
+        bookOpenService: _LongBookOpenService(db),
+      );
+      await tester.runAsync(ctrl.loadBook);
+      final row = await tester.runAsync(() async {
+        ctrl.handleFocusPositionChanged(1, 0);
+        await Future<void>.delayed(
+          AppDuration.readerProgressSave + const Duration(milliseconds: 300),
+        );
+        final saved = await db.bookDao.getReadingProgress('long-book');
+        // The last save on exit needs the real clock too, or the database never closes.
+        ctrl.dispose();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        return saved;
+      });
+      expect(row?.chapterIndex, 1);
     });
 
     testWidgets('onBottomSheetOpen/close toggles isBottomSheetOpen', (tester) async {

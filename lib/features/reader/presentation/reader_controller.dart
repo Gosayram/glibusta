@@ -404,6 +404,10 @@ final class ReaderController {
 
   void _updateState(ReaderState newState) {
     if (_disposed) return;
+    // The system may end the app without a word: the place must be on the disk.
+    if (_loaded && newState.currentPosition != _state.currentPosition) {
+      _progressDebouncer.call(saveProgress);
+    }
     _state = newState;
     if (!_stateController.isClosed) _stateController.add(newState);
   }
@@ -860,7 +864,6 @@ final class ReaderController {
 
   void _onScroll() {
     if (_scrollController == null || !_scrollController!.hasClients) return;
-    _progressDebouncer.call(saveProgress);
     if (_hideBarsOnFastScroll && !_eink && _state.uiVisible) {
       final currentOffset = _scrollController!.offset;
       final delta = (currentOffset - _lastScrollOffset).abs();
