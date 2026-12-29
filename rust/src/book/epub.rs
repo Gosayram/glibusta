@@ -6,6 +6,7 @@ use crate::book::encoding::{
     attr_eq, decode_bytes, decode_general_ref, get_class_attr_arena, get_normalized_xml_attr,
     get_xml_attr,
 };
+use crate::book::nested_parent;
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -1037,7 +1038,7 @@ fn parse_ncx(text: &str) -> Vec<ParsedTocEntry> {
                             if !entry.title.is_empty()
                                 && (!entry.href.trim().is_empty() || !entry.children.is_empty())
                             {
-                                if let Some(parent) = pending_entries.last_mut() {
+                                if let Some(parent) = nested_parent(&mut pending_entries) {
                                     parent.children.push(entry);
                                 } else {
                                     entries.push(entry);
@@ -1117,7 +1118,7 @@ fn parse_nav_xhtml(text: &str) -> Vec<ParsedTocEntry> {
                     if let Some(mut entry) = pending_entries.pop() {
                         entry.title = entry.title.trim().to_string();
                         if !entry.title.is_empty() {
-                            if let Some(parent) = pending_entries.last_mut() {
+                            if let Some(parent) = nested_parent(&mut pending_entries) {
                                 parent.children.push(entry);
                             } else {
                                 entries.push(entry);
@@ -3481,6 +3482,21 @@ mod tests {
         assert_eq!(toc[0].href, "chapter-1.xhtml");
         assert_eq!(toc[0].children[0].title, "Part 1");
         assert_eq!(toc[1].title, "Chapter 2");
+    }
+
+    #[test]
+    fn deep_nesting_does_not_overflow_the_stack() {
+        let depth = 50_000;
+        let toc = parse_nav_xhtml(&format!(
+            "<nav type=\"toc\">{}{}</nav>",
+            "<li><a href=\"a\">x</a>".repeat(depth),
+            "</li>".repeat(depth)
+        ));
+        assert_eq!(toc.len(), 1);
+        drop(toc);
+
+        let html = format!("<body>{}text", "<section>".repeat(5_000));
+        crate::book::html_parser::html_to_blocks(&html, 0);
     }
 
     #[test]

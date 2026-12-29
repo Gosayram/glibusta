@@ -4,6 +4,7 @@ use crate::api::models::{
 };
 use crate::book::archive;
 use crate::book::encoding::{attr_eq, decode_general_ref, get_xml_attr};
+use crate::book::nested_parent;
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -723,7 +724,7 @@ fn parse_fb2_xml(
                     }
                     b"sequence" if in_title_info => {
                         if let Some(sequence) = sequence_stack.pop() {
-                            if let Some(parent) = sequence_stack.last_mut() {
+                            if let Some(parent) = nested_parent(&mut sequence_stack) {
                                 parent.children.push(sequence);
                             } else {
                                 sequences.push(sequence);
@@ -1298,7 +1299,7 @@ fn parse_fb2_xml(
                             number: get_xml_attr(e, b"number"),
                             children: Vec::new(),
                         };
-                        if let Some(parent) = sequence_stack.last_mut() {
+                        if let Some(parent) = nested_parent(&mut sequence_stack) {
                             parent.children.push(sequence);
                         } else {
                             sequences.push(sequence);

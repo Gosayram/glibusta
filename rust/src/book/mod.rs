@@ -349,3 +349,11 @@ pub(crate) fn postprocess_chapters(chapters: &mut [crate::api::models::ReaderCha
         }
     }
 }
+
+/// The entry a finished nested entry belongs to. What is nested too deep goes to
+/// the last allowed level: reading and dropping such a tree takes stack.
+pub(crate) fn nested_parent<T>(open: &mut [T]) -> Option<&mut T> {
+    const MAX_NESTING: usize = 64;
+    let depth = open.len().min(MAX_NESTING);
+    open[..depth].last_mut()
+}

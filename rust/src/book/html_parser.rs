@@ -17,7 +17,7 @@ pub(crate) fn html_to_blocks(text: &str, block_offset: i32) -> (Vec<ReaderBlock>
 
     let body_sel = Selector::parse("body").unwrap();
     if let Some(body) = document.select(&body_sel).next() {
-        walk_children(body, &mut blocks, &mut next_index, 0, false);
+        walk_children(body, &mut blocks, &mut next_index, 0, false, 0);
     }
 
     (blocks, next_index)
@@ -60,7 +60,12 @@ fn walk_children(
     index: &mut i32,
     blockquote_depth: i32,
     in_list: bool,
+    depth: usize,
 ) {
+    // Each level takes stack: deeper tags are only made to overflow it.
+    if depth > 256 {
+        return;
+    }
     for el in parent.child_elements() {
         let tag: &str = el.value().name();
         match tag {
@@ -89,7 +94,7 @@ fn walk_children(
                 }
             }
             "blockquote" if !in_list => {
-                walk_children(el, blocks, index, blockquote_depth + 1, false);
+                walk_children(el, blocks, index, blockquote_depth + 1, false, depth + 1);
             }
             "ul" | "ol" => {
                 let items: Vec<String> = el
@@ -201,7 +206,7 @@ fn walk_children(
                 // skip non-content elements entirely
             }
             _ => {
-                walk_children(el, blocks, index, blockquote_depth, in_list);
+                walk_children(el, blocks, index, blockquote_depth, in_list, depth + 1);
             }
         }
     }
