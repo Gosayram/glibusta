@@ -31,7 +31,8 @@ pub fn parse_rtf(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
     } else {
         decode_with_encoding(bytes, encoding_name)
     };
-    let blocks = rtf_to_rich_blocks(&decoded, encoding_name);
+    let (blocks, footnotes) = rtf_to_rich_blocks(&decoded, encoding_name);
+    let metadata = (!footnotes.is_empty()).then(|| serde_json::json!({ "footnotes": footnotes }));
 
     let chapters = if blocks.is_empty() {
         vec![]
@@ -52,7 +53,7 @@ pub fn parse_rtf(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
         description: None,
         cover_url: None,
         chapters,
-        metadata: None,
+        metadata,
         metadata_json: None,
         book_format: BookFormat::Rtf,
         language: None,
@@ -248,7 +249,17 @@ fn flush_span(rich_spans: &mut Vec<RichSpan>, span_text: &mut String, fmt: &RtfF
     }
 }
 
-fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
+/// A footnote being read, with the text of the paragraph that waits for its end.
+struct RtfNote {
+    group_depth: i32,
+    rich_spans: Vec<RichSpan>,
+}
+
+/// The blocks and the texts of the footnotes by the name used in their links.
+fn rtf_to_rich_blocks(
+    body: &str,
+    encoding_name: &str,
+) -> (Vec<ReaderBlock>, HashMap<String, String>) {
     let bytes = body.as_bytes();
     let mut i = 0;
     let mut brace_depth = 0i32;
@@ -279,6 +290,8 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
     // model can represent. Keep the most recent one until its paragraph is
     // emitted as a block.
     let mut pending_note_id: Option<String> = None;
+    let mut note: Option<RtfNote> = None;
+    let mut footnotes = HashMap::new();
 
     while i < bytes.len() {
         // `\\bin` lengths and malformed hex escapes can stop inside a character.
@@ -307,7 +320,14 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                     }
                     pending_hyperlink_href = extract_rtf_hyperlink(&body[i..end]);
                 }
-                if !skip_group
+                if !skip_group && note.is_none() && is_rtf_footnote(&bytes[i + 1..]) {
+                    flush_pending_surrogate(&mut span_text, &mut pending_high_surrogate);
+                    flush_span(&mut rich_spans, &mut span_text, &fmt);
+                    note = Some(RtfNote {
+                        group_depth: brace_depth,
+                        rich_spans: std::mem::take(&mut rich_spans),
+                    });
+                } else if !skip_group
                     && (bytes[i + 1..].starts_with(b"\\fonttbl")
                         || bytes[i + 1..].starts_with(b"\\colortbl")
                         || bytes[i + 1..].starts_with(b"\\stylesheet")
@@ -334,6 +354,29 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                 {
                     if let Some(picture) = picture.take() {
                         push_rtf_picture(&mut blocks, &mut block_index, picture);
+                    }
+                }
+                if note
+                    .as_ref()
+                    .is_some_and(|note| note.group_depth == brace_depth)
+                {
+                    if let Some(note) = note.take() {
+                        flush_span(&mut rich_spans, &mut span_text, &fmt);
+                        let text: String = std::mem::replace(&mut rich_spans, note.rich_spans)
+                            .into_iter()
+                            .map(|span| span.text)
+                            .collect();
+                        let text = text.trim();
+                        if !text.is_empty() {
+                            let number = footnotes.len() + 1;
+                            footnotes.insert(format!("rtf-note-{number}"), text.to_owned());
+                            let link = RtfFmt {
+                                superscript: true,
+                                href: Some(format!("#rtf-note-{number}")),
+                                ..RtfFmt::default()
+                            };
+                            flush_span(&mut rich_spans, &mut format!("[{number}]"), &link);
+                        }
                     }
                 }
                 if brace_depth > 0 {
@@ -400,7 +443,9 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                 let cmd = std::str::from_utf8(&bytes[cmd_start..i]).unwrap_or("");
 
                 match cmd {
-                    "par" | "line" | "newline" | "page" | "sect" if in_table_row => {
+                    "par" | "line" | "newline" | "page" | "sect"
+                        if in_table_row || note.is_some() =>
+                    {
                         if !span_text.is_empty() {
                             span_text.push('\n');
                         }
@@ -416,7 +461,7 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                             &mut pending_note_id,
                         );
                     }
-                    "trowd" => {
+                    "trowd" if note.is_none() => {
                         push_rtf_paragraph(
                             &mut blocks,
                             &mut block_index,
@@ -429,14 +474,16 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                         current_table_row.clear();
                     }
                     "pict" => {
-                        push_rtf_paragraph(
-                            &mut blocks,
-                            &mut block_index,
-                            &mut rich_spans,
-                            &mut span_text,
-                            &mut fmt,
-                            &mut pending_note_id,
-                        );
+                        if note.is_none() {
+                            push_rtf_paragraph(
+                                &mut blocks,
+                                &mut block_index,
+                                &mut rich_spans,
+                                &mut span_text,
+                                &mut fmt,
+                                &mut pending_note_id,
+                            );
+                        }
                         picture = Some(RtfPicture {
                             group_depth: brace_depth,
                             hex: String::new(),
@@ -682,6 +729,13 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
 
     flush_pending_surrogate(&mut span_text, &mut pending_high_surrogate);
 
+    // The file ended inside a footnote: its text stays in the paragraph.
+    if let Some(mut note) = note {
+        flush_span(&mut rich_spans, &mut span_text, &fmt);
+        note.rich_spans.append(&mut rich_spans);
+        rich_spans = note.rich_spans;
+    }
+
     if in_table_row {
         if !span_text.is_empty() || !rich_spans.is_empty() {
             current_table_row.push(take_rtf_table_cell(
@@ -704,7 +758,15 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
         &mut pending_note_id,
     );
 
-    blocks
+    (blocks, footnotes)
+}
+
+/// Word writes `{\footnote`, LibreOffice `{\*\footnote`.
+fn is_rtf_footnote(group: &[u8]) -> bool {
+    let group = group.strip_prefix(b"\\*").unwrap_or(group);
+    group
+        .strip_prefix(b"\\footnote")
+        .is_some_and(|rest| !rest.first().is_some_and(u8::is_ascii_alphabetic))
 }
 
 fn append_rtf_unicode_unit(
@@ -996,6 +1058,29 @@ fn is_rtf_header_or_footer_destination(group: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_rtf;
+
+    #[test]
+    fn footnotes_leave_the_text_and_open_from_their_number() {
+        let rtf = br"{\rtf1 One{\super\chftn}{\footnote\pard {\super\chftn} First\par note} end\par Two{\*\footnote\chftn Second}\par}";
+        let book = parse_rtf(rtf, None).unwrap();
+        let texts: Vec<_> = book.chapters[0]
+            .blocks
+            .iter()
+            .map(|b| b.text.as_str())
+            .collect();
+        assert_eq!(texts, ["One[1] end", "Two[2]"]);
+        let spans = book.chapters[0].blocks[0].rich_spans.as_ref().unwrap();
+        assert_eq!(spans[1].href.as_deref(), Some("#rtf-note-1"));
+        let notes = &book.metadata.unwrap()["footnotes"];
+        assert_eq!(notes["rtf-note-1"], "First\nnote");
+        assert_eq!(notes["rtf-note-2"], "Second");
+    }
+
+    #[test]
+    fn a_file_that_ends_inside_a_footnote_keeps_its_text() {
+        let book = parse_rtf(br"{\rtf1 One{\footnote note", None).unwrap();
+        assert_eq!(book.chapters[0].blocks[0].text, "Onenote");
+    }
 
     #[test]
     fn shows_a_picture_saved_by_word_once() {
