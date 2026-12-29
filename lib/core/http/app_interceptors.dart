@@ -8,10 +8,17 @@ final _log = Logger('AppInterceptors');
 
 /// Whether the request goes to the site the user signs in to, that is the base one.
 /// Other catalogues and the hosts of fonts must not get its session.
-bool isAccountSite(RequestOptions options) {
-  final uri = options.uri;
-  final site = Uri.parse(options.baseUrl);
+bool isAccountSite(RequestOptions options) => _isSameSite(options.uri, options.baseUrl);
+
+bool _isSameSite(Uri uri, String baseUrl) {
+  final site = Uri.parse(baseUrl);
   return uri.host == site.host && uri.scheme == site.scheme && uri.port == site.port;
+}
+
+/// The Cookie header with the [session] for [uri], null when it must not get one.
+String? sessionCookie(UserSession? session, Uri uri, String baseUrl) {
+  if (session == null || session.cookies.isEmpty || !_isSameSite(uri, baseUrl)) return null;
+  return session.cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
 }
 
 class AuthInterceptor extends Interceptor {
@@ -22,10 +29,8 @@ class AuthInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final session = _ref.read(authStateProvider).value?.session;
-    if (session != null && session.cookies.isNotEmpty && isAccountSite(options)) {
-      final cookieHeader = session.cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
-      options.headers['Cookie'] = cookieHeader;
-    }
+    final cookie = sessionCookie(session, options.uri, options.baseUrl);
+    if (cookie != null) options.headers['Cookie'] = cookie;
     handler.next(options);
   }
 }

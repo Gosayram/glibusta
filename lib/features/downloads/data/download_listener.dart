@@ -133,6 +133,16 @@ class DownloadListener {
     }
   }
 
+  /// The downloader keeps finished tasks in plain files, the session must not stay there.
+  Future<void> _forget(bd.Task task) async {
+    if (!task.headers.containsKey('Cookie')) return;
+    try {
+      await bd.FileDownloader().database.deleteRecordWithId(task.taskId);
+    } on Object catch (e) {
+      _logger.warning('Download record is not removed: $e', name: 'DownloadListener', error: e);
+    }
+  }
+
   Future<void> _onStatusUpdate(bd.TaskStatusUpdate update) async {
     final taskId = BackgroundDownloadService.extractTaskId(update.task);
     if (taskId == null) return;
@@ -140,12 +150,13 @@ class DownloadListener {
     switch (update.status) {
       case bd.TaskStatus.complete:
         _logger.info('Download complete: $taskId', name: 'DownloadListener');
-        unawaited(_queue.onDownloadComplete(taskId));
+        unawaited(_queue.onDownloadComplete(taskId).whenComplete(() => _forget(update.task)));
 
       case bd.TaskStatus.canceled:
         _logger.info('Download canceled: $taskId', name: 'DownloadListener');
         unawaited(_repository.updateStatus(taskId, DownloadStatus.canceled));
         _queue.onStatusChanged(taskId, DownloadStatus.canceled);
+        unawaited(_forget(update.task));
 
       // The site has no such file: final too, no other status comes after it.
       case bd.TaskStatus.failed || bd.TaskStatus.notFound:
@@ -159,6 +170,7 @@ class DownloadListener {
           DownloadStatus.failed,
           connectionLost: update.exception is bd.TaskConnectionException,
         );
+        unawaited(_forget(update.task));
 
       case bd.TaskStatus.paused:
         _logger.info('Download paused: $taskId', name: 'DownloadListener');

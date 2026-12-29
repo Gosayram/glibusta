@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:background_downloader/background_downloader.dart' as bd;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/auth/auth_repository.dart';
 import '../../../core/config/app_settings.dart';
 import '../../../core/connectivity/offline_mode.dart';
+import '../../../core/http/app_interceptors.dart' show sessionCookie;
 import '../../../core/http/user_agent.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/models/book.dart';
@@ -45,7 +47,16 @@ final backgroundDownloadServiceProvider = Provider<BackgroundDownloadService>((r
         .then((policy) => _requireWifi(!policy.allowMobileDownloads)),
   );
   ref.listen(allowMobileDownloadsProvider, (_, allowed) => unawaited(_requireWifi(!allowed)));
-  return BackgroundDownloadService(repository);
+  return BackgroundDownloadService(repository, (url) async {
+    try {
+      // Waits for the storage: a download may go on before any other request.
+      final auth = await ref.read(authStateProvider.future);
+      final baseUrl = ref.read(appSettingsControllerProvider).baseUrl;
+      return sessionCookie(auth.session, Uri.parse(url), baseUrl);
+    } on Object {
+      return null; // The last sign-in has failed: download as a guest.
+    }
+  });
 });
 
 Future<void> _requireWifi(bool required) async {
@@ -62,9 +73,12 @@ Future<void> _requireWifi(bool required) async {
 /// Wraps [bd.FileDownloader] from background_downloader to handle
 /// enqueue/pause/resume/cancel with proper model mapping.
 class BackgroundDownloadService {
-  BackgroundDownloadService(this._repository);
+  BackgroundDownloadService(this._repository, this._cookieFor);
 
   final DownloadRepository _repository;
+
+  /// The session for the address, null when it must not get one.
+  final Future<String?> Function(String url) _cookieFor;
   final _logger = AppLogger();
   final _fileDownloader = bd.FileDownloader();
 
@@ -81,8 +95,7 @@ class BackgroundDownloadService {
     required BookFormat format,
     required String sourceUrl,
   }) async {
-    final userAgent = await DeviceUserAgent.get();
-    final bdTask = _task(taskId, bookId, bookTitle, format, sourceUrl, userAgent);
+    final bdTask = await _task(taskId, bookId, bookTitle, format, sourceUrl);
     _bdTasks[taskId] = bdTask;
     if (!await _fileDownloader.enqueue(bdTask)) {
       _bdTasks.remove(taskId);
@@ -92,19 +105,21 @@ class BackgroundDownloadService {
     return taskId;
   }
 
-  bd.DownloadTask _task(
+  Future<bd.DownloadTask> _task(
     String taskId,
     String bookId,
     String? bookTitle,
     BookFormat format,
     String sourceUrl,
-    String userAgent,
-  ) => bd.DownloadTask(
+  ) async => bd.DownloadTask(
     taskId: taskId,
     url: sourceUrl,
-    // Some sites answer only to a browser. The session is not added: a redirect
-    // would take it to another host.
-    headers: {'User-Agent': userAgent},
+    headers: {
+      // Some sites answer only to a browser.
+      'User-Agent': await DeviceUserAgent.get(),
+      // A redirect to another host does not take it along: the downloader drops it.
+      'Cookie': ?await _cookieFor(sourceUrl),
+    },
     filename: '${sanitizeBookId(bookId)}.${format.name}',
     baseDirectory: bd.BaseDirectory.applicationSupport,
     directory: 'glibusta/downloads',
@@ -126,13 +141,12 @@ class BackgroundDownloadService {
     if (known != null) return known;
     final saved = await _repository.getDownloadById(taskId);
     if (saved == null) return null;
-    return _bdTasks[taskId] = _task(
+    return _bdTasks[taskId] = await _task(
       taskId,
       saved.bookId,
       saved.bookTitle,
       saved.format,
       saved.sourceUrl,
-      await DeviceUserAgent.get(),
     );
   }
 
