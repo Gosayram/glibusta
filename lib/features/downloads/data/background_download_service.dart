@@ -5,6 +5,7 @@ import 'package:background_downloader/background_downloader.dart' as bd;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_settings.dart';
+import '../../../core/connectivity/offline_mode.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/models/book.dart';
 import '../domain/download_repository.dart';
@@ -36,8 +37,26 @@ final backgroundDownloadServiceProvider = Provider<BackgroundDownloadService>((r
     ),
     fireImmediately: true,
   );
+  // From the storage first: the provider starts with «only Wi-Fi» until it has read it.
+  unawaited(
+    ref
+        .read(downloadPolicyPersistenceProvider.future)
+        .then((policy) => _requireWifi(!policy.allowMobileDownloads)),
+  );
+  ref.listen(allowMobileDownloadsProvider, (_, allowed) => unawaited(_requireWifi(!allowed)));
   return BackgroundDownloadService(repository);
 });
+
+Future<void> _requireWifi(bool required) async {
+  final wanted = required ? bd.RequireWiFi.forAllTasks : bd.RequireWiFi.forNoTasks;
+  try {
+    // A change starts running downloads again, so only a real one is sent.
+    if (await bd.FileDownloader().getRequireWiFiSetting() == wanted) return;
+    await bd.FileDownloader().requireWiFi(wanted);
+  } on Object catch (e) {
+    AppLogger().warning('Could not set the network rule: $e', name: 'BackgroundDownload', error: e);
+  }
+}
 
 /// Wraps [bd.FileDownloader] from background_downloader to handle
 /// enqueue/pause/resume/cancel with proper model mapping.

@@ -172,7 +172,7 @@ final class NetworkStateProvider
   }
 }
 
-String _$networkStateHash() => r'eeddc3c092daba16b9680135cb45cb4e5a9e2f62';
+String _$networkStateHash() => r'efc99d27b73f938cd243b96110f0dfd0bd46b865';
 
 @ProviderFor(currentNetwork)
 final currentNetworkProvider = CurrentNetworkProvider._();

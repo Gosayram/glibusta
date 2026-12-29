@@ -24,6 +24,12 @@ void main() {
     );
 
     verify(() => repository.updateStatus('1', DownloadStatus.failed)).called(1);
-    verify(() => queue.onStatusChanged('1', DownloadStatus.failed)).called(1);
+    verify(
+      () => queue.onStatusChanged(
+        '1',
+        DownloadStatus.failed,
+        connectionLost: any(named: 'connectionLost'),
+      ),
+    ).called(1);
   });
 }

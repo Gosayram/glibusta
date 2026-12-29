@@ -68,8 +68,13 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
     }
     if (!_downloadListenerInitialized) {
       _downloadListenerInitialized = true;
-      final listener = ref.read(downloadListenerProvider);
-      listener.startListening();
+      // Listened to, not read: a provider without listeners gets no news of the
+      // settings and the network.
+      ref.listenManual(
+        downloadListenerProvider,
+        (_, listener) => listener.startListening(),
+        fireImmediately: true,
+      );
     }
     if (!_notifPermRequested && supportsPredictiveBack) {
       _notifPermRequested = true;

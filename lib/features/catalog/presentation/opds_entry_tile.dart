@@ -60,7 +60,10 @@ class OpdsEntryTile extends ConsumerWidget {
               ...filesOfSameBook(entry.title, entry.author, otherEntries),
             ],
           );
-      unawaited(SmartDialog.showToast('Загрузка: ${entry.title}'));
+      final wait = ref.read(downloadWaitReasonProvider);
+      unawaited(
+        SmartDialog.showToast('Загрузка${wait == null ? '' : ' $wait'}: ${entry.title}'),
+      );
     } on Object {
       unawaited(SmartDialog.showToast('Не удалось начать загрузку'));
     }

@@ -127,8 +127,9 @@ bool canStartDownload({
 // --- Stream provider ---
 
 @Riverpod(keepAlive: true)
-Stream<NetworkState> networkState(Ref ref) {
-  return Connectivity().onConnectivityChanged.map(mapConnectivity);
+Stream<NetworkState> networkState(Ref ref) async* {
+  yield mapConnectivity(await Connectivity().checkConnectivity());
+  yield* Connectivity().onConnectivityChanged.map(mapConnectivity);
 }
 
 @riverpod

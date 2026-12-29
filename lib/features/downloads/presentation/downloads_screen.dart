@@ -132,7 +132,10 @@ class DownloadTile extends ConsumerWidget {
           Text(
             [
               task.format.name.toUpperCase(),
-              _statusLabel(task.status),
+              if (task.status == DownloadStatus.queued)
+                ref.watch(downloadWaitReasonProvider) ?? _statusLabel(task.status)
+              else
+                _statusLabel(task.status),
               if (inProgress && total > 0)
                 '${formatBytes(task.downloadedBytes ?? 0)} из ${formatBytes(total)}',
             ].join(' · '),

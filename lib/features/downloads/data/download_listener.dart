@@ -5,6 +5,7 @@ import 'package:background_downloader/background_downloader.dart' as bd;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/connectivity/offline_mode.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/models/download_task.dart';
 import '../domain/download_repository.dart';
@@ -17,6 +18,17 @@ final downloadListenerProvider = Provider<DownloadListener>((ref) {
   final queue = ref.watch(downloadQueueProvider);
   final listener = DownloadListener(repository, queue);
   ref.onDispose(() => listener.dispose());
+  ref.listen(networkStateProvider, (_, next) {
+    final network = next.value;
+    if (network != null &&
+        ref.read(autoResumeOnWifiProvider) &&
+        canStartDownload(
+          network: network,
+          allowMobileDownloads: ref.read(allowMobileDownloadsProvider),
+        )) {
+      unawaited(queue.retryInterrupted());
+    }
+  });
   return listener;
 });
 
@@ -134,7 +146,11 @@ class DownloadListener {
           name: 'DownloadListener',
         );
         unawaited(_repository.updateStatus(taskId, DownloadStatus.failed));
-        _queue.onStatusChanged(taskId, DownloadStatus.failed);
+        _queue.onStatusChanged(
+          taskId,
+          DownloadStatus.failed,
+          connectionLost: update.exception is bd.TaskConnectionException,
+        );
 
       case bd.TaskStatus.paused:
         _logger.info('Download paused: $taskId', name: 'DownloadListener');

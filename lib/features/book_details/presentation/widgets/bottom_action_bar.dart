@@ -139,7 +139,12 @@ class BottomActionBar extends ConsumerWidget {
         ],
       );
       if (context.mounted) {
-        unawaited(SmartDialog.showToast('Загрузка ${book.title} (${selectedFormat.name})'));
+        final wait = ref.read(downloadWaitReasonProvider);
+        unawaited(
+          SmartDialog.showToast(
+            'Загрузка ${wait == null ? '' : '$wait: '}${book.title} (${selectedFormat.name})',
+          ),
+        );
       }
     } on Object catch (e) {
       AppLogger().severe(

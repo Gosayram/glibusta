@@ -205,6 +205,39 @@ void main() {
       verifyNever(() => mockRepo.updateStatus(any(), any()));
     });
 
+    test('a download that lost the connection starts again when it is back', () async {
+      const running = DownloadStatus.running;
+      when(
+        () => mockRepo.getAllDownloads(),
+      ).thenAnswer((_) async => [saved.copyWith(status: running)]);
+      when(() => mockBgDownload.cancel(any())).thenAnswer((_) async {});
+      when(
+        () => mockRepo.startDownload(
+          bookId: any(named: 'bookId'),
+          bookTitle: any(named: 'bookTitle'),
+          format: any(named: 'format'),
+          sourceUrl: any(named: 'sourceUrl'),
+        ),
+      ).thenAnswer((_) async => saved.copyWith(id: 'task-2', status: DownloadStatus.queued));
+      when(
+        () => mockBgDownload.enqueue(
+          taskId: any(named: 'taskId'),
+          bookId: any(named: 'bookId'),
+          bookTitle: any(named: 'bookTitle'),
+          format: any(named: 'format'),
+          sourceUrl: any(named: 'sourceUrl'),
+        ),
+      ).thenAnswer((_) async => 'task-2');
+      await queue.onDownloadsChanged.first;
+
+      queue.onStatusChanged('task-1', DownloadStatus.failed, connectionLost: true);
+      await queue.retryInterrupted();
+      await queue.retryInterrupted();
+
+      expect((await queue.onDownloadsChanged.first).single.id, 'task-2');
+      verify(() => mockRepo.removeDownload('task-1')).called(1);
+    });
+
     test('a cancelled download is not imported', () async {
       await queue.onDownloadComplete('task-1');
 

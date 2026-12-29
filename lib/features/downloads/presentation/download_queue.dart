@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:glibusta/features/downloads/data/download_listener.dart' show DownloadListener;
 
+import '../../../core/connectivity/offline_mode.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/notifications/download_notification_service.dart';
 import '../../../core/services/background_task_provider.dart';
@@ -37,6 +38,16 @@ final downloadQueueProvider = Provider<DownloadQueue>((ref) {
 final activeDownloadsProvider = StreamProvider<List<DownloadTask>>((ref) {
   final queue = ref.watch(downloadQueueProvider);
   return queue.onDownloadsChanged;
+});
+
+/// Why new downloads do not start now, null when they do.
+final downloadWaitReasonProvider = Provider<String?>((ref) {
+  final network = ref.watch(networkStateProvider).value;
+  return switch (network?.kind) {
+    NetworkKind.offline => 'ждёт сеть',
+    NetworkKind.mobile when !ref.watch(allowMobileDownloadsProvider) => 'ждёт Wi-Fi',
+    _ => null,
+  };
 });
 
 /// Orchestrates downloads using background_downloader.
@@ -74,6 +85,10 @@ class DownloadQueue {
   final Map<String, List<BookFile>> _allFiles = {};
   final Map<(String, BookFormat), Future<String>> _pendingEnqueues = {};
   final Set<String> _importing = {};
+
+  /// Failed because the connection was lost, started again when it is back.
+  /// shortcut: kept in memory, so after a restart only «Скачать снова» is left.
+  final Set<String> _interrupted = {};
   List<DownloadTask> _latestTasks = [];
   Future<void>? _tasksHydration;
   bool _disposed = false;
@@ -270,6 +285,14 @@ class DownloadQueue {
     );
   }
 
+  Future<void> retryInterrupted() async {
+    final ids = _interrupted.toList();
+    _interrupted.clear();
+    for (final id in ids) {
+      await retry(id);
+    }
+  }
+
   /// Replaces a failed download with the next file of the same book; false when
   /// there is none.
   bool _tryOtherFile(DownloadTask task) {
@@ -412,7 +435,7 @@ class DownloadQueue {
   );
 
   /// Called by [DownloadListener] when a download status changes.
-  void onStatusChanged(String taskId, DownloadStatus status) {
+  void onStatusChanged(String taskId, DownloadStatus status, {bool connectionLost = false}) {
     final task = _tasks[taskId];
     if (task == null) return;
 
@@ -421,6 +444,7 @@ class DownloadQueue {
       _bgDownload.removeTask(taskId);
     }
     if (status == DownloadStatus.failed && _tryOtherFile(task)) return;
+    if (connectionLost) _interrupted.add(taskId);
     _emitUpdate();
 
     // Show notification for terminal states.
