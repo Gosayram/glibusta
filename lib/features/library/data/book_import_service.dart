@@ -454,10 +454,15 @@ class BookImportService {
     // onto itself truncates it.
     if (ctx.targetFile!.path == ctx.file.path) return;
     await ctx.targetFile!.parent.create(recursive: true);
-    await Isolate.run(() {
-      // ignore: avoid_slow_async_io
-      File(ctx.file.path).copySync(ctx.targetFile!.path);
-    });
+    // A copy cut off by the end of the app must not look like a book to the scan.
+    final part = File('${ctx.targetFile!.path}.part');
+    try {
+      await ctx.file.copy(part.path);
+      await part.rename(ctx.targetFile!.path);
+    } on Object {
+      if (await part.exists()) await part.delete();
+      rethrow;
+    }
   }
 
   Future<void> _registerBookInDb(_ImportCtx ctx) async {
