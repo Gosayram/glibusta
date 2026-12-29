@@ -135,6 +135,21 @@ void main() {
     expect(block.richSpans!.first.italic, isTrue);
   });
 
+  test('only a word too long for the line keeps its hyphens', () {
+    const chapter = ReaderChapter(
+      index: 0,
+      title: '',
+      blocks: [
+        ReaderBlock(index: 0, text: 'теле\u00ADпор\u00ADти\u00ADро\u00ADвал\u00ADся ту\u00ADда'),
+      ],
+    );
+
+    expect(
+      chapter.withoutHyphenation(lettersPerLine: 12).blocks.single.text,
+      'теле\u00ADпор\u00ADти\u00ADро\u00ADвал\u00ADся ту\u2060да',
+    );
+  });
+
   test('old saved settings lose word breaks and gaps, a later choice is kept', () async {
     SharedPreferences.setMockInitialValues({
       'reader_settings': '{"hyphenation":true,"textAlign":"justify","fontSize":21}',

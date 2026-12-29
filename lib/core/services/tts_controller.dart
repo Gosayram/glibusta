@@ -99,7 +99,8 @@ class TtsController {
     try {
       await _tts.setLanguage(_lastLang);
       await _tts.setSpeechRate(_lastRate);
-      await _tts.speak(text);
+      // Soft hyphens may be spoken as breaks inside words.
+      await _tts.speak(text.replaceAll('\u00AD', ''));
       _isPlaying = true;
       _isPaused = false;
     } on Object catch (e) {

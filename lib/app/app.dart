@@ -158,6 +158,7 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final lowVision = ref.watch(lowVisionProvider);
     // Downloads, sharing and drag-and-drop import books outside the library screen.
     ref.listen(
       backgroundTaskProvider.select(
@@ -180,14 +181,24 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
         );
         final lightTheme = AppTheme.buildLightTheme(
           dynamicScheme: dynamicLight,
+          highContrast: lowVision,
         ).copyWith(pageTransitionsTheme: transitions);
         final darkTheme = AppTheme.buildDarkTheme(
           dynamicScheme: dynamicDark,
+          highContrast: lowVision,
         ).copyWith(pageTransitionsTheme: transitions);
         return MaterialApp.router(
           title: 'Glibusta',
           theme: lightTheme,
           darkTheme: darkTheme,
+          highContrastTheme: AppTheme.buildLightTheme(
+            dynamicScheme: dynamicLight,
+            highContrast: true,
+          ).copyWith(pageTransitionsTheme: transitions),
+          highContrastDarkTheme: AppTheme.buildDarkTheme(
+            dynamicScheme: dynamicDark,
+            highContrast: true,
+          ).copyWith(pageTransitionsTheme: transitions),
           themeMode: themeMode,
           routerConfig: router,
           restorationScopeId: 'app',
@@ -202,7 +213,7 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
           builder: FlutterSmartDialog.init(
             builder: (context, child) {
               final scheme = Theme.of(context).colorScheme;
-              return SkeletonizerConfig(
+              final page = SkeletonizerConfig(
                 data: SkeletonizerConfigData(
                   enableSwitchAnimation: true,
                   effectResolver: (_) => ShimmerEffect(
@@ -222,6 +233,12 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
                     child: child ?? const SizedBox.shrink(),
                   ),
                 ),
+              );
+              if (!lowVision) return page;
+              final media = MediaQuery.of(context);
+              return MediaQuery(
+                data: media.copyWith(textScaler: AppTheme.lowVisionScaler(media.textScaler)),
+                child: page,
               );
             },
           ),

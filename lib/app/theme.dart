@@ -32,25 +32,63 @@ class ThemeModeNotifier extends _$ThemeModeNotifier {
   }
 }
 
+/// Larger and bolder interface with strong contrast for people with low vision.
+@Riverpod(keepAlive: true)
+class LowVision extends _$LowVision {
+  static const _key = 'low_vision';
+  bool _changed = false;
+
+  @override
+  bool build() {
+    unawaited(_load());
+    return false;
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getBool(_key) ?? false;
+    if (ref.mounted && !_changed) state = saved;
+  }
+
+  void set(bool on) {
+    _changed = true;
+    state = on;
+    unawaited(SharedPreferences.getInstance().then((prefs) => prefs.setBool(_key, on)));
+  }
+}
+
 class AppTheme {
   AppTheme._();
 
   /// Used where the system offers no palette: Android 11 and older, macOS.
   static const _fallbackSeed = Color(0xFF2B5C6B);
 
-  static ThemeData buildLightTheme({ColorScheme? dynamicScheme}) =>
-      _build(Brightness.light, dynamicScheme);
+  static ThemeData buildLightTheme({ColorScheme? dynamicScheme, bool highContrast = false}) =>
+      _build(Brightness.light, dynamicScheme, highContrast);
 
-  static ThemeData buildDarkTheme({ColorScheme? dynamicScheme}) =>
-      _build(Brightness.dark, dynamicScheme);
+  static ThemeData buildDarkTheme({ColorScheme? dynamicScheme, bool highContrast = false}) =>
+      _build(Brightness.dark, dynamicScheme, highContrast);
 
-  static ThemeData _build(Brightness brightness, ColorScheme? dynamicScheme) {
+  /// At least 1.3 times larger; a bigger font chosen in the system stays.
+  static TextScaler lowVisionScaler(TextScaler system) =>
+      system.scale(14) < 14 * 1.3 ? const TextScaler.linear(1.3) : system;
+
+  static ThemeData _build(Brightness brightness, ColorScheme? dynamicScheme, bool highContrast) {
     // The system scheme lacks the surfaceContainer roles, so only its key
     // colour is used and the rest is generated.
-    final scheme = ColorScheme.fromSeed(
+    var scheme = ColorScheme.fromSeed(
       seedColor: dynamicScheme?.primary ?? _fallbackSeed,
       brightness: brightness,
+      contrastLevel: highContrast ? 1 : 0,
     );
+    if (highContrast) {
+      scheme = scheme.copyWith(
+        surface: brightness == Brightness.light ? Colors.white : Colors.black,
+        onSurfaceVariant: scheme.onSurface,
+        outlineVariant: scheme.outline,
+      );
+    }
+    final body = highContrast ? FontWeight.w500 : null;
     final base = ThemeData(colorScheme: scheme, fontFamily: 'Inter');
     final text = base.textTheme;
 
@@ -60,6 +98,9 @@ class AppTheme {
         titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
         titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         titleSmall: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        bodyLarge: text.bodyLarge?.copyWith(fontWeight: body),
+        bodyMedium: text.bodyMedium?.copyWith(fontWeight: body),
+        bodySmall: text.bodySmall?.copyWith(fontWeight: body),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,

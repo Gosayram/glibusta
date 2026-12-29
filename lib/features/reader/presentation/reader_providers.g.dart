@@ -41,7 +41,7 @@ final class ReaderSettingsNotifierProvider
   }
 }
 
-String _$readerSettingsNotifierHash() => r'83e7b891664d928ef375cce7c16c44b37cd10121';
+String _$readerSettingsNotifierHash() => r'2cfed35d39fd8858a666ba0fb20bdd690088e56d';
 
 abstract class _$ReaderSettingsNotifier extends $Notifier<ReaderSettings> {
   ReaderSettings build();

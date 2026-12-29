@@ -2,6 +2,9 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'reader.freezed.dart';
 
+const minReaderFontSize = 10.0;
+const maxReaderFontSize = 72.0;
+
 enum ReaderTheme {
   system('Системная'),
   light('Светлая'),
@@ -9,12 +12,23 @@ enum ReaderTheme {
   sepia('Сепия'),
   dark('Тёмная'),
   oled('OLED'),
-  bedtime('Перед сном');
+  bedtime('Перед сном'),
+  blackOnWhite('Чёрным по белому'),
+  whiteOnBlack('Белым по чёрному'),
+  yellowOnBlack('Жёлтым по чёрному');
 
   const ReaderTheme(this.displayName);
 
   /// Localized name used by reader appearance controls.
   final String displayName;
+
+  bool get isDark => switch (this) {
+    dark || oled || bedtime || whiteOnBlack || yellowOnBlack => true,
+    system || light || paper || sepia || blackOnWhite => false,
+  };
+
+  /// Pure colours for people with low vision: nothing may soften them.
+  bool get isHighContrast => this == blackOnWhite || this == whiteOnBlack || this == yellowOnBlack;
 }
 
 enum ReaderMode { paginated, continuous, focus, rsvp }

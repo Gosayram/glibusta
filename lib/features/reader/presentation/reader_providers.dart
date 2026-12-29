@@ -20,7 +20,8 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   ReaderSettings build() {
     _loadFromPrefs();
     listenSelf((prev, next) {
-      if (prev != next) {
+      // The first value is a stand-in until the saved settings are read.
+      if (prev != null && prev != next) {
         if (_isApplyingTransientProfile) return;
         _saveDebouncer?.cancel();
         _saveDebouncer = Timer(const Duration(milliseconds: 300), () {
@@ -177,6 +178,64 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
       oldStyleFigures: false,
       smallCaps: false,
     );
+  }
+
+  /// Large print by GOST R 59587-2021: sans-serif, a little bolder, ragged right,
+  /// strong contrast (the system theme has it in this mode). Spacing follows the W3C notes on adapting text.
+  /// Turning it off brings back the look the reader had before.
+  Future<void> setLowVision(bool on) async {
+    if (_saveDebouncer?.isActive ?? false) {
+      _saveDebouncer!.cancel();
+      await ReaderSettingsPersistence.save(state);
+    }
+    const beforeKey = ReaderSettingsPersistence.beforeLowVisionKey;
+    final global = await ReaderSettingsPersistence.load();
+    if (on) await ReaderSettingsPersistence.save(global, key: beforeKey);
+    final look = on
+        ? const ReaderSettings().copyWith(
+            font: ReaderFont.inter,
+            fontSize: 26,
+            noteFontSize: 22,
+            lineHeight: 1.5,
+            letterSpacing: 0.5,
+            wordSpacing: 3,
+            fontWeightDelta: 0.3,
+            paragraphSpacing: 26,
+            paragraphFirstLineIndent: 32,
+            margin: 16,
+            ignoreBookAlignment: true,
+            pageTurnAnimation: PageTurnAnimation.none,
+          )
+        : await ReaderSettingsPersistence.load(key: beforeKey);
+    // Only the look changes: gestures and the rest stay as the reader set them.
+    ReaderSettings apply(ReaderSettings current) => current.copyWith(
+      theme: look.theme,
+      activeColorPresetId: look.activeColorPresetId,
+      autoThemeMode: look.autoThemeMode,
+      backgroundStyle: look.backgroundStyle,
+      warmth: look.warmth,
+      font: look.font,
+      fontSize: look.fontSize,
+      noteFontSize: look.noteFontSize,
+      lineHeight: look.lineHeight,
+      letterSpacing: look.letterSpacing,
+      wordSpacing: look.wordSpacing,
+      fontWeightDelta: look.fontWeightDelta,
+      paragraphSpacing: look.paragraphSpacing,
+      paragraphFirstLineIndent: look.paragraphFirstLineIndent,
+      paragraphIndentMode: look.paragraphIndentMode,
+      margin: look.margin,
+      separateMargins: look.separateMargins,
+      textAlign: look.textAlign,
+      ignoreBookAlignment: look.ignoreBookAlignment,
+      hyphenation: look.hyphenation,
+      smallCaps: look.smallCaps,
+      oldStyleFigures: look.oldStyleFigures,
+      pageTurnAnimation: look.pageTurnAnimation,
+    );
+    await ReaderSettingsPersistence.save(apply(global));
+    // An open book may have its own settings, they must not become the common ones.
+    if (ref.mounted) applyProfile(apply(state));
   }
 
   void updateTextAlign(ReaderTextAlign align) {

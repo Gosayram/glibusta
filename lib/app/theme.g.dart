@@ -59,3 +59,54 @@ abstract class _$ThemeModeNotifier extends $Notifier<ThemeMode> {
     return element.handleCreate(ref, build);
   }
 }
+
+/// Larger and bolder interface with strong contrast for people with low vision.
+
+@ProviderFor(LowVision)
+final lowVisionProvider = LowVisionProvider._();
+
+/// Larger and bolder interface with strong contrast for people with low vision.
+final class LowVisionProvider extends $NotifierProvider<LowVision, bool> {
+  /// Larger and bolder interface with strong contrast for people with low vision.
+  LowVisionProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'lowVisionProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$lowVisionHash();
+
+  @$internal
+  @override
+  LowVision create() => LowVision();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(bool value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<bool>(value),
+    );
+  }
+}
+
+String _$lowVisionHash() => r'cfa5824b32a506d945eefbe4c7fc13ec061a522b';
+
+/// Larger and bolder interface with strong contrast for people with low vision.
+
+abstract class _$LowVision extends $Notifier<bool> {
+  bool build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<bool, bool>;
+    final element =
+        ref.element as $ClassProviderElement<AnyNotifier<bool, bool>, bool, Object?, Object?>;
+    return element.handleCreate(ref, build);
+  }
+}

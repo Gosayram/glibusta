@@ -1744,11 +1744,7 @@ final class ReaderController {
   void _autoMangaTheme(NormalizedBookMetadata meta) {
     final settings = _ref.read(readerSettingsProvider);
     if (settings.autoThemeMode != AutoThemeMode.off) return;
-    final isCurrentDark =
-        settings.theme == ReaderTheme.dark ||
-        settings.theme == ReaderTheme.oled ||
-        settings.theme == ReaderTheme.bedtime;
-    if (isCurrentDark) return;
+    if (settings.theme.isDark || settings.theme.isHighContrast) return;
     final combined = '${meta.title} ${meta.description ?? ''}';
     if (_mangaPattern.hasMatch(combined)) {
       _ref.read(readerSettingsProvider.notifier).updateTheme(ReaderTheme.dark);

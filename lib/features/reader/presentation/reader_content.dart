@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -908,7 +909,7 @@ Widget _readerHighlightedText(
         TextSpan(
           children: [
             WidgetSpan(child: SizedBox(width: firstLineIndent)),
-            TextSpan(text: text),
+            TextSpan(text: text, semanticsLabel: spokenText(text)),
           ],
         ),
         style: style,
@@ -917,7 +918,14 @@ Widget _readerHighlightedText(
         softWrap: softWrap,
       );
     }
-    return Text(text, style: style, textAlign: textAlign, locale: locale, softWrap: softWrap);
+    return Text(
+      text,
+      semanticsLabel: spokenText(text),
+      style: style,
+      textAlign: textAlign,
+      locale: locale,
+      softWrap: softWrap,
+    );
   }
   return Text.rich(
     TextSpan(
@@ -1090,12 +1098,15 @@ List<InlineSpan> _readerRichTextSpans(
       spans.add(
         TextSpan(
           text: span.text,
+          semanticsLabel: spokenText(span.text),
           style: spanStyle,
           recognizer: TapGestureRecognizer()..onTap = () => onLinkTap(href),
         ),
       );
     } else {
-      spans.add(TextSpan(text: span.text, style: spanStyle));
+      spans.add(
+        TextSpan(text: span.text, semanticsLabel: spokenText(span.text), style: spanStyle),
+      );
     }
   }
   return spans;
@@ -1118,11 +1129,8 @@ List<TextSpan>? _highlightableSpans(ReaderCtx ctx, ReaderBlock block, TextStyle 
 }
 
 bool _applyBookColors(ReaderSettings settings, Brightness brightness) {
-  return switch (settings.theme) {
-    ReaderTheme.dark || ReaderTheme.oled || ReaderTheme.bedtime => false,
-    ReaderTheme.system => brightness != Brightness.dark,
-    _ => true,
-  };
+  if (settings.theme == ReaderTheme.system) return brightness != Brightness.dark;
+  return !settings.theme.isDark && !settings.theme.isHighContrast;
 }
 
 List<InlineSpan> _readerHighlightedSpans(
@@ -2039,20 +2047,40 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   bool _scheduledMeasurement = false;
 
   // Rebuilt only for new chapters: a new map makes the reader paginate again.
-  static final _unhyphenated = Expando<ReaderChapter>();
+  static final _unhyphenated = Expando<(int, ReaderChapter)>();
+  int _lettersPerLine = 0;
   Map<int, ReaderChapter>? _hyphenatedChapters;
   Map<int, ReaderChapter> _unhyphenatedChapters = const {};
 
   Map<int, ReaderChapter> get _chapters {
     if (widget.settings.hyphenation) return widget.loadedChapters;
-    if (!identical(_hyphenatedChapters, widget.loadedChapters)) {
+    final letters = _estimateLettersPerLine();
+    if (letters != _lettersPerLine || !identical(_hyphenatedChapters, widget.loadedChapters)) {
+      _lettersPerLine = letters;
       _hyphenatedChapters = widget.loadedChapters;
       _unhyphenatedChapters = widget.loadedChapters.map(
-        (index, chapter) =>
-            MapEntry(index, _unhyphenated[chapter] ??= chapter.withoutHyphenation()),
+        (index, chapter) {
+          final known = _unhyphenated[chapter];
+          if (known != null && known.$1 == letters) return MapEntry(index, known.$2);
+          final joined = chapter.withoutHyphenation(lettersPerLine: letters);
+          _unhyphenated[chapter] = (letters, joined);
+          return MapEntry(index, joined);
+        },
       );
     }
     return _unhyphenatedChapters;
+  }
+
+  /// Above 30 letters the exact number does not matter: such words are rare.
+  int _estimateLettersPerLine() {
+    // Without a dependency: the first call may come before the first build.
+    final media = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+    if (media == null) return 30;
+    final s = widget.settings;
+    final page = math.min(media.size.width, s.readerWidth) / (s.twoPageEnabled ? 2 : 1);
+    final margin = _effectiveMargin(s, s.mode, screenWidth: media.size.width);
+    final letter = media.textScaler.scale(s.fontSize) * 0.6 + s.letterSpacing;
+    return ((page - margin.horizontal) / letter).floor().clamp(1, 30);
   }
 
   bool _isFixedLayout() {

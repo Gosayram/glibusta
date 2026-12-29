@@ -14,6 +14,7 @@ import 'package:in_app_review/in_app_review.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/platform/adaptive_context.dart';
 import '../../../core/services/tts_controller.dart';
@@ -436,7 +437,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final currentDistance = (points[0] - points[1]).distance;
     if (_pinchStartDistance <= 0) return;
     final scale = currentDistance / _pinchStartDistance;
-    final newSize = (_scaleStartFontSize * scale).clamp(10.0, 40.0);
+    final newSize = (_scaleStartFontSize * scale).clamp(minReaderFontSize, maxReaderFontSize);
     ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
   }
 
@@ -902,11 +903,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           onNextPage: () => _goToNextPage(),
           onPreviousPage: () => _goToPreviousPage(),
           onIncreaseFontSize: () {
-            final newSize = (effectiveSettings.fontSize + 2.0).clamp(10.0, 40.0);
+            final newSize = (effectiveSettings.fontSize + 2.0).clamp(
+              minReaderFontSize,
+              maxReaderFontSize,
+            );
             ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
           },
           onDecreaseFontSize: () {
-            final newSize = (effectiveSettings.fontSize - 2.0).clamp(10.0, 40.0);
+            final newSize = (effectiveSettings.fontSize - 2.0).clamp(
+              minReaderFontSize,
+              maxReaderFontSize,
+            );
             ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
           },
           onSearch: () => _ctrl.toggleSearch(),
@@ -1077,11 +1084,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         }
                       },
                       onFontIncrease: () {
-                        final newSize = (settings.fontSize + 1.0).clamp(10.0, 40.0);
+                        final newSize = (settings.fontSize + 1.0).clamp(
+                          minReaderFontSize,
+                          maxReaderFontSize,
+                        );
                         ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
                       },
                       onFontDecrease: () {
-                        final newSize = (settings.fontSize - 1.0).clamp(10.0, 40.0);
+                        final newSize = (settings.fontSize - 1.0).clamp(
+                          minReaderFontSize,
+                          maxReaderFontSize,
+                        );
                         ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
                       },
                       onCycleTheme: () {
@@ -1092,6 +1105,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           ReaderTheme.oled,
                           ReaderTheme.bedtime,
                           ReaderTheme.paper,
+                          ReaderTheme.blackOnWhite,
+                          ReaderTheme.whiteOnBlack,
+                          ReaderTheme.yellowOnBlack,
                         ];
                         final idx = cycle.indexOf(ref.read(readerSettingsProvider).theme);
                         final next = cycle[(idx + 1) % cycle.length];
@@ -2098,7 +2114,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final brightness = preset == null
         ? Theme.of(context).brightness
         : ThemeData.estimateBrightnessForColor(preset.scaffold);
-    return brightness == Brightness.dark ? ReaderTheme.dark : ReaderTheme.light;
+    final dark = brightness == Brightness.dark;
+    if (ref.watch(lowVisionProvider)) {
+      return dark ? ReaderTheme.whiteOnBlack : ReaderTheme.blackOnWhite;
+    }
+    return dark ? ReaderTheme.dark : ReaderTheme.light;
   }
 
   ReaderColors _pageColors(ReaderSettings settings) =>

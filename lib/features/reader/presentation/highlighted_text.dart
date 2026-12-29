@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../data/highlight_decoration.dart';
+import '../data/parsers/normalized_book.dart';
 
 /// A text widget that renders highlight overlays behind the text.
 ///
@@ -112,6 +113,7 @@ class _HighlightedTextState extends State<HighlightedText> {
       result.add(
         TextSpan(
           text: text.substring(from, to),
+          semanticsLabel: spokenText(text.substring(from, to)),
           style: decoration == null
               ? part.style
               : part.style?.copyWith(
@@ -131,6 +133,7 @@ class _HighlightedTextState extends State<HighlightedText> {
     if (widget.highlights.isEmpty) {
       return Text(
         widget.text,
+        semanticsLabel: spokenText(widget.text),
         style: widget.style,
         textAlign: widget.textAlign,
       );

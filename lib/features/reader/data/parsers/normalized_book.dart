@@ -173,6 +173,12 @@ class NormalizedBookMetadata {
   }
 }
 
+/// [text] for screen readers: without the invisible marks inside words, which
+/// may be spoken as breaks.
+String spokenText(String text) => text.replaceAll(RegExp('[\u00AD\u2060]'), '');
+
+final _word = RegExp(r'[^\s-]+');
+
 class ReaderChapter {
   final int index;
   final String title;
@@ -188,8 +194,15 @@ class ReaderChapter {
 
   /// The parser puts soft hyphens into every word. A word joiner is as invisible
   /// and as long, so highlights keep their offsets, but it does not break words.
-  ReaderChapter withoutHyphenation() {
-    String join(String text) => text.replaceAll('\u00AD', '\u2060');
+  /// A word of more than [lettersPerLine] letters cannot stay whole in large print:
+  /// it keeps its hyphens, or the line would cut it anywhere.
+  ReaderChapter withoutHyphenation({int lettersPerLine = 1000}) {
+    String join(String text) => text.replaceAllMapped(
+      _word,
+      (word) => spokenText(word[0]!).length > lettersPerLine
+          ? word[0]!
+          : word[0]!.replaceAll('\u00AD', '\u2060'),
+    );
     return ReaderChapter(
       index: index,
       title: join(title),

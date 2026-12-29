@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/generated/app_localizations.dart';
+import 'low_vision_switch.dart';
 import 'settings_group.dart';
 
 /// Everything that is not a daily destination: reading history and settings.
@@ -40,6 +41,7 @@ class MoreScreen extends StatelessWidget {
           SettingsGroup(
             title: 'Приложение',
             children: [
+              const LowVisionSwitch(),
               ListTile(
                 leading: const Icon(Icons.settings_outlined),
                 title: Text(l10n.settingsTitle),

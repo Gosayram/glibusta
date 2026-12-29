@@ -209,7 +209,7 @@ void main() {
       final fontSizeSlider = tester.widget<Slider>(find.byType(Slider).first);
       expect(
         fontSizeSlider.semanticFormatterCallback?.call(18),
-        'Размер шрифта 18 пунктов, от 10 до 40 пунктов',
+        'Размер шрифта 18 пунктов, от 10 до 72 пунктов',
       );
       await openSettingsPage(tester, 'Текст');
       expect(find.byTooltip('Сбросить настройки типографики'), findsOneWidget);
@@ -383,7 +383,7 @@ void main() {
       await tester.pumpWidget(
         wrapInApp(
           const ReaderQuickSettingsSheet(),
-          initialSettings: const ReaderSettings(fontSize: 40),
+          initialSettings: const ReaderSettings(fontSize: maxReaderFontSize),
         ),
       );
       await tester.pumpAndSettle();
@@ -915,7 +915,9 @@ void main() {
 
           final renderParagraph = tester.renderObject<RenderParagraph>(
             find.byWidgetPredicate(
-              (widget) => widget is RichText && widget.text.toPlainText().contains(shownWord),
+              (widget) =>
+                  widget is RichText &&
+                  widget.text.toPlainText(includeSemanticsLabels: false).contains(shownWord),
             ),
           );
           final caretOffset = renderParagraph.getOffsetForCaret(

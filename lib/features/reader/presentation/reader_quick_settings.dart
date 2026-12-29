@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/fonts/custom_font_helper.dart';
 import '../../../core/platform/adaptive_context.dart';
+import '../../settings/presentation/low_vision_switch.dart';
 import '../data/color_preset_service.dart';
 import '../data/per_book_settings_service.dart';
 import '../data/reader_colors.dart';
@@ -154,6 +155,11 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     required bool isEink,
   }) {
     return _page([
+      if (!isEink)
+        const Material(
+          type: MaterialType.transparency,
+          child: LowVisionSwitch(contentPadding: EdgeInsets.zero),
+        ),
       _section('Размер шрифта', _buildFontSizeRow(settings, notifier)),
       _section('Цвет страницы', _buildThemeRow(context, settings, notifier, isEink: isEink)),
       _section('Яркость', _buildBrightnessRow(settings, notifier)),
@@ -668,8 +674,9 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     ];
 
     final scheme = Theme.of(context).colorScheme;
+    final textScaler = MediaQuery.textScalerOf(context);
     return SizedBox(
-      height: 72,
+      height: textScaler.scale(72),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: presets.length,
@@ -693,7 +700,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             ),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
-              width: 100,
+              width: textScaler.scale(100),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: isEink
@@ -843,12 +850,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                     child: Text(
                       'Aa',
                       style: TextStyle(
-                        color:
-                            settings.theme == ReaderTheme.dark ||
-                                settings.theme == ReaderTheme.oled ||
-                                settings.theme == ReaderTheme.bedtime
-                            ? Colors.white70
-                            : Colors.black54,
+                        color: settings.theme.isDark ? Colors.white70 : Colors.black54,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -1328,12 +1330,12 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         Expanded(
           child: Slider(
             value: settings.fontSize,
-            min: 10,
-            max: 40,
+            min: minReaderFontSize,
+            max: maxReaderFontSize,
             divisions: 30,
             label: '${settings.fontSize.round()}px',
             semanticFormatterCallback: (value) =>
-                'Размер шрифта ${value.round()} пунктов, от 10 до 40 пунктов',
+                'Размер шрифта ${value.round()} пунктов, от ${minReaderFontSize.round()} до ${maxReaderFontSize.round()} пунктов',
             onChanged: (v) => notifier.updateFontSize(v),
           ),
         ),
@@ -1371,12 +1373,12 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         Expanded(
           child: Slider(
             value: effectiveNoteFontSize,
-            min: 10,
-            max: 40,
+            min: minReaderFontSize,
+            max: maxReaderFontSize,
             divisions: 30,
             label: '${effectiveNoteFontSize.round()}px',
             semanticFormatterCallback: (value) =>
-                'Размер шрифта заметок ${value.round()} пунктов, от 10 до 40 пунктов',
+                'Размер шрифта заметок ${value.round()} пунктов, от ${minReaderFontSize.round()} до ${maxReaderFontSize.round()} пунктов',
             onChanged: (v) => notifier.updateNoteFontSize(v),
           ),
         ),
@@ -1612,6 +1614,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                   ReaderTheme.dark,
                   ReaderTheme.oled,
                   ReaderTheme.bedtime,
+                  ReaderTheme.whiteOnBlack,
+                  ReaderTheme.yellowOnBlack,
                 ].map((theme) {
                   final isSelected = settings.nightTheme == theme;
                   return ChoiceChip(

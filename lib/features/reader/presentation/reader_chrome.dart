@@ -266,6 +266,9 @@ class ReaderTopBar extends StatelessWidget {
       ReaderTheme.dark => Icons.dark_mode_outlined,
       ReaderTheme.oled => Icons.contrast,
       ReaderTheme.bedtime => Icons.bedtime,
+      ReaderTheme.blackOnWhite ||
+      ReaderTheme.whiteOnBlack ||
+      ReaderTheme.yellowOnBlack => Icons.visibility,
     };
   }
 }

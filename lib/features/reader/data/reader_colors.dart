@@ -155,6 +155,31 @@ class ReaderColors {
     accent: Color(0xFF6D4C41),
   );
 
+  static const _blackOnWhite = ReaderColors(
+    scaffold: Colors.white,
+    text: Colors.black,
+    link: Color(0xFF0000B3),
+    highlight: Color(0x80FFD54F),
+    footnote: Colors.black,
+    accent: Color(0xFF0000B3),
+  );
+  static const _whiteOnBlack = ReaderColors(
+    scaffold: Colors.black,
+    text: Colors.white,
+    link: Color(0xFF80D8FF),
+    highlight: Color(0x801565C0),
+    footnote: Colors.white,
+    accent: Color(0xFF80D8FF),
+  );
+  static const _yellowOnBlack = ReaderColors(
+    scaffold: Colors.black,
+    text: Color(0xFFFFFF00),
+    link: Color(0xFF80D8FF),
+    highlight: Color(0x801565C0),
+    footnote: Color(0xFFFFFF00),
+    accent: Color(0xFF80D8FF),
+  );
+
   // ignore: prefer_constructors_over_static_methods — factory-style accessor
   static ReaderColors forTheme(ReaderTheme theme) {
     return switch (theme) {
@@ -164,6 +189,9 @@ class ReaderColors {
       ReaderTheme.dark => _dark,
       ReaderTheme.oled => _oled,
       ReaderTheme.bedtime => _bedtime,
+      ReaderTheme.blackOnWhite => _blackOnWhite,
+      ReaderTheme.whiteOnBlack => _whiteOnBlack,
+      ReaderTheme.yellowOnBlack => _yellowOnBlack,
     };
   }
 
@@ -182,6 +210,9 @@ class ReaderColors {
       ReaderTheme.dark => Colors.blue.shade300,
       ReaderTheme.oled => Colors.blue.shade300,
       ReaderTheme.bedtime => const Color(0xFFD7CDBF),
+      ReaderTheme.blackOnWhite ||
+      ReaderTheme.whiteOnBlack ||
+      ReaderTheme.yellowOnBlack => forTheme(theme).text,
     };
   }
 }

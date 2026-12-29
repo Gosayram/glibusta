@@ -26,6 +26,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../library/data/library_scanner.dart';
 import '../../library/presentation/library_screen.dart' show libraryBooksProvider;
+import 'low_vision_switch.dart';
 import 'settings_group.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -53,6 +54,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsGroup(
             title: l10n.settingsAppearance,
             children: [
+              const LowVisionSwitch(),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: SegmentedButton<ThemeMode>(

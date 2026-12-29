@@ -7,15 +7,18 @@ import '../domain/reader.dart';
 class ReaderSettingsPersistence {
   static const _key = 'reader_settings';
 
+  /// What the reader looked like before the low vision mode.
+  static const beforeLowVisionKey = 'reader_settings_before_low_vision';
+
   static num? _num(Object? v) {
     if (v is num) return v;
     if (v is String) return num.tryParse(v);
     return null;
   }
 
-  static Future<ReaderSettings> load() async {
+  static Future<ReaderSettings> load({String key = _key}) async {
     final prefs = await SharedPreferences.getInstance();
-    final json = prefs.getString(_key);
+    final json = prefs.getString(key);
     if (json == null) return const ReaderSettings();
     try {
       final map = jsonDecode(json) as Map<String, dynamic>;
@@ -213,10 +216,10 @@ class ReaderSettingsPersistence {
     }
   }
 
-  static Future<void> save(ReaderSettings settings) async {
+  static Future<void> save(ReaderSettings settings, {String key = _key}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-      _key,
+      key,
       jsonEncode({
         'theme': settings.theme.name,
         'mode': settings.mode.name,

@@ -6,6 +6,20 @@ import 'package:glibusta/features/reader/presentation/highlighted_text.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('screen readers get words without invisible marks', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: HighlightedText(
+          text: 'толь\u2060ко сло\u00ADво',
+          style: TextStyle(fontSize: 20),
+          textAlign: TextAlign.start,
+          highlights: [],
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('только слово'), findsOneWidget);
+  });
+
   testWidgets('indents only the first line', (tester) async {
     final highlight = TextHighlight(
       id: 'h',
