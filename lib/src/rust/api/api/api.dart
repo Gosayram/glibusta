@@ -216,6 +216,15 @@ Future<NormalizedBook> parseMobi({
 Future<NormalizedBook> parseCbr({required String path}) =>
     RustLib.instance.api.crateApiApiParseCbr(path: path);
 
+/// Write the pages of a CBR into `directory`. Returns page name -> file.
+Future<Map<String, String>> extractCbrPages({
+  required String path,
+  required String directory,
+}) => RustLib.instance.api.crateApiApiExtractCbrPages(
+  path: path,
+  directory: directory,
+);
+
 /// Parse a CBZ (comic book ZIP) from a filesystem path.
 Future<NormalizedBook> parseCbz({required String path}) =>
     RustLib.instance.api.crateApiApiParseCbz(path: path);

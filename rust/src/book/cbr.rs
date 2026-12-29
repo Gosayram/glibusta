@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::io::Read;
 use std::path::Path;
 
@@ -18,8 +19,24 @@ use crate::book::cbz::{ComicInfo, parse_comic_info};
 const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff"];
 const MAX_COMIC_INFO_BYTES: u64 = 1024 * 1024;
 
-/// Parse a CBR archive from its path. UnRAR can only operate on filesystem paths.
-pub fn parse_cbr_path(path: &Path) -> Result<NormalizedBook> {
+struct CbrContents {
+    /// Page names with their media types, in reading order.
+    pages: Vec<(String, &'static str)>,
+    first_page: Option<(String, Vec<u8>)>,
+    comic_info: Option<ComicInfo>,
+    /// Page name -> file, when the pages were extracted.
+    files: HashMap<String, String>,
+}
+
+/// Write every page into `directory` one by one: a whole comic does not fit
+/// into the memory of a phone. Returns page name -> file.
+pub fn extract_cbr_pages(path: &Path, directory: &Path) -> Result<HashMap<String, String>> {
+    Ok(read_cbr(path, Some(directory))?.files)
+}
+
+/// UnRAR can only operate on filesystem paths and only from the first entry to
+/// the last.
+fn read_cbr(path: &Path, directory: Option<&Path>) -> Result<CbrContents> {
     let metadata = std::fs::metadata(path)
         .with_context(|| format!("Failed to read CBR file metadata: {}", path.display()))?;
     if metadata.len() > MAX_FILE_SIZE {
@@ -28,7 +45,6 @@ pub fn parse_cbr_path(path: &Path) -> Result<NormalizedBook> {
             MAX_FILE_SIZE / 1024 / 1024
         );
     }
-    let id = cbr_content_id(path)?;
 
     let mut archive = Archive::new(path).open_for_processing().map_err(|error| {
         cbr_unrar_error(
@@ -38,8 +54,10 @@ pub fn parse_cbr_path(path: &Path) -> Result<NormalizedBook> {
     })?;
     let mut entry_count = 0usize;
     let mut total_uncompressed_size = 0u64;
-    let mut images = Vec::new();
+    let mut pages: Vec<(String, &'static str)> = Vec::new();
+    let mut first_page: Option<(String, Vec<u8>)> = None;
     let mut comic_info = None;
+    let mut files = HashMap::new();
 
     loop {
         let Some(entry) = archive
@@ -109,6 +127,17 @@ pub fn parse_cbr_path(path: &Path) -> Result<NormalizedBook> {
             );
         }
 
+        let is_later = first_page
+            .as_ref()
+            .is_some_and(|(name, _)| natural_cmp(name, &entry_name) != Ordering::Greater);
+        if directory.is_none() && is_later {
+            pages.push((entry_name, media_type));
+            archive = entry
+                .skip()
+                .map_err(|error| cbr_unrar_error("Failed to skip CBR image", error))?;
+            continue;
+        }
+
         let (bytes, next_archive) = entry
             .read()
             .map_err(|error| cbr_unrar_error("Failed to extract CBR image", error))?;
@@ -118,26 +147,56 @@ pub fn parse_cbr_path(path: &Path) -> Result<NormalizedBook> {
                 entry_name
             );
         }
-        images.push((entry_name, media_type, bytes));
+        if let Some(directory) = directory {
+            // The entry name is not trusted: it takes no part in the file name.
+            let extension = media_type.trim_start_matches("image/");
+            let file = directory.join(format!("page_{}.{extension}", pages.len()));
+            std::fs::write(&file, &bytes)
+                .with_context(|| format!("Failed to write CBR image '{entry_name}'"))?;
+            files.insert(entry_name.clone(), file.to_string_lossy().into_owned());
+        } else {
+            first_page = Some((entry_name.clone(), bytes));
+        }
+        pages.push((entry_name, media_type));
         archive = next_archive;
     }
 
-    if images.is_empty() {
+    if pages.is_empty() {
         bail!("CBR archive contains no supported images");
     }
-    images.sort_unstable_by(|left, right| natural_cmp(&left.0, &right.0));
+    pages.sort_unstable_by(|left, right| natural_cmp(&left.0, &right.0));
+    Ok(CbrContents {
+        pages,
+        first_page,
+        comic_info,
+        files,
+    })
+}
 
-    let blocks = images
+/// Parse a CBR archive from its path. Pages after the first one hold their
+/// entry names, see [`extract_cbr_pages`].
+pub fn parse_cbr_path(path: &Path) -> Result<NormalizedBook> {
+    let CbrContents {
+        pages,
+        first_page,
+        comic_info,
+        ..
+    } = read_cbr(path, None)?;
+    let id = cbr_content_id(path)?;
+
+    let blocks = pages
         .into_iter()
         .enumerate()
-        .map(|(index, (_, media_type, bytes))| ReaderBlock {
+        .map(|(index, (name, media_type))| ReaderBlock {
             index: index as i32,
             text: String::new(),
             block_type: BlockType::Image,
-            image_url: Some(format!(
-                "data:{media_type};base64,{}",
-                STANDARD.encode(bytes)
-            )),
+            image_url: Some(match &first_page {
+                Some((first, bytes)) if *first == name => {
+                    format!("data:{media_type};base64,{}", STANDARD.encode(bytes))
+                }
+                _ => name,
+            }),
             note_ref: None,
             rich_spans: None,
             heading_level: None,
@@ -304,8 +363,8 @@ fn trim_leading_zeroes(number: &[u8]) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::{
-        cbr_content_id, cbr_unrar_error, first_image_cover, image_media_type, natural_cmp,
-        parse_cbr_path, parse_comic_info,
+        cbr_content_id, cbr_unrar_error, extract_cbr_pages, first_image_cover, image_media_type,
+        natural_cmp, parse_cbr_path, parse_comic_info,
     };
     use crate::api::models::{BlockType, ReaderBlock};
     use std::cmp::Ordering;
@@ -340,6 +399,60 @@ mod tests {
             natural_cmp("pages/001.jpg", "pages/1.jpg"),
             Ordering::Greater
         );
+    }
+
+    fn rar4_header(archive: &mut Vec<u8>, header: &[u8]) {
+        archive.extend((crc32fast::hash(header) as u16).to_le_bytes());
+        archive.extend(header);
+    }
+
+    /// RAR4 archive with stored entries.
+    fn stored_rar4(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut archive = b"Rar!\x1a\x07\x00".to_vec();
+        rar4_header(&mut archive, &[0x73, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0]);
+        for (name, data) in entries {
+            let mut header = vec![0x74, 0x00, 0x80];
+            header.extend(((32 + name.len()) as u16).to_le_bytes());
+            header.extend((data.len() as u32).to_le_bytes());
+            header.extend((data.len() as u32).to_le_bytes());
+            header.push(3);
+            header.extend(crc32fast::hash(data).to_le_bytes());
+            header.extend(0u32.to_le_bytes());
+            header.extend([20, 0x30]);
+            header.extend((name.len() as u16).to_le_bytes());
+            header.extend(0o100644u32.to_le_bytes());
+            header.extend(name.as_bytes());
+            rar4_header(&mut archive, &header);
+            archive.extend(*data);
+        }
+        rar4_header(&mut archive, &[0x7b, 0, 0x40, 7, 0]);
+        archive
+    }
+
+    #[cfg(not(miri))]
+    #[test]
+    fn keeps_only_the_first_page_in_memory_and_extracts_the_rest_to_files() {
+        let directory =
+            std::env::temp_dir().join(format!("glibusta-cbr-pages-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).expect("create directory");
+        let path = directory.join("comic.cbr");
+        let pages: [(&str, &[u8]); 3] =
+            [("p10.jpg", b"ten"), ("p2.png", b"two"), ("p1.jpg", b"one")];
+        std::fs::write(&path, stored_rar4(&pages)).expect("write archive");
+
+        let book = parse_cbr_path(&path).expect("parse");
+        let urls: Vec<_> = book.chapters[0]
+            .blocks
+            .iter()
+            .filter_map(|block| block.image_url.as_deref())
+            .collect();
+        assert_eq!(urls, ["data:image/jpeg;base64,b25l", "p2.png", "p10.jpg"]);
+
+        let files = extract_cbr_pages(&path, &directory).expect("extract");
+        for (name, data) in pages {
+            assert_eq!(std::fs::read(&files[name]).expect("page"), data);
+        }
+        std::fs::remove_dir_all(&directory).expect("clean up");
     }
 
     #[test]

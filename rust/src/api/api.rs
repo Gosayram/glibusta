@@ -661,16 +661,9 @@ pub fn get_asset_bytes(path: String, asset_id: String) -> anyhow::Result<Vec<u8>
     let bytes = map_file(&path)?;
 
     match format {
-        BookFormat::Epub => {
-            let mut zip = crate::book::archive::decode_zip(&bytes)?;
-            read_archive_asset(&mut zip, &asset_id)
-        }
-        BookFormat::Docx => {
-            let mut zip = crate::book::archive::decode_zip(&bytes)?;
-            read_archive_asset(&mut zip, &asset_id)
-        }
-        BookFormat::Cbz => {
-            let mut zip = crate::book::archive::decode_zip(&bytes)?;
+        // A comic may come in a plain .zip, which counts as a packed FB2.
+        BookFormat::Epub | BookFormat::Docx | BookFormat::Cbz | BookFormat::Fb2 => {
+            let mut zip = crate::book::archive::ZipFile::open_large(&bytes)?;
             read_archive_asset(&mut zip, &asset_id)
         }
         _ => Err(anyhow::anyhow!(
@@ -1075,6 +1068,14 @@ pub fn parse_mobi(
 /// entry point deliberately does not accept an in-memory byte buffer.
 pub fn parse_cbr(path: String) -> anyhow::Result<NormalizedBook> {
     crate::book::cbr::parse_cbr_path(Path::new(&path)).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Write the pages of a CBR into `directory`. Returns page name -> file.
+pub fn extract_cbr_pages(
+    path: String,
+    directory: String,
+) -> anyhow::Result<HashMap<String, String>> {
+    crate::book::cbr::extract_cbr_pages(Path::new(&path), Path::new(&directory))
 }
 
 /// Parse a CBZ (comic book ZIP) from a filesystem path.

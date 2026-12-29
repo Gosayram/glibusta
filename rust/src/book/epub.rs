@@ -1,7 +1,7 @@
 use crate::api::models::{
     BlockType, BookFormat, NormalizedBook, ReaderBlock, ReaderChapter, RichSpan, TocEntry,
 };
-use crate::book::archive::{self, ZipFile};
+use crate::book::archive::ZipFile;
 use crate::book::encoding::{
     attr_eq, decode_bytes, decode_general_ref, get_class_attr_arena, get_normalized_xml_attr,
     get_xml_attr,
@@ -15,6 +15,7 @@ use quick_xml::events::Event;
 use serde::Deserialize;
 use std::collections::HashMap;
 
+const MAX_TEXT_SIZE: usize = 100 * 1024 * 1024; // 100 MB
 const IDPF_FONT_OBFUSCATION_ALGORITHM: &str = "http://www.idpf.org/2008/embedding";
 const ADOBE_FONT_OBFUSCATION_ALGORITHM: &str = "http://ns.adobe.com/pdf/enc#RC";
 
@@ -152,7 +153,7 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     if bytes.len() as u64 > crate::api::models::MAX_FILE_SIZE {
         bail!("EPUB exceeds maximum file size");
     }
-    let mut zip = archive::decode_zip(bytes).context("Failed to open EPUB archive")?;
+    let mut zip = ZipFile::open_large(bytes).context("Failed to open EPUB archive")?;
 
     // RCE-12.6: zip bomb guard — reject archives with too many entries
     let entry_count = zip.entry_names().len();
@@ -230,6 +231,7 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     let mut anchors = serde_json::Map::new();
     let mut chapter_index = 0i32;
     let mut block_index = 0i32;
+    let mut text_size = 0usize;
     let mut warnings: Vec<crate::api::models::ParseWarning> = Vec::new();
     // CRT-1.14: collect @font-face declarations across all XHTML files
     let mut font_faces: std::collections::HashMap<String, String> =
@@ -259,6 +261,15 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         let Some(xhtml_bytes) = xhtml_bytes else {
             continue;
         };
+
+        // Pictures may be large, the text of all chapters is kept in memory.
+        text_size += xhtml_bytes.len();
+        if text_size > MAX_TEXT_SIZE {
+            bail!(
+                "EPUB text exceeds maximum size ({}MB)",
+                MAX_TEXT_SIZE / 1024 / 1024
+            );
+        }
 
         let mut xhtml_text = decode_epub_xml(&xhtml_bytes, forced_encoding);
         let css = extract_css(&xhtml_text);

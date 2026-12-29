@@ -185,12 +185,14 @@ class BookOpenService {
         );
 
     NormalizedBook book;
+    var format = bookFormat;
     try {
       book = await parseWithTimeout(parser);
     } on ParserFailure catch (e) {
       if (filePath.toLowerCase().endsWith('.zip')) {
         final cbzParser = _parsers[BookFormat.cbz]!;
         book = await parseWithTimeout(cbzParser);
+        format = BookFormat.cbz;
       } else {
         throw _toBookOpenFailure(e);
       }
@@ -202,10 +204,11 @@ class BookOpenService {
     final transformed = pipeline.transform(cleaned);
 
     if (bookId != null &&
-        (bookFormat == BookFormat.epub ||
-            bookFormat == BookFormat.docx ||
-            bookFormat == BookFormat.cbz)) {
-      return _materializeArchiveImages(transformed, filePath, bookId);
+        (format == BookFormat.epub ||
+            format == BookFormat.docx ||
+            format == BookFormat.cbz ||
+            format == BookFormat.cbr)) {
+      return _materializeArchiveImages(transformed, filePath, bookId, format);
     }
     return transformed;
   }
@@ -214,18 +217,25 @@ class BookOpenService {
     NormalizedBook book,
     String filePath,
     String bookId,
+    BookFormat format,
   ) async {
     final assetIds = <String>{
       for (final chapter in book.chapters)
         for (final block in chapter.blocks)
           if (block.type == BlockType.image)
-            if (block.imageUrl case final String assetId) assetId,
+            if (block.imageUrl case final String assetId when !assetId.startsWith('data:')) assetId,
     };
     if (assetIds.isEmpty) return book;
 
     final bookDir = await cache.getBookDir(bookId);
     final imagesDir = Directory('${bookDir.path}/docx_images');
     await imagesDir.create(recursive: true);
+    if (format == BookFormat.cbr) {
+      // RAR is read only from start to end, so all pages come in one pass.
+      return book.withResolvedImageUrls(
+        await rust_api.extractCbrPages(path: filePath, directory: imagesDir.path),
+      );
+    }
     final resolved = <String, String>{};
 
     for (final assetId in assetIds) {

@@ -4,7 +4,7 @@ use std::io::Cursor;
 use std::io::Read;
 use zip::ZipArchive;
 
-const MAX_DECOMPRESSED_SIZE: u128 = 100 * 1024 * 1024; // 100MB
+const MAX_DECOMPRESSED_SIZE: u64 = 100 * 1024 * 1024; // 100MB
 
 pub struct ZipFile<'a> {
     archive: ZipArchive<Cursor<&'a [u8]>>,
@@ -13,6 +13,15 @@ pub struct ZipFile<'a> {
 
 impl<'a> ZipFile<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Self> {
+        Self::open_limited(bytes, MAX_DECOMPRESSED_SIZE)
+    }
+
+    /// For books with many pictures, whose entries are read one at a time.
+    pub fn open_large(bytes: &'a [u8]) -> Result<Self> {
+        Self::open_limited(bytes, MAX_FILE_SIZE)
+    }
+
+    fn open_limited(bytes: &'a [u8], max_total_size: u64) -> Result<Self> {
         if bytes.len() as u64 > MAX_FILE_SIZE {
             anyhow::bail!(
                 "ZIP archive exceeds maximum file size ({}MB)",
@@ -59,10 +68,10 @@ impl<'a> ZipFile<'a> {
                 );
             }
             total_size += size as u128;
-            if total_size > MAX_DECOMPRESSED_SIZE {
+            if total_size > u128::from(max_total_size) {
                 anyhow::bail!(
                     "ZIP archive exceeds maximum decompressed size ({}MB)",
-                    MAX_DECOMPRESSED_SIZE / 1024 / 1024
+                    max_total_size / 1024 / 1024
                 );
             }
             entry_names.push(name);
@@ -74,12 +83,12 @@ impl<'a> ZipFile<'a> {
         })
     }
 
-    /// Read a general archive entry up to the archive file-size limit.
+    /// Read a general archive entry up to the size limit of a general archive.
     ///
     /// A missing entry is represented by `Ok(None)`; extraction and safety
     /// failures remain errors so callers cannot mistake them for absence.
     pub fn find_file(&mut self, name: &str) -> Result<Option<Vec<u8>>> {
-        self.read_file_limited(name, MAX_FILE_SIZE as usize)
+        self.read_file_limited(name, MAX_DECOMPRESSED_SIZE as usize)
     }
 
     /// Read an archive entry after enforcing its caller-specific size limit.
@@ -168,7 +177,7 @@ pub fn decode_zip(bytes: &[u8]) -> Result<ZipFile<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use super::ZipFile;
+    use super::{MAX_DECOMPRESSED_SIZE, ZipFile};
     use std::io::{Cursor, Write};
 
     fn write_u16(bytes: &mut Vec<u8>, value: u16) {
@@ -307,5 +316,25 @@ mod tests {
             .expect("entry should exist");
 
         assert_eq!(content, b"<FictionBook/>");
+    }
+
+    #[test]
+    fn only_books_with_pictures_may_unpack_to_more_than_a_general_archive() {
+        let payload = vec![0; 2 * 1024 * 1024];
+        let bytes = single_entry_zip_fixture(
+            b"page.png",
+            8,
+            &payload,
+            payload.len() as u32,
+            MAX_DECOMPRESSED_SIZE as u32 + 1,
+        );
+        let error = ZipFile::open(&bytes).err().expect("general limit");
+        assert!(
+            error
+                .to_string()
+                .contains("exceeds maximum decompressed size")
+        );
+        let mut zip = ZipFile::open_large(&bytes).expect("large archive");
+        assert!(zip.find_file("page.png").is_err(), "one entry stays small");
     }
 }

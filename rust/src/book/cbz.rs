@@ -122,15 +122,15 @@ pub fn parse_cbz_path(path: &Path) -> Result<NormalizedBook> {
 
     let mut blocks = Vec::with_capacity(image_entries.len());
     for (index, (name, media_type)) in image_entries.iter().enumerate() {
-        let mut entry = archive
-            .by_name(name)
-            .with_context(|| format!("Failed to read CBZ image '{}'", name))?;
-        let mut bytes = Vec::with_capacity(entry.size() as usize);
-        entry
-            .read_to_end(&mut bytes)
-            .with_context(|| format!("Failed to extract CBZ image '{}'", name))?;
-
+        // The other pages are read when the book is opened.
         let image_url = if index == 0 {
+            let mut entry = archive
+                .by_name(name)
+                .with_context(|| format!("Failed to read CBZ image '{}'", name))?;
+            let mut bytes = Vec::with_capacity(entry.size() as usize);
+            entry
+                .read_to_end(&mut bytes)
+                .with_context(|| format!("Failed to extract CBZ image '{}'", name))?;
             Some(format!(
                 "data:{media_type};base64,{}",
                 STANDARD.encode(&bytes)
