@@ -581,7 +581,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final onLastChapter =
         readerState.chapterCount <= 1 ||
         readerState.currentPosition.chapterIndex >= readerState.chapterCount - 1;
-    if (!onLastChapter || readerState.scrollProgress < 0.99) return;
+    if (!onLastChapter || readerState.scrollProgress < 0.99) {
+      _ctrl.reopenedAtEnd = false;
+      return;
+    }
+    if (_ctrl.reopenedAtEnd) return;
     _finishedDialogShown = true;
     // STR-6.1: request review after finishing a book
     unawaited(_requestReview());

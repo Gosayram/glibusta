@@ -1089,7 +1089,11 @@ final class ReaderController {
     }
   }
 
+  /// The book was finished before: opening it again must not finish it at once.
+  bool reopenedAtEnd = false;
+
   void _restoreSavedPosition(ReaderPosition position) {
+    reopenedAtEnd = position.progressPercent >= 0.99;
     final mode = effectiveMode;
     if (mode == ReaderMode.paginated || mode == ReaderMode.focus) {
       _updateState(

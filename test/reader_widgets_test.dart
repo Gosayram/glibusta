@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +28,7 @@ import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:glibusta/features/reader/presentation/reader_quick_settings.dart';
 import 'package:glibusta/features/reader/presentation/reader_screen.dart';
 import 'package:glibusta/features/reader/presentation/reader_selection_toolbar.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -728,6 +730,50 @@ void main() {
 
       // Dispose the ProviderScope before closing the in-memory database so
       // Drift can cancel its query stream inside the test clock.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a finished book can be opened again', (tester) async {
+      await db.bookDao.upsertReadingProgress(
+        ReadingProgressCompanion.insert(
+          bookId: 'book-1',
+          currentPosition: const Value(0),
+          chapterIndex: const Value(0),
+          paragraphIndex: const Value(0),
+          progressPercent: const Value(1),
+          totalPages: const Value(1),
+          lastRead: Value(DateTime(2026)),
+        ),
+      );
+      final router = GoRouter(
+        initialLocation: '/reader',
+        routes: [
+          GoRoute(path: '/library', builder: (_, _) => const Text('library')),
+          GoRoute(
+            path: '/reader',
+            builder: (_, _) => const ReaderScreen(bookId: 'book-1'),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db)),
+            readerSettingsProvider.overrideWith(
+              () => _TestReaderSettingsNotifier(const ReaderSettings()),
+            ),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('library'), findsNothing);
+      expect(find.byType(ReaderContentBody), findsOneWidget);
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
