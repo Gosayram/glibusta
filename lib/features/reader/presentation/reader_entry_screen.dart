@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/fonts/custom_font_helper.dart';
@@ -15,6 +17,7 @@ import '../data/parsers/format_detector.dart';
 import '../domain/reader.dart';
 import 'djvu_reader_screen.dart';
 import 'pdf_reader_screen.dart';
+import 'reader_providers.dart';
 import 'reader_screen.dart';
 
 /// Resolves the local file path for a book: an online-read temp copy (via the
@@ -82,10 +85,24 @@ class _ReaderEntryScreenState extends ConsumerState<ReaderEntryScreen> {
 
         final format = detectBookFormat(data.path);
         if (format == BookFormat.pdf) {
-          return PdfReaderScreen(filePath: data.path);
+          return DocumentPageKeeper(
+            bookId: data.bookId,
+            builder: (page, onPageShown) => PdfReaderScreen(
+              filePath: data.path,
+              initialPage: page,
+              onPageShown: onPageShown,
+            ),
+          );
         }
         if (format == BookFormat.djvu) {
-          return DjvuReaderScreen(filePath: data.path);
+          return DocumentPageKeeper(
+            bookId: data.bookId,
+            builder: (page, onPageShown) => DjvuReaderScreen(
+              filePath: data.path,
+              initialPage: page,
+              onPageShown: onPageShown,
+            ),
+          );
         }
         if (format.canReadInApp) {
           return ReaderScreen(bookId: data.bookId, initialPosition: widget.initialPosition);
@@ -94,6 +111,85 @@ class _ReaderEntryScreenState extends ConsumerState<ReaderEntryScreen> {
       },
     );
   }
+}
+
+/// Opens a PDF or DjVu at the page where it was left and saves the shown page.
+class DocumentPageKeeper extends ConsumerStatefulWidget {
+  const DocumentPageKeeper({super.key, required this.bookId, required this.builder});
+
+  final String bookId;
+  final Widget Function(int initialPage, void Function(int page, int pageCount) onPageShown)
+  builder;
+
+  @override
+  ConsumerState<DocumentPageKeeper> createState() => _DocumentPageKeeperState();
+}
+
+class _DocumentPageKeeperState extends ConsumerState<DocumentPageKeeper> {
+  late final _books = ref.read(databaseProvider).bookDao;
+  late final _progress = _books.getReadingProgress(widget.bookId);
+  Timer? _saveTimer;
+  (int, int)? _unsaved;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(
+      readerSettingsProvider.select((settings) => settings.keepScreenAwake),
+      (_, keepAwake) => unawaited(WakelockPlus.toggle(enable: keepAwake)),
+      fireImmediately: true,
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(WakelockPlus.disable());
+    _save();
+    super.dispose();
+  }
+
+  void _onPageShown(int page, int pageCount) {
+    if (pageCount <= 0) return;
+    _unsaved = (page, pageCount);
+    // Pages flying by are not worth a write.
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 500), _save);
+  }
+
+  void _save() {
+    _saveTimer?.cancel();
+    final unsaved = _unsaved;
+    if (unsaved == null) return;
+    _unsaved = null;
+    final (page, pageCount) = unsaved;
+    unawaited(
+      _books
+          .upsertReadingProgress(
+            ReadingProgressCompanion.insert(
+              bookId: widget.bookId,
+              currentPosition: Value(page - 1),
+              chapterIndex: Value(page - 1),
+              progressPercent: Value(page / pageCount),
+              totalPages: Value(pageCount),
+              lastRead: Value(DateTime.now()),
+              updatedAt: Value(DateTime.now()),
+            ),
+          )
+          .then(
+            (_) {},
+            onError: (Object e) =>
+                AppLogger().warning('Page is not saved: $e', name: 'Reader', error: e),
+          ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _progress,
+    builder: (context, snapshot) => snapshot.connectionState != ConnectionState.done
+        ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+        : widget.builder((snapshot.data?.chapterIndex ?? 0) + 1, _onPageShown),
+  );
 }
 
 class _ReaderOpenError extends StatelessWidget {

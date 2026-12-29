@@ -75,6 +75,7 @@ class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
     required this.filePath,
     this.initialPage = 1,
+    this.onPageShown,
     @visibleForTesting this.testViewer,
     @visibleForTesting this.testTextAvailabilityLoader,
     super.key,
@@ -82,6 +83,7 @@ class PdfReaderScreen extends StatefulWidget {
 
   final String filePath;
   final int initialPage;
+  final void Function(int page, int pageCount)? onPageShown;
 
   /// Replaces the native PDFium-backed viewer in widget tests.
   ///
@@ -187,7 +189,11 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
                   ),
                   scrollPhysics: const FixedOverscrollPhysics(maxOverscroll: 120),
                   onPageChanged: (pageNumber) {
-                    if (mounted) setState(() => _currentPage = pageNumber);
+                    if (!mounted) return;
+                    setState(() => _currentPage = pageNumber);
+                    if (pageNumber != null) {
+                      widget.onPageShown?.call(pageNumber, _controller.pageCount);
+                    }
                   },
                   onDocumentChanged: (document) {
                     if (document != null && mounted) {

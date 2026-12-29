@@ -2,11 +2,17 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/reader/presentation/djvu_reader_screen.dart';
 import 'package:glibusta/features/reader/presentation/pdf_reader_screen.dart';
+import 'package:glibusta/features/reader/presentation/reader_entry_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   String missingDocumentPath(String extension) =>
@@ -120,6 +126,62 @@ void main() {
       expect(find.text('1 / 2'), findsWidgets);
     },
   );
+
+  testWidgets('a document opens at the page where it was closed', (tester) async {
+    final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    SharedPreferences.setMockInitialValues({});
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      'dev.flutter.pigeon.wakelock_plus_platform_interface.WakelockPlusApi.toggle',
+      (Object? message) async => const StandardMessageCodec().encodeMessage(<Object?>[]),
+    );
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(() => tester.runAsync(db.close));
+
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+    }
+
+    Future<void> open() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [databaseProvider.overrideWithValue(db)],
+          child: MaterialApp(
+            home: DocumentPageKeeper(
+              bookId: 'book',
+              builder: (page, onPageShown) => DjvuReaderScreen(
+                filePath: file.path,
+                initialPage: page,
+                onPageShown: onPageShown,
+                pageCountLoader: (_) async => 4,
+                thumbnailLoader: ({required path, required pageIndex, required maxWidth}) async =>
+                    _transparentPng,
+              ),
+            ),
+          ),
+        ),
+      );
+      await settle();
+    }
+
+    await open();
+    expect(find.text('1 / 4'), findsWidgets);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await settle();
+    // Closed before the delayed save.
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+
+    await open();
+    expect(find.text('2 / 4'), findsWidgets);
+    final saved = await tester.runAsync(() => db.bookDao.getReadingProgress('book'));
+    expect(saved!.progressPercent, 0.5);
+    await tester.pumpWidget(const SizedBox());
+    await settle();
+  });
 
   group('PDF link safety', () {
     test('allows only an in-document destination within the page range', () {

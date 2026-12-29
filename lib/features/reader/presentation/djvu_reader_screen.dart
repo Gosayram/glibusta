@@ -24,11 +24,15 @@ class DjvuReaderScreen extends StatefulWidget {
   const DjvuReaderScreen({
     super.key,
     required this.filePath,
+    this.initialPage = 1,
+    this.onPageShown,
     this.pageCountLoader = _defaultPageCountLoader,
     this.thumbnailLoader = _defaultThumbnailLoader,
   });
 
   final String filePath;
+  final int initialPage;
+  final void Function(int page, int pageCount)? onPageShown;
   final DjvuPageCountLoader pageCountLoader;
   final DjvuThumbnailLoader thumbnailLoader;
 
@@ -38,7 +42,7 @@ class DjvuReaderScreen extends StatefulWidget {
 
 class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
   int _totalPages = 0;
-  int _currentPage = 1;
+  late int _currentPage = widget.initialPage;
   Uint8List? _currentImage;
   bool _loading = true;
   String? _error;
@@ -100,7 +104,10 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
         });
         return;
       }
-      setState(() => _totalPages = count);
+      setState(() {
+        _totalPages = count;
+        _currentPage = _currentPage.clamp(1, count);
+      });
       await _renderPage(_currentPage, documentRequest);
     } on Object catch (e) {
       AppLogger().warning('DjVu: $e', name: 'Reader', error: e);
@@ -130,6 +137,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
         _loading = false;
         _error = null;
       });
+      widget.onPageShown?.call(pageNum, _totalPages);
     } on Object catch (e) {
       AppLogger().warning('DjVu: $e', name: 'Reader', error: e);
       if (!mounted || expectedDocumentRequest != _documentRequest || pageRequest != _pageRequest) {
