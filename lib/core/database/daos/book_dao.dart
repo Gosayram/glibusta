@@ -163,6 +163,25 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     });
   }
 
+  /// Sizes of the book files by path: both the stored copy and the file it came
+  /// from. Books in the trash count too.
+  Future<Map<String, int>> getFileSizes() async {
+    final query = selectOnly(savedBooks)
+      ..addColumns([savedBooks.filePath, savedBooks.sourceUrl, savedBooks.fileSize])
+      ..where(savedBooks.fileSize.isNotNull());
+    return {
+      for (final row in await query.get())
+        for (final path in [row.read(savedBooks.filePath), row.read(savedBooks.sourceUrl)])
+          ?path: row.read(savedBooks.fileSize)!,
+    };
+  }
+
+  /// Older versions kept the cover picture as text in the row, up to several
+  /// megabytes each. Books whose cover is saved as a file do not need it.
+  Future<int> dropEmbeddedCovers() =>
+      (update(savedBooks)..where((t) => t.coverStatus.equals('ready') & t.coverUrl.like('data:%')))
+          .write(const SavedBooksCompanion(coverUrl: Value(null)));
+
   Future<String?> getBookIdByPath(String path) async =>
       (await (select(
                   savedBooks,

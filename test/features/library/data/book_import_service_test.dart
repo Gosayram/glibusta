@@ -14,6 +14,7 @@ import 'package:glibusta/core/storage/storage_bridge.dart';
 import 'package:glibusta/features/library/data/book_import_service.dart';
 import 'package:glibusta/features/library/data/cover_extraction_service.dart';
 import 'package:glibusta/features/library/data/inspectors/book_inspection_result.dart';
+import 'package:glibusta/features/library/data/library_scanner.dart';
 import 'package:glibusta/features/reader/data/parsers/book_parser.dart';
 import 'package:glibusta/features/reader/data/parsers/format_detector.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
@@ -105,6 +106,66 @@ void main() {
 
       expect(result.isDuplicate, isTrue);
       expect(await db.bookDao.getAllBooks(), hasLength(1));
+    });
+
+    test('an embedded cover is not kept as text in the row', () async {
+      service = BookImportService(
+        db,
+        _TestAppFileStorage(tempDir),
+        CoverExtractionService(_TestAppFileStorage(tempDir)),
+        parsers: [_RecordingParser(coverUrl: 'data:image/png;base64,AAAA')],
+      );
+      final file = File('${tempDir.path}/cover.epub');
+      await file.writeAsBytes(List<int>.filled(200, 1));
+
+      expect((await service.importFile(file.path)).isSuccess, isTrue);
+
+      expect((await db.bookDao.getAllBooks()).single.coverUrl, isNull);
+    });
+
+    test('old embedded covers are dropped only when the cover file exists', () async {
+      for (final (id, status, url) in [
+        ('file', 'ready', 'data:image/png;base64,AAAA'),
+        ('none', 'none', 'data:image/png;base64,AAAA'),
+        ('link', 'ready', 'https://example.org/c.jpg'),
+      ]) {
+        await db.bookDao.insertBook(
+          SavedBooksCompanion.insert(
+            id: id,
+            title: id,
+            authorIds: const Value([]),
+            coverStatus: Value(status),
+            coverUrl: Value(url),
+          ),
+        );
+      }
+
+      await db.bookDao.dropEmbeddedCovers();
+
+      final urls = {for (final b in await db.bookDao.getAllBooks()) b.id: b.coverUrl};
+      expect(urls, {
+        'file': null,
+        'none': 'data:image/png;base64,AAAA',
+        'link': 'https://example.org/c.jpg',
+      });
+    });
+
+    test('a scan does not read again the files that already are books', () async {
+      final parser = _RecordingParser();
+      final storage = _TestAppFileStorage(tempDir);
+      service = BookImportService(db, storage, CoverExtractionService(storage), parsers: [parser]);
+      final file = await storage.bookFile('new', BookFormat.epub);
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(List<int>.filled(200, 1));
+      final scanner = LibraryScanner(service, storage);
+
+      expect((await scanner.scanWithResult()).imported, 1);
+      final sizes = await service.knownFileSizes();
+      expect(sizes[file.path], 200);
+      expect((await scanner.scanWithResult()).imported, 0);
+
+      await file.writeAsBytes(List<int>.filled(300, 2));
+      expect((await scanner.scanWithResult()).imported, 1);
     });
 
     test('returns failure for unsupported extension', () async {
@@ -339,7 +400,9 @@ void main() {
 }
 
 final class _RecordingParser implements BookParser {
-  _RecordingParser({this.parseStarted, this.parseFileGate});
+  _RecordingParser({this.parseStarted, this.parseFileGate, this.coverUrl});
+
+  final String? coverUrl;
 
   int parseCalls = 0;
   int parseFileCalls = 0;
@@ -363,7 +426,7 @@ final class _RecordingParser implements BookParser {
       parseStarted.complete();
     }
     await parseFileGate;
-    return const NormalizedBook(id: 'path', title: 'Path', authors: []);
+    return NormalizedBook(id: 'path', title: 'Path', authors: const [], coverUrl: coverUrl);
   }
 
   @override

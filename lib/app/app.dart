@@ -8,9 +8,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import '../core/database/app_database.dart';
 import '../core/logging/app_logger.dart';
 import '../core/notifications/download_notification_service.dart';
 import '../core/platform/app_platform.dart';
+import '../core/platform/file_picker_service.dart';
 import '../core/platform/share_handler.dart';
 import '../core/services/background_task_provider.dart';
 import '../core/services/task_queue_service.dart';
@@ -117,6 +119,8 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
 
   Future<void> _scanLibrary() async {
     try {
+      await BookFilePicker.deleteOldCopies();
+      await ref.read(databaseProvider).bookDao.dropEmbeddedCovers();
       final scanner = ref.read(libraryScannerProvider);
       await scanner.scanLazy();
       if (mounted) {

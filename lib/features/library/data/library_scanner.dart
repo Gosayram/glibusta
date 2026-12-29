@@ -104,7 +104,13 @@ class LibraryScanner {
     var errors = 0;
     var consecutiveFailures = 0;
 
+    final known = await _importService.knownFileSizes();
     for (final file in importableFiles) {
+      // shortcut: same path and size means the same book; hash again if files get edited in place.
+      if (known[file.path] == await file.length()) {
+        skipped++;
+        continue;
+      }
       final result = await _importService.importFile(file.path, restoreTrashed: false);
       if (result.isSuccess) {
         imported++;

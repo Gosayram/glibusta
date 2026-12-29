@@ -30,6 +30,12 @@ class BookFilePicker {
   /// so these files would be greyed out. The importer checks the format itself.
   static final bool _showAllFiles = Platform.isAndroid;
 
+  /// Android copies every picked file into the cache and never deletes it.
+  /// Call at start only: an import may still be reading its copy later.
+  static Future<void> deleteOldCopies() async {
+    if (Platform.isAndroid) await FilePicker.clearTemporaryFiles();
+  }
+
   /// Pick a single book file.
   /// Returns the file path or null if cancelled.
   Future<String?> pickBookFile() async {

@@ -478,7 +478,7 @@ class BookImportService {
               title: book.title,
               authorIds: Value(ctx.authorIds),
               description: Value(book.description),
-              coverUrl: Value(book.coverUrl),
+              coverUrl: Value(_linkedCover(book.coverUrl)),
               sourceUrl: Value(ctx.sourceUrl ?? ctx.filePath),
               contentHash: Value(ctx.contentHash),
               fileSize: Value(ctx.fileSize),
@@ -748,7 +748,7 @@ class BookImportService {
                 title: book.title,
                 authorIds: Value(extAuthorIds),
                 description: Value(book.description),
-                coverUrl: Value(book.coverUrl),
+                coverUrl: Value(_linkedCover(book.coverUrl)),
                 sourceUrl: Value(external.uri),
                 contentHash: Value(contentHash),
                 fileSize: Value(fileSize),
@@ -916,6 +916,9 @@ class BookImportService {
     return batch;
   }
 
+  /// Sizes of the files that already became books, by path.
+  Future<Map<String, int>> knownFileSizes() => _database.bookDao.getFileSizes();
+
   Future<SavedBook?> _findByHash(String hash) async {
     final rows = await (_database.select(
       _database.savedBooks,
@@ -969,6 +972,10 @@ class BookImportService {
       _logger.warning('Cover extraction failed for $bookId: $e', name: 'Import', error: e);
     }
   }
+
+  /// An embedded picture is saved as a file. As text in the row it would be read
+  /// again with every list of books.
+  String? _linkedCover(String? url) => (url?.startsWith('data:') ?? false) ? null : url;
 
   Uint8List? _coverBytesForBook(NormalizedBook book) {
     final metadataCover = book.metadata?['mobiCoverBytes'];
