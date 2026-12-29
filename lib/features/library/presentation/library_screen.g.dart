@@ -8,13 +8,19 @@ part of 'library_screen.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
+/// Tells the library screen that books have changed: invalidate it after a change.
+/// It carries no books, reading all of them only for the news would be slow.
 
 @ProviderFor(libraryBooks)
 final libraryBooksProvider = LibraryBooksProvider._();
 
-final class LibraryBooksProvider
-    extends $FunctionalProvider<AsyncValue<List<Book>>, List<Book>, FutureOr<List<Book>>>
-    with $FutureModifier<List<Book>>, $FutureProvider<List<Book>> {
+/// Tells the library screen that books have changed: invalidate it after a change.
+/// It carries no books, reading all of them only for the news would be slow.
+
+final class LibraryBooksProvider extends $FunctionalProvider<Object, Object, Object>
+    with $Provider<Object> {
+  /// Tells the library screen that books have changed: invalidate it after a change.
+  /// It carries no books, reading all of them only for the news would be slow.
   LibraryBooksProvider._()
     : super(
         from: null,
@@ -31,13 +37,20 @@ final class LibraryBooksProvider
 
   @$internal
   @override
-  $FutureProviderElement<List<Book>> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
+  $ProviderElement<Object> $createElement($ProviderPointer pointer) => $ProviderElement(pointer);
 
   @override
-  FutureOr<List<Book>> create(Ref ref) {
+  Object create(Ref ref) {
     return libraryBooks(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Object value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Object>(value),
+    );
   }
 }
 
-String _$libraryBooksHash() => r'f545cfa699d973326feeeffa68b5388566a225d2';
+String _$libraryBooksHash() => r'2e3f0cc483be7d26c58bd6fe0a88dcc99dca513e';

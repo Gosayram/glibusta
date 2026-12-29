@@ -44,6 +44,7 @@ import 'pinned_books_provider.dart';
 part 'library_screen.g.dart';
 
 const _pageSize = 50;
+const _allBooks = 1 << 31;
 
 SliverGridDelegate _gridDelegate(BuildContext context) => SliverGridDelegateWithMaxCrossAxisExtent(
   maxCrossAxisExtent: bookCardExtent(context, 200),
@@ -59,11 +60,10 @@ SliverGridDelegate _compactGridDelegate(BuildContext context) =>
       childAspectRatio: 0.48,
     );
 
+/// Tells the library screen that books have changed: invalidate it after a change.
+/// It carries no books, reading all of them only for the news would be slow.
 @riverpod
-Future<List<Book>> libraryBooks(Ref ref) async {
-  final repository = ref.watch(bookRepositoryProvider);
-  return repository.getAllBooks();
-}
+Object libraryBooks(Ref ref) => Object();
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -129,9 +129,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _loadGeneration++;
   }
 
-  Future<void> _loadNextPage() async {
+  /// Loads a page, or with [all] every book that is left.
+  Future<void> _loadNextPage({bool all = false}) async {
     if (_isLoadingMore || !_hasMore) return;
     _isLoadingMore = true;
+    // The order by author is made here, and a search reads the whole table anyway.
+    final limit = all || _sort == LibrarySort.author || _searchQuery.trim().isNotEmpty
+        ? _allBooks
+        : _pageSize;
     final gen = _loadGeneration;
     try {
       final repository = ref.read(bookRepositoryProvider);
@@ -140,13 +145,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (query.isNotEmpty) {
         newBooks = await repository.searchBooksPaged(
           query,
-          limit: _pageSize,
+          limit: limit,
           offset: _loadedBooks.length,
           formatFilter: _selectedFormat,
         );
       } else {
         newBooks = await repository.getPagedBooks(
-          limit: _pageSize,
+          limit: limit,
           offset: _loadedBooks.length,
           sortField: _sortField,
           ascending: _sortAscending,
@@ -156,7 +161,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       }
       if (!mounted || gen != _loadGeneration) return;
       setState(() {
-        if (newBooks.length < _pageSize) {
+        if (newBooks.length < limit) {
           _hasMore = false;
         }
         _loadedBooks.addAll(newBooks);
@@ -227,9 +232,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     // The list is loaded in pages, so a change made elsewhere has to reload it.
-    ref.listen(libraryBooksProvider, (previous, next) {
-      ref.invalidate(continueReadingProvider);
-      if ((previous?.hasValue ?? false) && next.hasValue && !next.isLoading) _reload();
+    ref.listen(libraryBooksProvider, (_, _) {
+      ref
+        ..invalidate(continueReadingProvider)
+        ..invalidate(pinnedBooksListProvider);
+      _reload();
     });
     final hasRunningTasks = ref.watch(
       backgroundTaskProvider.select(
@@ -613,7 +620,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     });
   }
 
-  void _selectAllBooks() {
+  Future<void> _selectAllBooks() async {
+    // Replaces a page that is being loaded right now.
+    _loadGeneration++;
+    _isLoadingMore = false;
+    await _loadNextPage(all: true);
+    if (!mounted || !_selectionMode) return;
     setState(() {
       _selectedBookIds
         ..clear()
@@ -1332,7 +1344,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       AsyncData(:final value) => value,
       _ => <String>[],
     };
-    final pinnedBooksList = books.where((b) => pinnedIds.contains(b.id)).toList();
+    // Pinned books come first even when their page is not loaded yet.
+    final pinnedBooksList = _hasFilters
+        ? books.where((b) => pinnedIds.contains(b.id)).toList()
+        : ref.watch(pinnedBooksListProvider).value ?? const <Book>[];
     final unpinnedBooks = books.where((b) => !pinnedIds.contains(b.id)).toList();
 
     final continueReadingAsync = ref.watch(continueReadingProvider);
@@ -1377,26 +1392,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           sliver: _buildBookSliver(context, ref, unpinnedBooks),
         ),
         if (_hasMore)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Center(
-                child: _isLoadingMore
-                    ? const SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Builder(
-                        builder: (context) {
-                          if (_paginationError == null) {
-                            unawaited(_loadNextPage());
-                          }
-                          return const SizedBox.shrink();
-                        },
-                      ),
-              ),
-            ),
+          SliverLayoutBuilder(
+            builder: (_, constraints) {
+              // The next page is loaded only when the end of the list comes near.
+              if (constraints.remainingCacheExtent <= 0) {
+                return const SliverToBoxAdapter(child: SizedBox.shrink());
+              }
+              if (_paginationError == null) unawaited(_loadNextPage());
+              return SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Center(
+                    child: _paginationError == null
+                        ? const SizedBox.square(
+                            dimension: 24,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : TextButton(
+                            onPressed: () => setState(() => _paginationError = null),
+                            child: const Text('Не удалось загрузить. Повторить'),
+                          ),
+                  ),
+                ),
+              );
+            },
           ),
       ],
     );

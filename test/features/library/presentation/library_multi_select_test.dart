@@ -4,10 +4,13 @@ import 'package:glibusta/features/library/data/book_repository_impl.dart';
 import 'package:glibusta/features/library/domain/book_repository.dart';
 import 'package:glibusta/features/library/presentation/library_screen.dart';
 import 'package:glibusta/shared/models/book.dart';
+import 'package:glibusta/shared/widgets/book_card.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeBookRepository implements BookRepository {
   final List<Book> books;
+  int read = 0;
 
   _FakeBookRepository(this.books);
 
@@ -25,6 +28,7 @@ class _FakeBookRepository implements BookRepository {
   }) async {
     final end = (offset + limit).clamp(0, books.length);
     if (offset >= books.length) return [];
+    read += end - offset;
     return books.sublist(offset, end);
   }
 
@@ -117,6 +121,49 @@ Widget _buildTestWidget(List<Book> books) {
 }
 
 void main() {
+  testWidgets('books are read page by page, pinned and selected ones completely', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'pinned_book_ids': ['300'],
+    });
+    final repository = _FakeBookRepository([
+      for (var i = 1; i <= 300; i++)
+        Book(
+          id: '$i',
+          title: 'Книга $i',
+          authorIds: const [],
+          genreIds: const [],
+          description: null,
+          coverUrl: null,
+          publishDate: null,
+          availableFormats: const [],
+          source: const BookSourceInfo(sourceId: 'local', sourceUrl: ''),
+        ),
+    ]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bookRepositoryProvider.overrideWithValue(repository)],
+        child: const MaterialApp(home: LibraryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.read, 50);
+    expect(find.text('Закреплённые'), findsOneWidget);
+    expect(find.byKey(const ValueKey('300')), findsOneWidget);
+
+    for (var i = 0; i < 12; i++) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(repository.read, inInclusiveRange(100, 250));
+
+    await tester.longPress(find.byType(BookCard).first);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.byTooltip('Выбрать все'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(repository.read, 300);
+    expect(find.bySemanticsLabel('300 выбрано'), findsOneWidget);
+  });
+
   group('Library multi-select', () {
     testWidgets('long-press enters selection mode', (tester) async {
       final books = _testBooks();

@@ -100,7 +100,7 @@ class BookRepositoryImpl implements BookRepository {
   @override
   Future<List<Book>> getBooksByIds(List<String> ids) async {
     final rows = await _db.bookDao.getBooksByIds(ids);
-    return _resolveAuthors(rows);
+    return _resolveAuthors(rows.where((row) => row.deletedAt == null).toList());
   }
 
   @override

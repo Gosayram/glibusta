@@ -83,4 +83,4 @@ final class PinnedBooksListProvider
   }
 }
 
-String _$pinnedBooksListHash() => r'cdf0095de990d763b9b30b000fd7349885ed00e0';
+String _$pinnedBooksListHash() => r'3fe400245236089659147ee2c5562bc287795b76';

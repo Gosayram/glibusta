@@ -66,10 +66,7 @@ Future<List<Book>> pinnedBooksList(Ref ref) async {
   if (pinnedIds.isEmpty) return [];
 
   final repository = ref.watch(bookRepositoryProvider);
-  final allBooks = await repository.getAllBooks();
-  if (allBooks.isEmpty) return [];
-
-  final bookMap = {for (final b in allBooks) b.id: b};
+  final bookMap = {for (final b in await repository.getBooksByIds(pinnedIds)) b.id: b};
   final pinnedBooksList = <Book>[];
   for (final id in pinnedIds) {
     final book = bookMap[id];

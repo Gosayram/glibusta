@@ -237,7 +237,10 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
                     : const Constant(true)) &
                 (bookIds != null ? savedBooks.id.isIn(bookIds) : const Constant(true)),
           )
-          ..orderBy([OrderingTerm(expression: readingProgress.progressPercent, mode: direction)])
+          ..orderBy([
+            OrderingTerm(expression: readingProgress.progressPercent, mode: direction),
+            OrderingTerm(expression: savedBooks.id),
+          ])
           ..limit(limit, offset: offset);
     final rows = await query.get();
     return rows.map((row) => row.readTable(savedBooks)).toList();
