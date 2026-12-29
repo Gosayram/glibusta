@@ -8,6 +8,7 @@ import '../logging/app_logger.dart';
 
 class ImportResult {
   final bool success;
+  final int booksImported;
   final int progressImported;
   final int bookmarksImported;
   final int notesImported;
@@ -18,6 +19,7 @@ class ImportResult {
 
   const ImportResult({
     required this.success,
+    this.booksImported = 0,
     this.progressImported = 0,
     this.bookmarksImported = 0,
     this.notesImported = 0,
@@ -38,7 +40,75 @@ class BackupService {
   static const _readingGoalMinutesKey = 'reading_goal_daily_minutes';
   static const _readingGoalEnabledKey = 'reading_goal_enabled';
 
+  /// Other settings the user made by hand.
+  static const _keptPreferences = {
+    'theme_mode',
+    'low_vision',
+    'reader_settings_before_low_vision',
+    'reader_color_presets',
+    'reader_dictionary_lookup_source',
+    'reading_info_config',
+    'chapter_split_rules',
+    'library_view_mode',
+    'reading_trend_enabled',
+    'reading_trend_period',
+  };
+
+  static bool _isKept(String key) =>
+      _keptPreferences.contains(key) || key.startsWith('reader_typo_');
+
   BackupService({required this.db, required this.appVersion});
+
+  /// Replaced by the copy, like bookmarks and notes.
+  List<TableInfo<Table, Object?>> get _ownTables => [
+    db.tags,
+    db.bookTags,
+    db.perBookSettings,
+    db.readingTime,
+    db.readingSessions,
+  ];
+
+  /// Only added to: the books on this device stay. A book without a file gets it
+  /// back when the same file is imported again.
+  List<TableInfo<Table, Object?>> get _libraryTables => [db.authors, db.savedBooks];
+
+  Future<List<Map<String, Object?>>> _rawRows(TableInfo<Table, Object?> table) async {
+    final where = table == db.savedBooks ? ' WHERE deleted_at IS NULL' : '';
+    final rows = await db.customSelect('SELECT * FROM "${table.actualTableName}"$where').get();
+    return rows.map((row) => row.data).toList();
+  }
+
+  List<Map<String, dynamic>> _rowsOf(
+    Map<String, dynamic> tables,
+    TableInfo<Table, Object?> table,
+  ) => (tables[table.actualTableName] as List? ?? const []).cast<Map<String, dynamic>>();
+
+  Future<void> _insertRows(
+    TableInfo<Table, Object?> table,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    for (final row in rows) {
+      final columns = row.keys.where(table.columnsByName.containsKey).toList();
+      await db.customStatement(
+        'INSERT INTO "${table.actualTableName}" '
+        '(${columns.map((c) => '"$c"').join(', ')}) '
+        'VALUES (${List.filled(columns.length, '?').join(', ')}) ON CONFLICT DO NOTHING',
+        [for (final column in columns) row[column]],
+      );
+    }
+  }
+
+  /// An older copy may have no such data: then the current one stays.
+  Future<void> _replace<T extends Table, D>(
+    TableInfo<T, D> table,
+    Iterable<Insertable<D>> rows,
+  ) async {
+    if (rows.isEmpty) return;
+    await db.batch((b) {
+      b.deleteAll(table);
+      b.insertAll(table, rows);
+    });
+  }
 
   Future<String> exportData() async {
     _logger.info('Starting export', name: 'Backup');
@@ -62,7 +132,7 @@ class BackupService {
       final goalEnabled = prefs.getBool(_readingGoalEnabledKey) ?? false;
 
       final data = {
-        'version': '2.0',
+        'version': '2.1',
         'appVersion': appVersion,
         'exportedAt': DateTime.now().toUtc().toIso8601String(),
         'readingProgress': progress.map(_progressToMap).toList(),
@@ -77,6 +147,13 @@ class BackupService {
           'isEnabled': goalEnabled,
         },
         'settings': settings,
+        'preferences': {
+          for (final key in prefs.getKeys().where(_isKept)) key: prefs.get(key),
+        },
+        'tables': {
+          for (final table in [..._ownTables, ..._libraryTables])
+            table.actualTableName: await _rawRows(table),
+        },
       };
 
       _logger.info(
@@ -93,7 +170,10 @@ class BackupService {
   Future<ImportResult> importData(String json) async {
     _logger.info('Starting import (size: ${json.length})', name: 'Backup');
     try {
-      final parsed = jsonDecode(json) as Map<String, dynamic>;
+      final parsed = jsonDecode(json);
+      if (parsed is! Map<String, dynamic> || !parsed.containsKey('readingProgress')) {
+        return const ImportResult(success: false, error: 'это не резервная копия Glibusta');
+      }
 
       final progressList =
           (parsed['readingProgress'] as List?)?.whereType<Map<String, dynamic>>().toList() ?? [];
@@ -110,66 +190,48 @@ class BackupService {
       final pinnedIds = (parsed['pinnedBooks'] as List?)?.whereType<String>().toList() ?? [];
       final goalMap = parsed['readingGoal'] as Map<String, dynamic>?;
       final settingsMap = parsed['settings'] as Map<String, dynamic>? ?? {};
+      final tables = parsed['tables'] as Map<String, dynamic>? ?? {};
+      final preferences = parsed['preferences'] as Map<String, dynamic>? ?? {};
 
-      // ponytail: per-table batches for fault isolation — one bad row
-      // in bookmarks doesn't wipe reading progress.
-      if (progressList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.readingProgress);
-          b.insertAll(db.readingProgress, progressList.map(_progressFromMap));
-        });
-      }
-      if (bookmarksList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.bookmarks);
-          b.insertAll(db.bookmarks, bookmarksList.map(_bookmarkFromMap));
-        });
-      }
-      if (notesList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.notes);
-          b.insertAll(db.notes, notesList.map(_noteFromMap));
-        });
-      }
-      if (quotesList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.quotes);
-          b.insertAll(db.quotes, quotesList.map(_quoteFromMap));
-        });
-      }
-      if (collectionsList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.collections);
-          b.insertAll(db.collections, collectionsList.map(_collectionFromMap));
-        });
-      }
-      if (highlightsList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.textHighlights);
-          b.insertAll(db.textHighlights, highlightsList.map(_highlightFromMap));
-        });
-      }
-      // Rebuild bookCollections junction from collections.bookIds
-      if (collectionsList.isNotEmpty) {
-        await db.batch((b) {
-          b.deleteAll(db.bookCollections);
-          for (final collectionMap in collectionsList) {
-            final collectionId = collectionMap['id'] as String;
-            final bookIds = collectionMap['bookIds'] is String
-                ? _safeDecodeBookIds(collectionMap['bookIds'] as String)
-                : (collectionMap['bookIds'] as List<dynamic>?)?.cast<String>() ?? <String>[];
-            for (final bookId in bookIds) {
-              b.insert(
-                db.bookCollections,
-                BookCollectionsCompanion.insert(
-                  bookId: bookId,
-                  collectionId: collectionId,
-                ),
-              );
-            }
-          }
-        });
-      }
+      // All or nothing: a broken row must not leave half of the old data replaced.
+      await db.transaction(() async {
+        await _replace(db.readingProgress, progressList.map(_progressFromMap));
+        await _replace(db.bookmarks, bookmarksList.map(_bookmarkFromMap));
+        await _replace(db.notes, notesList.map(_noteFromMap));
+        await _replace(db.quotes, quotesList.map(_quoteFromMap));
+        await _replace(db.collections, collectionsList.map(_collectionFromMap));
+        await _replace(db.textHighlights, highlightsList.map(_highlightFromMap));
+        // Rebuild bookCollections junction from collections.bookIds
+        await _replace(db.bookCollections, [
+          for (final collection in collectionsList.map(_collectionFromMap))
+            for (final bookId in collection.bookIds.value.toSet())
+              BookCollectionsCompanion.insert(
+                bookId: bookId,
+                collectionId: collection.id.value,
+              ),
+        ]);
+
+        for (final table in _ownTables) {
+          final rows = _rowsOf(tables, table);
+          if (rows.isEmpty) continue;
+          await db.delete(table).go();
+          await _insertRows(table, rows);
+        }
+        for (final table in _libraryTables) {
+          await _insertRows(table, _rowsOf(tables, table));
+        }
+        for (final book in _rowsOf(tables, db.savedBooks)) {
+          await db.bookDao.updateReadingStatus(
+            book['id'] as String,
+            book['reading_status'] as String,
+          );
+        }
+        // Fails on values that the app could not read later.
+        for (final table in [..._ownTables, ..._libraryTables]) {
+          await db.select(table).get();
+        }
+        db.markTablesUpdated([..._ownTables, ..._libraryTables]);
+      });
 
       // ponytail: prefs writes are non-fatal after DB commit.
       // Wrap in try-catch so a prefs failure doesn't masquerade as import failure.
@@ -177,6 +239,14 @@ class BackupService {
         final prefs = await SharedPreferences.getInstance();
         if (settingsMap.isNotEmpty) {
           await prefs.setString(_settingsKey, jsonEncode(settingsMap));
+        }
+        for (final MapEntry(:key, :value) in preferences.entries.where((e) => _isKept(e.key))) {
+          await switch (value) {
+            final bool value => prefs.setBool(key, value),
+            final int value => prefs.setInt(key, value),
+            final String value => prefs.setString(key, value),
+            _ => Future.syncValue(false),
+          };
         }
         if (parsed.containsKey('pinnedBooks')) {
           await prefs.setStringList(_pinnedBooksKey, pinnedIds);
@@ -201,6 +271,7 @@ class BackupService {
       );
       return ImportResult(
         success: true,
+        booksImported: _rowsOf(tables, db.savedBooks).length,
         progressImported: progressList.length,
         bookmarksImported: bookmarksList.length,
         notesImported: notesList.length,
@@ -210,7 +281,7 @@ class BackupService {
       );
     } on FormatException catch (e) {
       _logger.warning('Import failed: invalid JSON - ${e.message}', name: 'Backup');
-      return ImportResult(success: false, error: 'Invalid JSON: ${e.message}');
+      return const ImportResult(success: false, error: 'файл резервной копии повреждён');
     } on Object catch (e) {
       _logger.warning('Import failed: $e', name: 'Backup');
       return ImportResult(success: false, error: e.toString());

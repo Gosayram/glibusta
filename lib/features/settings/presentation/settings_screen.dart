@@ -26,6 +26,11 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../library/data/library_scanner.dart';
 import '../../library/presentation/library_screen.dart' show libraryBooksProvider;
+import '../../library/presentation/library_view_mode_provider.dart';
+import '../../library/presentation/pinned_books_provider.dart';
+import '../../reader/presentation/reading_info_provider.dart';
+import '../../reading_goals/presentation/reading_goal_provider.dart';
+import '../../reading_stats/data/reading_trend_settings.dart';
 import 'low_vision_switch.dart';
 import 'settings_group.dart';
 
@@ -320,7 +325,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Импорт данных'),
         content: const Text(
-          'Внимание! Текущие данные будут заменены импортированными. '
+          'Закладки, заметки, прогресс и настройки будут заменены импортированными. '
+          'Книги останутся, а файлы новых книг нужно добавить отдельно. '
           'Это действие нельзя отменить.',
         ),
         actions: [
@@ -358,9 +364,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!context.mounted) return;
 
       if (importResult.success) {
+        ref
+          ..invalidate(themeModeProvider)
+          ..invalidate(lowVisionProvider)
+          ..invalidate(pinnedBooksProvider)
+          ..invalidate(libraryViewModeProvider)
+          ..invalidate(readingGoalProvider)
+          ..invalidate(readingTrendSettingsProvider)
+          ..invalidate(readingInfoProvider)
+          ..invalidate(libraryBooksProvider);
         unawaited(
           SmartDialog.showToast(
-            'Импортировано: ${importResult.progressImported} прогрессов, '
+            'Импортировано: ${importResult.booksImported} книг, '
+            '${importResult.progressImported} прогрессов, '
             '${importResult.bookmarksImported} закладок, '
             '${importResult.notesImported} заметок, '
             '${importResult.quotesImported} цитат, '

@@ -80,7 +80,10 @@ class _ReaderEntryScreenState extends ConsumerState<ReaderEntryScreen> {
           return const _ReaderOpenError(message: 'Путь к файлу не указан');
         }
         if (!data.exists) {
-          return const _ReaderOpenError(message: 'Файл книги не найден');
+          return const _ReaderOpenError(
+            message:
+                'Файл книги не найден. Добавьте его снова — закладки и место чтения сохранятся.',
+          );
         }
 
         final format = detectBookFormat(data.path);

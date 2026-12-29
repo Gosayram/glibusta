@@ -25,6 +25,7 @@ import '../../reader/data/parsers/normalized_book.dart';
 import '../../reader/data/parsers/parser_lookup.dart';
 import 'cover_extraction_service.dart';
 import 'inspectors/book_inspection_result.dart';
+import 'inspectors/duplicate_checker.dart';
 
 final bookImportServiceProvider = Provider<BookImportService>((ref) {
   final database = ref.watch(databaseProvider);
@@ -369,7 +370,12 @@ class BookImportService {
     final existing = await _findByHash(ctx.contentHash);
     if (existing != null) {
       if (existing.deletedAt != null && ctx.restoreTrashed) {
+        ctx.isKnownBook = true;
         return _restoreFromTrash(existing);
+      }
+      if (existing.deletedAt == null && await isBookFileMissing(existing)) {
+        ctx.isKnownBook = true;
+        return null;
       }
       _logger.info(
         'Duplicate detected: ${existing.title} (${ctx.contentHash.substring(0, 8)})',
@@ -563,7 +569,7 @@ class BookImportService {
         final f = ctx.targetFile!;
         if (f.path != ctx.file.path && await f.exists()) await f.delete();
       }
-      await _deletePartialImportRows(ctx.bookId);
+      if (!ctx.isKnownBook) await _deletePartialImportRows(ctx.bookId);
     } on Object catch (e) {
       _logger.warning(
         'Failed to cleanup failed import for ${ctx.bookId}: $e',
@@ -649,12 +655,16 @@ class BookImportService {
     final ext = external.extension.toLowerCase();
     final bookId = contentHash;
     var resolvedFormat = format;
+    var isKnownBook = false;
     try {
       final existing = await _findByHash(contentHash);
       if (existing != null) {
-        final result = existing.deletedAt == null
-            ? ImportResult.duplicate(existing.title, contentHash, existingBookId: existing.id)
-            : await _restoreFromTrash(existing);
+        isKnownBook = true;
+        final result = existing.deletedAt != null
+            ? await _restoreFromTrash(existing)
+            : await isBookFileMissing(existing)
+            ? null
+            : ImportResult.duplicate(existing.title, contentHash, existingBookId: existing.id);
         if (result != null) {
           await _tryDelete(cacheFile.path);
           return result;
@@ -792,7 +802,7 @@ class BookImportService {
         if (await targetFile.exists()) {
           await targetFile.delete();
         }
-        await _deletePartialImportRows(bookId);
+        if (!isKnownBook) await _deletePartialImportRows(bookId);
       } on Object catch (cleanupError) {
         _logger.warning(
           'External import cleanup failed for $bookId: $cleanupError',
@@ -1054,6 +1064,9 @@ class _ImportCtx {
   late final int fileSize;
   late final String contentHash;
   String bookId = '';
+
+  /// The library already had this book, only its file was gone.
+  bool isKnownBook = false;
   String? title;
   NormalizedBook? book;
   File? targetFile;

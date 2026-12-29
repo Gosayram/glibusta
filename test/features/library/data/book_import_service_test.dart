@@ -69,6 +69,21 @@ void main() {
       expect((await db.bookDao.getAllBooks()).single.title, 'Южная Украина');
     });
 
+    test('a book restored from a backup gets its file back and keeps its status', () async {
+      final file = File('${tempDir.path}/a.txt');
+      await file.writeAsString('Глава 1\n\n${'Текст книги. ' * 30}');
+      final id = (await service.importFile(file.path)).bookId!;
+      final stored = File((await db.bookDao.getBookById(id))!.filePath);
+      await db.bookDao.updateReadingStatus(id, 'finished');
+      expect((await service.importFile(file.path)).isDuplicate, isTrue);
+
+      await stored.delete();
+      expect((await service.importFile(file.path)).isSuccess, isTrue);
+
+      expect(stored.existsSync(), isTrue);
+      expect((await db.bookDao.getBookById(id))!.readingStatus, 'finished');
+    });
+
     test('a document sent inside a ZIP is unpacked', () async {
       final document = Uint8List.fromList(List<int>.generate(300, (i) => i % 251));
       final file = File('${tempDir.path}/book.djvu');
