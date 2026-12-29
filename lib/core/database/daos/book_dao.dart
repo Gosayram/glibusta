@@ -212,8 +212,36 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<ReadingProgressData?> getReadingProgress(String bookId) async =>
       (select(readingProgress)..where((t) => t.bookId.equals(bookId))).getSingleOrNull();
 
-  Future<int> upsertReadingProgress(ReadingProgressCompanion entry) =>
-      into(readingProgress).insertOnConflictUpdate(entry);
+  /// Changes when the reader starts or finishes a book, not when books are added.
+  Stream<String> watchReadingStatuses() {
+    final count = savedBooks.id.count();
+    final query = selectOnly(savedBooks)
+      ..addColumns([savedBooks.readingStatus, count])
+      ..where(savedBooks.readingStatus.equals('none').not())
+      ..groupBy([savedBooks.readingStatus]);
+    return query
+        .watch()
+        .map((rows) => [for (final r in rows) (r.read(savedBooks.readingStatus), r.read(count))])
+        .map((counts) => '$counts')
+        .distinct();
+  }
+
+  /// Also marks the book as being read, and as finished when its end is reached.
+  /// A status that the user chose for a finished or dropped book stays.
+  Future<void> upsertReadingProgress(ReadingProgressCompanion entry) => transaction(() async {
+    final bookId = entry.bookId.value;
+    final progress = entry.progressPercent.present ? entry.progressPercent.value : 0.0;
+    final before = (await getReadingProgress(bookId))?.progressPercent ?? 0;
+    await into(readingProgress).insertOnConflictUpdate(entry);
+    if (progress <= 0) return;
+    final isFinished = progress >= 1 && before < 1;
+    await (update(savedBooks)..where(
+          (t) =>
+              t.id.equals(bookId) &
+              t.readingStatus.isIn(['none', 'wantToRead', if (isFinished) 'reading']),
+        ))
+        .write(SavedBooksCompanion(readingStatus: Value(isFinished ? 'finished' : 'reading')));
+  });
 
   Future<int> deleteReadingProgress(String bookId) =>
       (delete(readingProgress)..where((t) => t.bookId.equals(bookId))).go();

@@ -63,7 +63,16 @@ SliverGridDelegate _compactGridDelegate(BuildContext context) =>
 /// Tells the library screen that books have changed: invalidate it after a change.
 /// It carries no books, reading all of them only for the news would be slow.
 @riverpod
-Object libraryBooks(Ref ref) => Object();
+Object libraryBooks(Ref ref) {
+  final statuses = ref
+      .watch(databaseProvider)
+      .bookDao
+      .watchReadingStatuses()
+      .skip(1)
+      .listen((_) => ref.invalidateSelf());
+  ref.onDispose(statuses.cancel);
+  return Object();
+}
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});

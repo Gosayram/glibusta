@@ -53,4 +53,4 @@ final class LibraryBooksProvider extends $FunctionalProvider<Object, Object, Obj
   }
 }
 
-String _$libraryBooksHash() => r'2e3f0cc483be7d26c58bd6fe0a88dcc99dca513e';
+String _$libraryBooksHash() => r'b9320a05c99cfe053cfa9fb19acccccc2aa9e2ec';

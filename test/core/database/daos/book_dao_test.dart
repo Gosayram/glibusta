@@ -26,6 +26,39 @@ void main() {
       expect(books.length, 2);
     });
 
+    test('reading changes the status of the book', () async {
+      Future<String> read(double progress) async {
+        await db.bookDao.upsertReadingProgress(
+          ReadingProgressCompanion.insert(bookId: 'b1', progressPercent: Value(progress)),
+        );
+        return (await db.bookDao.getBookById('b1'))!.readingStatus;
+      }
+
+      await db.bookDao.insertBook(SavedBooksCompanion.insert(id: 'b1', title: 'Book 1'));
+      final changes = <String>[];
+      final sub = db.bookDao.watchReadingStatuses().listen(changes.add);
+      addTearDown(sub.cancel);
+
+      expect(await read(0), 'none');
+      expect(await read(0.1), 'reading');
+      expect(await read(0.2), 'reading');
+      expect(await read(1), 'finished');
+      expect(await read(0.1), 'finished');
+
+      // Read again on purpose: opening the last page once more is not the end.
+      await read(1);
+      await db.bookDao.updateReadingStatus('b1', 'reading');
+      expect(await read(1), 'reading');
+
+      await db.bookDao.updateReadingStatus('b1', 'dropped');
+      expect(await read(0.5), 'dropped');
+      await db.bookDao.updateReadingStatus('b1', 'wantToRead');
+      expect(await read(0.6), 'reading');
+
+      await pumpEventQueue();
+      expect(changes.last, '[(reading, 1)]');
+    });
+
     test('getBookById returns correct book', () async {
       await db.bookDao.insertBook(
         SavedBooksCompanion.insert(id: 'b1', title: 'Book 1'),
