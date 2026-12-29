@@ -2533,7 +2533,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     final baseAlign = _resolveTextAlign(settings.textAlign);
     switch (row.item) {
       case _BlockRenderItem(:final blockIndex, :final block):
-        return BlockSelection(
+        return BlockPlace(
           chapter: chapterIndex,
           block: blockIndex,
           child: _buildReaderBlock(
@@ -2783,7 +2783,7 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
                 child: SingleChildScrollView(
                   // The others give no notice of a pull past the edge.
                   physics: const ClampingScrollPhysics(),
-                  child: BlockSelection(
+                  child: BlockPlace(
                     chapter: chapterIndex,
                     block: blockIndex,
                     child: _buildReaderBlock(
@@ -3839,7 +3839,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         }
       }
       content.add(
-        BlockSelection(
+        BlockPlace(
           chapter: page.chapterIndex,
           block: i,
           child: _buildReaderBlock(

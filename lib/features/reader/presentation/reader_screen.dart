@@ -124,7 +124,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   String? _verticalGestureFeedback;
   Timer? _verticalGestureFeedbackTimer;
   String? _selectedText;
-  SelectionPlace? _selectionPlace;
+  TextPlace? _selectionPlace;
+
+  /// The last touch of the text: it may begin a selection.
+  (PointerDownEvent, TextPlace?)? _press;
   int _batteryLevel = -1;
   bool _isFinishAnnounced = false;
   List<ColorPreset>? _cachedPresetList;
@@ -403,6 +406,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _pinchedFontSize = null;
     _pinchStart.clear();
     if (_activePointers.length == 2) _pinchStart.addAll(_activePointers);
+    _press = (event, textPlaceAt(event));
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
@@ -437,11 +441,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
     // Flutter says nothing when the same word is selected in another place.
     if (_selectedText == null) return;
-    scheduleMicrotask(() {
-      if (!mounted || _selectedText == null) return;
-      final place = BlockSelection.startIn(context);
-      if (place != null && place != _selectionPlace) setState(() => _selectionPlace = place);
-    });
+    final (down, place) = _press ?? (null, null);
+    if (down == null || place == null || place == _selectionPlace) return;
+    if (event.timeStamp - down.timeStamp < kLongPressTimeout ||
+        (event.position - down.position).distance > kTouchSlop) {
+      return;
+    }
+    setState(() => _selectionPlace = place);
   }
 
   void _handleLinkTap(String href, ReaderState readerState) {
@@ -465,7 +471,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (footnotes is Map<String, dynamic>) {
       final noteText = footnotes[anchor] as String?;
       if (noteText != null && noteText.isNotEmpty) {
-        _showFootnotePopover(anchor, noteText);
+        _showFootnotePopover(noteText);
         return;
       }
     }
@@ -510,12 +516,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     unawaited(HapticFeedback.selectionClick());
   }
 
-  void _showFootnotePopover(String noteId, String text) {
+  void _showFootnotePopover(String text) {
     unawaited(HapticFeedback.selectionClick());
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Примечание $noteId'),
+        title: const Text('Примечание'),
         content: SingleChildScrollView(
           child: Text(text, style: const TextStyle(fontSize: 15, height: 1.5)),
         ),
@@ -909,14 +915,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final position = readerState.currentPosition;
     final selectionChapter = _selectionPlace?.chapter ?? position.chapterIndex;
     final selectionOffset = _selectionPlace?.offset ?? 0;
-    final selection = _selectedText == null
-        ? const <SelectionPart>[]
-        : ReaderContentHelper.locateSelection(
-            readerState.loadedChapters[selectionChapter]?.blocks ?? const [],
-            _selectionPlace?.block ?? position.paragraphIndex,
-            _selectedText!,
-            near: selectionOffset,
-          );
+    final blocks = readerState.loadedChapters[selectionChapter]?.blocks ?? const <ReaderBlock>[];
+    var selection = const <SelectionPart>[];
+    if (_selectedText case final text?) {
+      if (_selectionPlace case final place?) {
+        selection = ReaderContentHelper.locateSelection(
+          blocks,
+          place.block,
+          text,
+          near: place.offset,
+        );
+      }
+      // The selection may begin above the touched paragraph.
+      if (selection.isEmpty) {
+        selection = ReaderContentHelper.locateSelection(blocks, position.paragraphIndex, text);
+      }
+    }
     return Stack(
       children: [
         if (gradient != null)
@@ -957,6 +971,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             right: 2,
             top: 48,
             bottom: 60,
+            width: 3,
             child: _ScrollbarIndicator(progress: readerState.scrollProgress),
           ),
         if (!isFocusMode && settings.showTopInfoBar)
@@ -1396,14 +1411,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         // Back to the text of the book, see ReaderChapter.withoutHyphenation.
         final selectedText = selectedContent?.plainText.replaceAll('\u2060', '\u00AD');
         if (!mounted) return;
-        final place = BlockSelection.startIn(this.context);
-        if (selectedText == _selectedText && place == _selectionPlace) return;
+        if (selectedText == _selectedText) return;
         // A sheet opened from the toolbar takes the focus and Flutter drops the
         // selection, but the sheet still needs the text.
         if (!(ModalRoute.of(this.context)?.isCurrent ?? true)) return;
         setState(() {
+          // The handles are above the text; they move a selection that is there.
+          if (_selectedText == null || _activePointers.isNotEmpty) _selectionPlace = _press?.$2;
           _selectedText = selectedText?.isNotEmpty == true ? selectedText : null;
-          _selectionPlace = place;
         });
       },
       // ReaderSelectionToolbar at the bottom has the actions; a menu here would cover the text.

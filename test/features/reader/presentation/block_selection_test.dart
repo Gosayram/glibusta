@@ -1,46 +1,66 @@
-import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
+import 'package:glibusta/features/reader/domain/reader.dart';
 import 'package:glibusta/features/reader/presentation/block_selection.dart';
+import 'package:glibusta/features/reader/presentation/reader_content.dart';
+import 'package:glibusta/features/reader/presentation/reader_content_helper.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('tells which of two equal words is selected', (tester) async {
-    final area = GlobalKey();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SelectionArea(
-          key: area,
-          child: const Column(
-            children: [
-              BlockSelection(chapter: 2, block: 4, child: Text('aaaa bbbb')),
-              BlockSelection(chapter: 2, block: 5, child: Text('aaaa cccc aaaa')),
-            ],
+  for (final mode in [ReaderMode.paginated, ReaderMode.focus, ReaderMode.continuous]) {
+    testWidgets('a long press finds its own word among equal ones: ${mode.name}', (tester) async {
+      const block = ReaderBlock(text: 'aaaa bb aaaa cc aaaa', index: 0);
+      TextPlace? place;
+      String? selected;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SelectionArea(
+              onSelectionChanged: (content) => selected = content?.plainText,
+              child: Listener(
+                onPointerDown: (event) => place = textPlaceAt(event),
+                child: ReaderContentBody(
+                  metadata: const NormalizedBookMetadata(
+                    id: 'b',
+                    title: 'T',
+                    chapterCount: 1,
+                    authors: [],
+                    chapterTitles: [''],
+                  ),
+                  loadedChapters: const {
+                    0: ReaderChapter(index: 0, title: '', blocks: [block]),
+                  },
+                  settings: ReaderSettings(mode: mode),
+                  scrollController: ScrollController(),
+                  onTap: (_) {},
+                  onLinkTap: (_) {},
+                ),
+              ),
+            ),
           ),
         ),
-      ),
-    );
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
-    // The paragraphs join the selection one frame later.
-    await tester.pump();
+      final text = tester.renderObject<RenderParagraph>(
+        find.textContaining('aaaa', findRichText: true).first,
+      );
+      final start = text.text.toPlainText().lastIndexOf('aaaa');
+      final word = text
+          .getBoxesForSelection(TextSelection(baseOffset: start, extentOffset: start + 4))
+          .first
+          .toRect();
+      await tester.longPressAt(text.localToGlobal(word.center));
+      await tester.pump(const Duration(seconds: 1));
 
-    SelectionPlace? place() => BlockSelection.startIn(area.currentContext!);
-    final line = tester.getRect(find.text('aaaa cccc aaaa'));
-    await tester.longPressAt(line.centerRight - const Offset(10, 0));
-    await tester.pumpAndSettle();
-    expect(place(), (chapter: 2, block: 5, offset: 10));
-    await tester.longPressAt(line.centerLeft + const Offset(10, 0));
-    await tester.pumpAndSettle();
-    expect(place(), (chapter: 2, block: 5, offset: 0));
-
-    // A selection over two paragraphs begins in the first one.
-    final gesture = await tester.startGesture(
-      tester.getRect(find.text('aaaa bbbb')).centerRight - const Offset(10, 0),
-    );
-    await tester.pump(kLongPressTimeout * 2);
-    await gesture.moveTo(line.center);
-    await tester.pump();
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(place()?.block, 4);
-  });
+      expect(selected, 'aaaa');
+      expect(
+        ReaderContentHelper.locateSelection([block], place!.block, selected!, near: place!.offset),
+        [(block: 0, start: 16, text: 'aaaa')],
+      );
+    });
+  }
 }
