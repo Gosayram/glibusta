@@ -11,6 +11,7 @@ import '../../../core/database/app_database.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../reader/domain/reader.dart';
 import '../../search/presentation/search_screen.dart' show searchLocation;
 import '../data/book_comments_service.dart';
 import 'book_details_providers.dart';
@@ -414,6 +415,18 @@ class _DescriptionTab extends StatelessWidget {
   }
 }
 
+void _openAt(BuildContext context, String bookId, int chapter, [int paragraph = 0]) => unawaited(
+  context.push(
+    '/reader/$bookId',
+    extra: ReaderPosition(
+      bookId: bookId,
+      chapterIndex: chapter,
+      paragraphIndex: paragraph,
+      updatedAt: DateTime.now(),
+    ),
+  ),
+);
+
 class _ChaptersTab extends ConsumerWidget {
   final String bookId;
 
@@ -446,7 +459,7 @@ class _ChaptersTab extends ConsumerWidget {
                 child: Text('${index + 1}', style: theme.textTheme.labelSmall),
               ),
               title: Text(chapters[index].title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              onTap: () => unawaited(context.push('/reader/$bookId')),
+              onTap: () => _openAt(context, bookId, chapters[index].index),
             );
           },
         );
@@ -495,7 +508,7 @@ class _BookmarksTab extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: bookmark.note != null ? Text(bookmark.note!) : null,
-              onTap: () => unawaited(context.push('/reader/$bookId')),
+              onTap: () => _openAt(context, bookId, bookmark.chapterIndex, bookmark.paragraphIndex),
             );
           },
         );
@@ -712,9 +725,8 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
                   )
                 else
                   IconButton.filled(
+                    tooltip: 'Отправить комментарий',
                     onPressed: _isPosting ? null : _postComment,
-                    padding: const EdgeInsets.all(8),
-                    constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                     icon: _isPosting
                         ? const SizedBox(
                             width: 18,

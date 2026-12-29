@@ -1,89 +1,29 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'external_book_file.dart';
-import 'storage_bridge.dart';
-
-final storageBridgeProvider = Provider<StorageBridge>((ref) {
-  return StorageBridgeImpl();
-});
-
-class StorageBridgeImpl implements StorageBridge {
+/// Files and permissions that only the Android side can give.
+class StorageBridgeImpl {
   static const _channel = MethodChannel('com.gosayram.glibusta/storage_bridge');
 
-  @override
-  Future<String?> pickFolder() async {
-    try {
-      final uri = await _channel.invokeMethod<String>('pickFolder');
-      return uri;
-    } on PlatformException {
-      return null;
-    }
-  }
-
-  @override
-  Future<int> countBooks(String folderUri) async {
-    return await _channel.invokeMethod<int>('countBooks', {'uri': folderUri}) ?? 0;
-  }
-
-  @override
-  Future<List<ExternalBookFile>> scanBooks(String folderUri) async {
-    try {
-      final result = await _channel.invokeMethod<List<dynamic>>(
-        'scanBooks',
-        {'uri': folderUri},
-      );
-      if (result == null) return [];
-      return result.map((item) {
-        final map = item as Map<dynamic, dynamic>;
-        return ExternalBookFile(
-          uri: map['uri'] as String,
-          name: map['name'] as String,
-          size: map['size'] as int,
-          extension: map['extension'] as String,
-          mimeType: map['mimeType'] as String?,
-          lastModified: map['lastModified'] as int?,
-        );
-      }).toList();
-    } on PlatformException {
-      return [];
-    }
-  }
-
-  @override
+  /// Copies a content URI into the app cache without exceeding [maxBytes]: a
+  /// provider can omit or lie about the size of its document.
   Future<String?> copyToCache(String fileUri, {int? maxBytes}) async {
     try {
-      final path = await _channel.invokeMethod<String>(
-        'copyToCache',
-        {
-          'uri': fileUri,
-          'maxBytes': ?maxBytes,
-        },
-      );
-      return path;
+      return await _channel.invokeMethod<String>('copyToCache', {
+        'uri': fileUri,
+        'maxBytes': ?maxBytes,
+      });
     } on PlatformException {
       return null;
     }
   }
 
-  @override
-  Future<List<String>> getPersistedUris() async {
-    try {
-      final result = await _channel.invokeMethod<List<dynamic>>('getPersistedUris');
-      if (result == null) return [];
-      return result.cast<String>();
-    } on PlatformException {
-      return [];
-    }
-  }
-
-  @override
-  Future<bool> forgetUri(String uri) async {
-    try {
-      await _channel.invokeMethod<bool>('forgetUri', {'uri': uri});
-      return true;
-    } on PlatformException {
-      return false;
-    }
+  /// Whether folders of the user can be read. Asks for it when they cannot; since
+  /// Android 11 that opens the system settings, so the answer is no until then.
+  Future<bool> requestFolderAccess() async {
+    if (!Platform.isAndroid) return true;
+    if (await _channel.invokeMethod<bool>('checkStoragePermission') ?? false) return true;
+    return await _channel.invokeMethod<bool>('requestStoragePermission') ?? false;
   }
 }

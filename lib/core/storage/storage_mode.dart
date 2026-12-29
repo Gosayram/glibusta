@@ -1,4 +1,0 @@
-enum StorageMode {
-  downloads,
-  external,
-}

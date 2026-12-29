@@ -286,13 +286,17 @@ class _GlobalKeyboardShortcutsState extends State<_GlobalKeyboardShortcuts> {
     if (event is! KeyDownEvent) return false;
     if (!_hasCommandModifier()) return false;
 
+    // This widget lies above the navigator: its own context knows no routes.
+    final navigator = rootNavigatorKey.currentContext;
+    if (navigator == null) return false;
+
     if (event.logicalKey == LogicalKeyboardKey.keyK) {
-      CommandPalette.show(context);
+      CommandPalette.show(navigator);
       return true;
     }
 
-    if (event.logicalKey == LogicalKeyboardKey.keyF && !_isReaderRoute()) {
-      context.go('/search');
+    if (event.logicalKey == LogicalKeyboardKey.keyF && !_isReaderRoute(navigator)) {
+      navigator.go('/search');
       return true;
     }
 
@@ -304,11 +308,6 @@ class _GlobalKeyboardShortcutsState extends State<_GlobalKeyboardShortcuts> {
     return keys.contains(LogicalKeyboardKey.meta) || keys.contains(LogicalKeyboardKey.control);
   }
 
-  bool _isReaderRoute() {
-    try {
-      return GoRouterState.of(context).uri.path.startsWith('/reader/');
-    } on Object {
-      return false;
-    }
-  }
+  bool _isReaderRoute(BuildContext navigator) =>
+      GoRouter.of(navigator).state.uri.path.startsWith('/reader/');
 }

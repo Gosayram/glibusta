@@ -17,9 +17,6 @@ import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/file_picker_service.dart';
 import '../../../core/services/backup_service.dart';
-import '../../../core/storage/storage_bridge_impl.dart';
-import '../../../core/storage/storage_mode.dart';
-import '../../../core/storage/storage_settings_provider.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../library/data/library_scanner.dart';
@@ -164,7 +161,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SettingsGroup(
             title: l10n.settingsStorage,
             children: [
-              _buildStorageModeTile(context, ref, l10n),
               _SettingsTile(
                 icon: Icons.folder_open,
                 title: l10n.settingsStoragePermission,
@@ -246,11 +242,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _ShortcutRow(shortcut: '⌘ + 1', action: 'Главная'),
+            _ShortcutRow(shortcut: '⌘ + K', action: 'Все команды'),
             _ShortcutRow(shortcut: '⌘ + F', action: 'Поиск'),
-            _ShortcutRow(shortcut: '⌘ + L', action: 'Библиотека'),
-            _ShortcutRow(shortcut: '⌘ + ⇧ + D', action: 'Загрузки'),
-            _ShortcutRow(shortcut: '⌘ + ,', action: 'Настройки'),
+            _ShortcutRow(shortcut: '⌘ + L', action: 'Из книги в библиотеку'),
+            _ShortcutRow(shortcut: '⌘ + ,', action: 'Оформление книги'),
             _ShortcutRow(shortcut: '→', action: 'Следующая страница'),
             _ShortcutRow(shortcut: '←', action: 'Предыдущая страница'),
             _ShortcutRow(shortcut: '+', action: 'Увеличить шрифт'),
@@ -561,99 +556,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }).toList(),
       ),
     );
-  }
-
-  Widget _buildStorageModeTile(BuildContext context, WidgetRef ref, AppLocalizations l10n) {
-    final mode = ref.watch(storageModeProvider);
-    final folder = ref.watch(externalFolderProvider);
-
-    final subtitles = {
-      StorageMode.downloads: l10n.settingsStorageModeAccessible,
-      StorageMode.external: folder.name ?? l10n.settingsStorageModeNotSelected,
-    };
-
-    return ListTile(
-      leading: const Icon(Icons.folder),
-      title: Text(l10n.settingsStorageMode),
-      subtitle: Text(subtitles[mode]!),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => _showStorageModeDialog(context, ref, mode, l10n),
-    );
-  }
-
-  Future<void> _showStorageModeDialog(
-    BuildContext context,
-    WidgetRef ref,
-    StorageMode currentMode,
-    AppLocalizations l10n,
-  ) async {
-    final modeLabels = {
-      StorageMode.downloads: l10n.settingsStorageModeDownloads,
-      StorageMode.external: l10n.settingsStorageModeExternal,
-    };
-
-    await showDialog<void>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Режим хранилища'),
-        children: StorageMode.values.map((mode) {
-          return SimpleDialogOption(
-            onPressed: () {
-              Navigator.of(context).pop();
-              unawaited(ref.read(storageModeProvider.notifier).updateMode(mode));
-              if (mode == StorageMode.downloads || mode == StorageMode.external) {
-                unawaited(_pickFolder(this.context, ref, mode));
-              }
-            },
-            child: Row(
-              children: [
-                Icon(
-                  mode == currentMode ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                  color: mode == currentMode ? Theme.of(context).colorScheme.primary : null,
-                ),
-                const SizedBox(width: 12),
-                Text(modeLabels[mode]!),
-              ],
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  Future<void> _pickFolder(BuildContext context, WidgetRef ref, StorageMode mode) async {
-    final folder = ref.read(externalFolderProvider);
-    if (folder.uri != null) {
-      unawaited(SmartDialog.showToast('Текущая папка: ${folder.name ?? folder.uri}'));
-    } else {
-      await _doPickFolder(context, ref, mode);
-    }
-  }
-
-  Future<void> _doPickFolder(BuildContext context, WidgetRef ref, StorageMode mode) async {
-    try {
-      final bridge = ref.read(storageBridgeProvider);
-      final uri = await bridge.pickFolder();
-      if (uri == null) {
-        if (context.mounted) {
-          unawaited(SmartDialog.showToast('Выбор папки отменён'));
-        }
-        return;
-      }
-
-      final bookCount = await bridge.countBooks(uri);
-      final name = uri.split('/').last;
-
-      await ref.read(externalFolderProvider.notifier).updateFolder(uri: uri, name: name);
-
-      if (context.mounted) {
-        unawaited(SmartDialog.showToast('Найдено книг: $bookCount'));
-      }
-    } on Object catch (e) {
-      if (context.mounted) {
-        unawaited(SmartDialog.showToast('Ошибка: $e'));
-      }
-    }
   }
 
   Future<void> _checkStoragePermission(BuildContext context) async {

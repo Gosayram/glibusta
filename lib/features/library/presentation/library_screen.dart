@@ -19,6 +19,7 @@ import '../../../core/platform/file_picker_service.dart';
 import '../../../core/services/background_task_provider.dart';
 import '../../../core/services/tag_service.dart';
 import '../../../core/services/task_queue_service.dart';
+import '../../../core/storage/storage_bridge_impl.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/widgets/book_card.dart';
@@ -152,26 +153,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         : _pageSize;
     final gen = _loadGeneration;
     try {
-      final repository = ref.read(bookRepositoryProvider);
-      final query = _searchQuery.trim();
-      final List<Book> newBooks;
-      if (query.isNotEmpty) {
-        newBooks = await repository.searchBooksPaged(
-          query,
-          limit: limit,
-          offset: _loadedBooks.length,
-          formatFilter: _selectedFormat,
-        );
-      } else {
-        newBooks = await repository.getPagedBooks(
-          limit: limit,
-          offset: _loadedBooks.length,
-          sortField: _sortField,
-          ascending: _sortAscending,
-          formatFilter: _selectedFormat,
-          collectionId: _selectedCollectionId,
-        );
-      }
+      final newBooks = await _fetch(limit: limit, offset: _loadedBooks.length);
       if (!mounted || gen != _loadGeneration) return;
       setState(() {
         if (newBooks.length < limit) {
@@ -186,6 +168,50 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         _isLoadingMore = false;
         _paginationError = e.toString();
       });
+    }
+  }
+
+  Future<List<Book>> _fetch({required int limit, required int offset}) {
+    final repository = ref.read(bookRepositoryProvider);
+    final query = _searchQuery.trim();
+    if (query.isNotEmpty) {
+      return repository.searchBooksPaged(
+        query,
+        limit: limit,
+        offset: offset,
+        formatFilter: _selectedFormat,
+      );
+    }
+    return repository.getPagedBooks(
+      limit: limit,
+      offset: offset,
+      sortField: _sortField,
+      ascending: _sortAscending,
+      formatFilter: _selectedFormat,
+      collectionId: _selectedCollectionId,
+    );
+  }
+
+  /// Reads the shown books again after a change made elsewhere. They stay on the
+  /// screen meanwhile, or the list would jump to its start.
+  Future<void> _refresh() async {
+    if (_loadedBooks.isEmpty) return _reload();
+    final gen = ++_loadGeneration;
+    _isLoadingMore = false;
+    // One more page: an imported book must not push the last shown one out.
+    final limit = !_hasMore ? _allBooks : _loadedBooks.length + _pageSize;
+    try {
+      final books = await _fetch(limit: limit, offset: 0);
+      if (!mounted || gen != _loadGeneration) return;
+      setState(() {
+        _hasMore = books.length >= limit;
+        _paginationError = null;
+        _loadedBooks
+          ..clear()
+          ..addAll(books);
+      });
+    } on Object catch (e) {
+      if (mounted && gen == _loadGeneration) setState(() => _paginationError = e.toString());
     }
   }
 
@@ -238,8 +264,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _invalidateAndReload(WidgetRef ref) {
-    setState(() => _resetPagination());
-    unawaited(_loadNextPage());
+    unawaited(_refresh());
   }
 
   @override
@@ -249,7 +274,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ref
         ..invalidate(continueReadingProvider)
         ..invalidate(pinnedBooksListProvider);
-      _reload();
+      unawaited(_refresh());
     });
     final hasRunningTasks = ref.watch(
       backgroundTaskProvider.select(
@@ -488,6 +513,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           leadingIcon: const Icon(Icons.folder_outlined),
           onPressed: () => open((book) => _showCollectionPicker(context, ref, book)),
           child: const Text('В коллекцию'),
+        ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.label_outline),
+          onPressed: () => open((book) => _showTagPicker(context, book)),
+          child: const Text('Теги'),
         ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.edit_outlined),
@@ -993,6 +1023,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       return;
     }
     try {
+      if (!await StorageBridgeImpl().requestFolderAccess()) {
+        // Without it a folder looks empty.
+        unawaited(SmartDialog.showToast('Разрешите доступ к файлам и выберите папку ещё раз'));
+        return;
+      }
       final picker = BookFilePicker();
       final dirPath = await picker.pickDirectory();
       if (dirPath == null) return;
@@ -1308,6 +1343,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           unawaited(_selectCollection(id, name));
         },
       ),
+    );
+  }
+
+  void _showTagPicker(BuildContext context, Book book) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _TagPickerSheet(book: book),
     );
   }
 
@@ -1631,6 +1674,7 @@ class _TagPickerSheetState extends ConsumerState<_TagPickerSheet> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
+                    tooltip: 'Закрыть',
                     onPressed: () => Navigator.pop(ctx),
                   ),
                 ],
@@ -1779,6 +1823,7 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
                     ),
                     IconButton(
                       icon: const Icon(Icons.close),
+                      tooltip: 'Закрыть',
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
@@ -1902,6 +1947,7 @@ class _CollectionFilterSheet extends ConsumerWidget {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
+                    tooltip: 'Закрыть',
                     onPressed: () => Navigator.pop(ctx),
                   ),
                 ],
@@ -2011,6 +2057,7 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
+                    tooltip: 'Закрыть',
                     onPressed: () => Navigator.pop(ctx),
                   ),
                 ],
@@ -2032,10 +2079,7 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
                           const Text('Нет коллекций'),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              unawaited(_createCollectionFromPicker());
-                            },
+                            onPressed: _createCollectionFromPicker,
                             child: const Text('Создать коллекцию'),
                           ),
                         ],
@@ -2078,10 +2122,7 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
                 child: Row(
                   children: [
                     TextButton.icon(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        unawaited(_createCollectionFromPicker());
-                      },
+                      onPressed: _createCollectionFromPicker,
                       icon: const Icon(Icons.add),
                       label: const Text('Новая'),
                     ),
@@ -2130,11 +2171,10 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
     controller.dispose();
     if (result != null && result.isNotEmpty && mounted) {
       final db = ref.read(databaseProvider);
-      await db.collectionDao.insertCollection(
-        CollectionsCompanion.insert(id: const Uuid().v4(), name: result),
-      );
-      ref.invalidate(userCollectionsProvider);
+      final id = const Uuid().v4();
+      await db.collectionDao.insertCollection(CollectionsCompanion.insert(id: id, name: result));
       if (mounted) {
+        setState(() => _selectedCollectionIds.add(id));
         unawaited(SmartDialog.showToast('Коллекция «$result» создана'));
       }
     }

@@ -10,11 +10,9 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import android.webkit.MimeTypeMap
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -34,10 +32,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private val CHANNEL = "com.gosayram.glibusta/storage_bridge"
-    private val DJVU_CHANNEL = "glibusta/djvu"
     private val SHARE_CHANNEL = "com.gosayram.glibusta/share"
     private val maxImportFileBytes = 500L * 1024 * 1024
-    private var pendingResult: MethodChannel.Result? = null
     private var pendingPermResult: MethodChannel.Result? = null
 
     /** Files other apps have sent, until Dart takes them. */
@@ -48,24 +44,6 @@ class MainActivity : FlutterFragmentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             pendingPermResult?.success(granted)
             pendingPermResult = null
-        }
-
-    private val openTreeLauncher: ActivityResultLauncher<Uri?> =
-        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-            if (uri != null && pendingResult != null) {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                try {
-                    contentResolver.takePersistableUriPermission(uri, flags)
-                    pendingResult!!.success(uri.toString())
-                } catch (e: SecurityException) {
-                    pendingResult!!.error("PERMISSION_ERROR", "Cannot persist URI permission: ${e.message}", null)
-                }
-                pendingResult = null
-            } else {
-                pendingResult?.success(null)
-                pendingResult = null
-            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,8 +90,6 @@ class MainActivity : FlutterFragmentActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> handleMethodCall(call, result) }
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DJVU_CHANNEL)
-            .setMethodCallHandler { call, result -> handleDjvuCall(call, result) }
         shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SHARE_CHANNEL).apply {
             setMethodCallHandler { call, result ->
                 if (call.method == "take") takeSharedFiles(result) else result.notImplemented()
@@ -123,52 +99,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "pickFolder" -> {
-                if (pendingResult != null) {
-                    result.error("PICKER_IN_PROGRESS", "Folder picker is already open", null)
-                    return
-                }
-                pendingResult = result
-                openTreeLauncher.launch(null)
-            }
-            "scanBooks" -> {
-                val folderUri = call.argument<String>("uri")
-                if (folderUri == null) {
-                    result.error("INVALID_ARG", "URI is required", null)
-                    return
-                }
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val books = scanBooks(Uri.parse(folderUri))
-                        withContext(Dispatchers.Main) {
-                            result.success(books)
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            result.error("SCAN_ERROR", e.message, null)
-                        }
-                    }
-                }
-            }
-            "countBooks" -> {
-                val folderUri = call.argument<String>("uri")
-                if (folderUri == null) {
-                    result.error("INVALID_ARG", "URI is required", null)
-                    return
-                }
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
-                        val count = countBooks(Uri.parse(folderUri))
-                        withContext(Dispatchers.Main) {
-                            result.success(count)
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            result.error("SCAN_ERROR", e.message, null)
-                        }
-                    }
-                }
-            }
             "copyToCache" -> {
                 val fileUri = call.argument<String>("uri")
                 if (fileUri == null) {
@@ -185,26 +115,6 @@ class MainActivity : FlutterFragmentActivity() {
                     requestedMaxBytes?.coerceAtMost(maxImportFileBytes) ?: maxImportFileBytes,
                     result,
                 )
-            }
-            "getPersistedUris" -> {
-                val uris = contentResolver.persistedUriPermissions
-                    .map { it.uri.toString() }
-                result.success(uris)
-            }
-            "forgetUri" -> {
-                val fileUri = call.argument<String>("uri")
-                if (fileUri == null) {
-                    result.error("INVALID_ARG", "URI is required", null)
-                    return
-                }
-                try {
-                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    contentResolver.releasePersistableUriPermission(Uri.parse(fileUri), flags)
-                    result.success(true)
-                } catch (e: Exception) {
-                    result.error("FORGET_ERROR", e.message, null)
-                }
             }
             "requestNotificationPermission" -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -244,97 +154,6 @@ class MainActivity : FlutterFragmentActivity() {
             }
             else -> result.notImplemented()
         }
-    }
-
-    private fun handleDjvuCall(call: MethodCall, result: MethodChannel.Result) {
-        when (call.method) {
-            "open" -> {
-                result.error("NOT_SUPPORTED", "DjVu format is not supported. Convert to EPUB or PDF first.", null)
-            }
-            "renderPage" -> {
-                result.error("NOT_SUPPORTED", "DjVu format is not supported. Convert to EPUB or PDF first.", null)
-            }
-            "extractText" -> {
-                result.error("NOT_SUPPORTED", "DjVu format is not supported. Convert to EPUB or PDF first.", null)
-            }
-            "close" -> {
-                result.success(null)
-            }
-            else -> result.notImplemented()
-        }
-    }
-
-    private suspend fun scanBooks(treeUri: Uri): List<Map<String, Any>> {
-        val root = DocumentFile.fromTreeUri(this, treeUri)
-            ?: throw IllegalStateException("Cannot access folder")
-
-        val books = mutableListOf<Map<String, Any>>()
-
-        collectBooks(root, books)
-
-        return books
-    }
-
-    private fun countBooks(treeUri: Uri): Int {
-        val root = DocumentFile.fromTreeUri(this, treeUri)
-            ?: throw IllegalStateException("Cannot access folder")
-        val directories = ArrayDeque<DocumentFile>().apply { add(root) }
-        var count = 0
-        while (directories.isNotEmpty()) {
-            for (file in directories.removeFirst().listFiles()) {
-                if (file.isDirectory) {
-                    directories.addLast(file)
-                    continue
-                }
-                val name = file.name ?: continue
-                val extension = name.substringAfterLast('.', "").lowercase()
-                if (file.isFile && !isHiddenOrTemporary(name) && extension in supportedBookExtensions) {
-                    count++
-                }
-            }
-        }
-        return count
-    }
-
-    private fun collectBooks(
-        directory: DocumentFile,
-        books: MutableList<Map<String, Any>>,
-    ) {
-        val directories = ArrayDeque<DocumentFile>().apply { add(directory) }
-        while (directories.isNotEmpty()) {
-            for (file in directories.removeFirst().listFiles()) {
-                if (file.isDirectory) {
-                    directories.addLast(file)
-                    continue
-                }
-                if (!file.isFile) continue
-
-                val name = file.name ?: continue
-                if (isHiddenOrTemporary(name)) continue
-
-                val ext = name.substringAfterLast('.', "").lowercase()
-                if (ext !in supportedBookExtensions) continue
-
-                books.add(mapOf(
-                    "uri" to file.uri.toString(),
-                    "name" to name,
-                    "size" to file.length(),
-                    "extension" to ext,
-                    "mimeType" to (file.type ?: ""),
-                    "lastModified" to file.lastModified(),
-                ))
-            }
-        }
-    }
-
-    private fun isHiddenOrTemporary(name: String): Boolean {
-        val lower = name.lowercase()
-        return lower.startsWith(".") ||
-            lower.endsWith(".tmp") ||
-            lower.endsWith(".temp") ||
-            lower.endsWith(".part") ||
-            lower.endsWith(".crdownload") ||
-            lower.endsWith("~")
     }
 
     private fun copyToCache(fileUri: Uri, maxBytes: Long, result: MethodChannel.Result) {

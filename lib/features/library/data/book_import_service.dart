@@ -16,8 +16,6 @@ import '../../../core/formats/book_file_size_policy.dart';
 import '../../../core/formats/format_capability.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/app_file_storage.dart';
-import '../../../core/storage/external_book_file.dart';
-import '../../../core/storage/storage_bridge.dart';
 import '../../../src/rust/api/api/api.dart' as rust_api;
 import '../../reader/data/parsers/book_parser.dart';
 import '../../reader/data/parsers/format_detector.dart';
@@ -195,21 +193,6 @@ class BookImportService {
     Future<ImportResult> Function() import,
   ) {
     final key = _contentImportKey(ctx.contentHash, ctx.format, ctx.forcedEncoding);
-    return _coalesceByKey(_contentImportLocks, key, import);
-  }
-
-  Future<ImportResult> _coalesceExternalContentImport({
-    required String contentHash,
-    required BookFormat format,
-    required File cacheFile,
-    required Future<ImportResult> Function() import,
-  }) async {
-    final key = _contentImportKey(contentHash, format, null);
-    final activeImport = _contentImportLocks[key];
-    if (activeImport != null) {
-      await _tryDelete(cacheFile.path);
-      return activeImport;
-    }
     return _coalesceByKey(_contentImportLocks, key, import);
   }
 
@@ -493,8 +476,8 @@ class BookImportService {
                   ? const Value('manual')
                   : const Value.absent(),
               userForcedEncoding: Value(ctx.forcedEncoding),
-              storageMode: Value(ctx.storageMode ?? 'internal'),
-              externalUri: Value(ctx.externalUri),
+              storageMode: const Value('internal'),
+              externalUri: const Value(null),
             ),
           );
 
@@ -528,8 +511,8 @@ class BookImportService {
               contentHash: Value(ctx.contentHash),
               fileSize: Value(ctx.fileSize),
               filePath: Value(ctx.targetFile!.path),
-              storageMode: Value(ctx.storageMode ?? 'internal'),
-              externalUri: Value(ctx.externalUri),
+              storageMode: const Value('internal'),
+              externalUri: const Value(null),
             ),
           );
 
@@ -577,252 +560,6 @@ class BookImportService {
         name: 'Import',
         error: e,
       );
-    }
-  }
-
-  /// Import a book from an external SAF URI into the app library.
-  Future<ImportResult> importFromExternal(
-    ExternalBookFile external, {
-    required StorageBridge bridge,
-  }) async {
-    _logger.info('Import from external: ${external.name} (${external.extension})', name: 'Import');
-    final ext = external.extension.toLowerCase();
-    if (!importableExtensions.contains(ext)) {
-      return ImportResult.failure('Формат не поддерживается: .$ext');
-    }
-    final format = bookFormatForImportExtension(ext);
-    if (external.size > 0 && isBookFileTooLarge(format, external.size)) {
-      return ImportResult.failure(bookFileTooLargeMessage(format, external.size));
-    }
-
-    File? cacheFile;
-    try {
-      // SAF providers may report an unknown or stale size. Pass the same
-      // per-format policy to Android so it stops streaming before a too-large
-      // TXT (or any other format) consumes cache storage.
-      final cachedPath = await bridge.copyToCache(
-        external.uri,
-        maxBytes: maxReadableBookBytes(format),
-      );
-      if (cachedPath == null) {
-        return ImportResult.failure('Не удалось прочитать файл: ${external.name}');
-      }
-      final cachedFile = File(cachedPath);
-      cacheFile = cachedFile;
-      if (!await cachedFile.exists() || await cachedFile.length() == 0) {
-        await _tryDelete(cachedPath);
-        return ImportResult.failure('Файл пуст: ${external.name}');
-      }
-
-      final fileSize = await cachedFile.length();
-      if (isBookFileTooLarge(format, fileSize)) {
-        await _tryDelete(cachedPath);
-        return ImportResult.failure(bookFileTooLargeMessage(format, fileSize));
-      }
-
-      final contentHash = await _contentHash(cachedFile);
-      return await _coalesceExternalContentImport(
-        contentHash: contentHash,
-        format: format,
-        cacheFile: cachedFile,
-        import: () => _importCachedExternalBook(
-          external: external,
-          cacheFile: cachedFile,
-          format: format,
-          fileSize: fileSize,
-          contentHash: contentHash,
-        ),
-      );
-    } on Object catch (e) {
-      _logger.warning(
-        'External import failed for ${external.name}: $e',
-        name: 'Import',
-        error: e,
-      );
-      if (cacheFile != null) {
-        await _tryDelete(cacheFile.path);
-      }
-      return ImportResult.failure(_friendlyImportError(e));
-    }
-  }
-
-  Future<ImportResult> _importCachedExternalBook({
-    required ExternalBookFile external,
-    required File cacheFile,
-    required BookFormat format,
-    required int fileSize,
-    required String contentHash,
-  }) async {
-    final ext = external.extension.toLowerCase();
-    final bookId = contentHash;
-    var resolvedFormat = format;
-    var isKnownBook = false;
-    try {
-      final existing = await _findByHash(contentHash);
-      if (existing != null) {
-        isKnownBook = true;
-        final result = existing.deletedAt != null
-            ? await _restoreFromTrash(existing)
-            : await isBookFileMissing(existing)
-            ? null
-            : ImportResult.duplicate(existing.title, contentHash, existingBookId: existing.id);
-        if (result != null) {
-          await _tryDelete(cacheFile.path);
-          return result;
-        }
-      }
-
-      if (resolvedFormat.isDocumentOnly) {
-        final title = external.name.replaceAll(RegExp(r'\.[^.]+$'), '');
-        final targetFile = await _storage.bookFile(bookId, resolvedFormat);
-        await targetFile.parent.create(recursive: true);
-        await _moveCacheFileToStorage(cacheFile, targetFile);
-
-        await _database.transaction(() async {
-          await _database
-              .into(_database.savedBooks)
-              .insertOnConflictUpdate(
-                SavedBooksCompanion.insert(
-                  id: bookId,
-                  title: title,
-                  authorIds: const Value([]),
-                  description: Value(_documentDescription(resolvedFormat)),
-                  sourceUrl: Value(external.uri),
-                  contentHash: Value(contentHash),
-                  fileSize: Value(fileSize),
-                  filePath: Value(targetFile.path),
-                  storageMode: const Value('external'),
-                  externalUri: Value(external.uri),
-                ),
-              );
-
-          await _database
-              .into(_database.downloads)
-              .insertOnConflictUpdate(
-                DownloadsCompanion.insert(
-                  id: bookId,
-                  bookId: bookId,
-                  bookTitle: Value(title),
-                  format: resolvedFormat.name,
-                  sourceUrl: external.uri,
-                  targetPath: Value(targetFile.path),
-                  status: DownloadStatusDb.completed,
-                ),
-              );
-        });
-
-        return ImportResult.success(title);
-      }
-
-      final parser = _parserForExtension(ext) ?? (ext == 'zip' ? _parserFor(BookFormat.fb2) : null);
-      if (parser == null) {
-        return ImportResult.failure(_unsupportedReaderMessage(ext));
-      }
-
-      late final NormalizedBook book;
-      try {
-        book = await parser.parseFile(cacheFile.path);
-      } on ParserFailure catch (_) {
-        if (ext != 'zip') rethrow;
-        book = await _parserFor(BookFormat.cbz).parseFile(cacheFile.path);
-        resolvedFormat = BookFormat.cbz;
-      }
-
-      final extCoverBytes = _coverBytesForBook(book);
-
-      final targetFile = await _storage.bookFile(
-        bookId,
-        resolvedFormat,
-      );
-      await targetFile.parent.create(recursive: true);
-      await _moveCacheFileToStorage(cacheFile, targetFile);
-
-      final extAuthorIds = <String>[];
-      final extAuthorCompanions = <AuthorsCompanion>[];
-      for (final authorName in book.authors) {
-        final authorId = await generateAuthorId(authorName);
-        extAuthorIds.add(authorId);
-        extAuthorCompanions.add(AuthorsCompanion.insert(id: authorId, name: authorName));
-      }
-      await _database.batch((batch) {
-        batch.insertAllOnConflictUpdate(_database.authors, extAuthorCompanions);
-      });
-
-      await _database.transaction(() async {
-        await _database
-            .into(_database.savedBooks)
-            .insertOnConflictUpdate(
-              SavedBooksCompanion.insert(
-                id: bookId,
-                title: book.title,
-                authorIds: Value(extAuthorIds),
-                description: Value(book.description),
-                coverUrl: Value(_linkedCover(book.coverUrl)),
-                sourceUrl: Value(external.uri),
-                contentHash: Value(contentHash),
-                fileSize: Value(fileSize),
-                filePath: Value(targetFile.path),
-                storageMode: const Value('external'),
-                externalUri: Value(external.uri),
-              ),
-            );
-
-        await _database
-            .into(_database.downloads)
-            .insertOnConflictUpdate(
-              DownloadsCompanion.insert(
-                id: bookId,
-                bookId: bookId,
-                bookTitle: Value(book.title),
-                format: formatToDbString(resolvedFormat),
-                sourceUrl: external.uri,
-                targetPath: Value(targetFile.path),
-                status: DownloadStatusDb.completed,
-              ),
-            );
-      });
-
-      unawaited(() async {
-        try {
-          await _extractCoverBackground(bookId, targetFile.path, ext, coverBytes: extCoverBytes);
-        } on Object catch (e, st) {
-          _logger.warning('Cover extraction for $bookId: $e', name: 'Import', error: e, st: st);
-        }
-      }());
-
-      return ImportResult.success(book.title);
-    } on Object catch (e) {
-      _logger.warning(
-        'External import failed for ${external.name}: $e',
-        name: 'Import',
-        error: e,
-      );
-      await _tryDelete(cacheFile.path);
-      try {
-        final targetFile = await _storage.bookFile(bookId, resolvedFormat);
-        if (await targetFile.exists()) {
-          await targetFile.delete();
-        }
-        if (!isKnownBook) await _deletePartialImportRows(bookId);
-      } on Object catch (cleanupError) {
-        _logger.warning(
-          'External import cleanup failed for $bookId: $cleanupError',
-          name: 'Import',
-          error: cleanupError,
-        );
-      }
-      return ImportResult.failure(_friendlyImportError(e));
-    }
-  }
-
-  /// Moves an SAF cache file into the app directory, copying across volumes
-  /// when the platform rejects an atomic rename.
-  Future<void> _moveCacheFileToStorage(File cacheFile, File targetFile) async {
-    try {
-      await cacheFile.rename(targetFile.path);
-    } on FileSystemException {
-      await cacheFile.copy(targetFile.path);
-      await _tryDelete(cacheFile.path);
     }
   }
 
@@ -956,15 +693,6 @@ class BookImportService {
     });
   }
 
-  Future<void> _tryDelete(String path) async {
-    try {
-      final f = File(path);
-      if (await f.exists()) await f.delete();
-    } on Object catch (e) {
-      _logger.warning('Failed to delete file $path: $e', name: 'Import', error: e);
-    }
-  }
-
   Future<void> _extractCoverBackground(
     String bookId,
     String filePath,
@@ -1045,8 +773,6 @@ class _ImportCtx {
   final String? forcedEncoding;
   final BookFileInspectionResult? inspection;
   String? sourceUrl;
-  String? storageMode;
-  String? externalUri;
 
   late final String ext;
   late BookFormat format;

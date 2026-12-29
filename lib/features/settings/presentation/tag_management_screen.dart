@@ -25,6 +25,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
+            tooltip: 'Новый тег',
             onPressed: () => _showCreateTagDialog(context),
           ),
         ],
@@ -67,10 +68,12 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
                   children: [
                     IconButton(
                       icon: const Icon(Icons.edit, size: 20),
+                      tooltip: 'Переименовать тег',
                       onPressed: () => _showEditTagDialog(context, tag),
                     ),
                     IconButton(
                       icon: const Icon(Icons.delete, size: 20),
+                      tooltip: 'Удалить тег',
                       onPressed: () => _confirmDeleteTag(context, tag),
                     ),
                   ],

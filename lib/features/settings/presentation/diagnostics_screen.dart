@@ -241,7 +241,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.tonal(
-                        onPressed: () => _runDiagnostics(context, ref),
+                        onPressed: () => _runDiagnostics(),
                         child: const Text('Проверить'),
                       ),
                     ),
@@ -584,11 +584,12 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     unawaited(SmartDialog.showToast('Лог очищен'));
   }
 
-  Future<void> _runDiagnostics(BuildContext context, WidgetRef ref) async {
+  Future<void> _runDiagnostics() async {
     unawaited(SmartDialog.showToast('Проверка...'));
-    // Re-trigger by rebuilding - the FutureBuilder will re-run
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (!context.mounted) return;
+    final info = _gatherInfo(context, ref);
+    await info;
+    if (!mounted) return;
+    setState(() => _infoFuture = info);
     unawaited(SmartDialog.showToast('Проверка завершена'));
   }
 }

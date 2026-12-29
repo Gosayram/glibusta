@@ -34,6 +34,7 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
+            tooltip: 'Обновить',
             onPressed: () => ref.invalidate(storageInfoProvider),
           ),
         ],
