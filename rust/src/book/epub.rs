@@ -260,14 +260,21 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
             continue;
         };
 
-        let xhtml_text = decode_epub_xml(&xhtml_bytes, forced_encoding);
+        let mut xhtml_text = decode_epub_xml(&xhtml_bytes, forced_encoding);
         let css = extract_css(&xhtml_text);
         // CRT-1.14: extract @font-face declarations
         for (family, src) in extract_font_faces(&xhtml_text) {
             font_faces.entry(family).or_insert(src);
         }
-        let (mut blocks, next_block_index, page_breaks_in_file, mut ids) =
-            parse_xhtml_to_blocks(&xhtml_text, block_index, &css);
+        let mut parsed = parse_xhtml_to_blocks(&xhtml_text, block_index, &css);
+        // One lost tag must not cut the rest of the chapter.
+        if !parsed.4 {
+            if let Some(repaired) = crate::book::repair::repair_xml(&xhtml_text) {
+                parsed = parse_xhtml_to_blocks(&repaired, block_index, &css);
+                xhtml_text = repaired;
+            }
+        }
+        let (mut blocks, next_block_index, page_breaks_in_file, mut ids, _) = parsed;
         // RCE-7.5: collapse empty div/span — remove blocks with no visible content
         let is_renderable = |b: &ReaderBlock| {
             !b.text.trim().is_empty()
@@ -2006,8 +2013,15 @@ fn is_text_container(tag: &[u8]) -> bool {
     )
 }
 
-/// Blocks, next block index, page breaks, and ids with their block.
-type ParsedXhtml = (Vec<ReaderBlock>, i32, Vec<usize>, Vec<(String, usize)>);
+/// Blocks, next block index, page breaks, ids with their block, and whether
+/// the whole document was read.
+type ParsedXhtml = (
+    Vec<ReaderBlock>,
+    i32,
+    Vec<usize>,
+    Vec<(String, usize)>,
+    bool,
+);
 
 fn parse_xhtml_to_blocks(
     text: &str,
@@ -2026,6 +2040,7 @@ fn parse_xhtml_to_blocks(
     // Every id with the index of the block it is in, or that follows it.
     let mut ids: Vec<(String, usize)> = Vec::new();
     let mut current_text = String::new();
+    let mut complete = true;
     let mut in_body = false;
     let mut in_block = false; // inside p, h1-h6, blockquote
     let mut in_pre = false;
@@ -3073,7 +3088,10 @@ fn parse_xhtml_to_blocks(
                     span_text.push_str(&format!("[img:{}]", src));
                 }
             }
-            Err(_) => break,
+            Err(_) => {
+                complete = false;
+                break;
+            }
             _ => {}
         }
     }
@@ -3126,7 +3144,7 @@ fn parse_xhtml_to_blocks(
         apply_css_props(block, tag, None, css);
     }
 
-    (blocks, block_index, page_breaks, ids)
+    (blocks, block_index, page_breaks, ids, complete)
 }
 
 /// Collapse formatting whitespace in ordinary XHTML text nodes while retaining

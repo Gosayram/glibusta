@@ -724,6 +724,32 @@ fn test_epub_ignores_utf8_bom_in_content_document() {
 }
 
 #[test]
+fn test_epub_reads_the_chapter_after_a_lost_tag() {
+    for (chapter, expected) in [
+        (
+            "<html><body><p id=\"a\">One<br>line</p><p>Two</p></body></html>",
+            vec!["One\nline", "Two"],
+        ),
+        (
+            "<html><body><p><i>One</p><h2>Two</h2><p>1 < 2</p></body></html>",
+            vec!["One", "Two", "1 < 2"],
+        ),
+    ] {
+        let book = glibusta_core::book::epub::parse_epub(
+            &create_epub_with_opf_and_chapter(true, MINIMAL_EPUB_OPF, chapter.as_bytes()),
+            None,
+        )
+        .expect("a lost tag must not hide the book");
+        let texts: Vec<&str> = book.chapters[0]
+            .blocks
+            .iter()
+            .map(|block| block.text.as_str())
+            .collect();
+        assert_eq!(texts, expected);
+    }
+}
+
+#[test]
 fn test_epub_preserves_numeric_entities_and_unicode_scalars() {
     let chapter = b"<html><body><p>&#x0100; and \xC4\x80.</p></body></html>";
     let book = glibusta_core::book::epub::parse_epub(
