@@ -313,7 +313,9 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                         || bytes[i + 1..].starts_with(b"\\stylesheet")
                         || bytes[i + 1..].starts_with(b"\\info")
                         || is_rtf_header_or_footer_destination(&bytes[i + 1..])
-                        || bytes[i + 1..].starts_with(b"\\*"))
+                        || (bytes[i + 1..].starts_with(b"\\*")
+                            // The picture itself; a copy for old programs goes after it.
+                            && !bytes[i + 1..].starts_with(b"\\*\\shppict")))
                 {
                     skip_group = true;
                     skip_depth = brace_depth;
@@ -994,6 +996,15 @@ fn is_rtf_header_or_footer_destination(group: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_rtf;
+
+    #[test]
+    fn shows_a_picture_saved_by_word_once() {
+        let rtf = br"{\rtf1 before{\*\shppict{\pict{\*\picprop\shplid1}\pngblip 89504e47}}{\nonshppict{\pict\wmetafile8 0100}}after\par}";
+        let blocks = parse_rtf(rtf, None).unwrap().chapters.remove(0).blocks;
+        let texts: Vec<_> = blocks.iter().map(|block| block.text.as_str()).collect();
+        assert_eq!(texts, ["before", "", "after"]);
+        assert!(blocks[1].image_url.is_some());
+    }
 
     #[test]
     fn a_file_that_ends_inside_a_character_does_not_panic() {
