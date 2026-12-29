@@ -34,6 +34,7 @@ import '../data/reader_colors.dart';
 import '../data/reading_info_formatter.dart';
 import '../data/reading_info_model.dart';
 import '../domain/reader.dart';
+import 'block_selection.dart';
 import 'color_preset_provider.dart';
 import 'karaoke_overlay.dart';
 import 'reader_chrome.dart';
@@ -123,6 +124,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   String? _verticalGestureFeedback;
   Timer? _verticalGestureFeedbackTimer;
   String? _selectedText;
+  SelectionPlace? _selectionPlace;
   int _batteryLevel = -1;
   bool _isFinishAnnounced = false;
   List<ColorPreset>? _cachedPresetList;
@@ -433,6 +435,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (size != null && event is PointerUpEvent) {
       ref.read(readerSettingsProvider.notifier).updateFontSize(size);
     }
+    // Flutter says nothing when the same word is selected in another place.
+    if (_selectedText == null) return;
+    scheduleMicrotask(() {
+      if (!mounted || _selectedText == null) return;
+      final place = BlockSelection.startIn(context);
+      if (place != null && place != _selectionPlace) setState(() => _selectionPlace = place);
+    });
   }
 
   void _handleLinkTap(String href, ReaderState readerState) {
@@ -898,12 +907,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // The camera cutout takes space even when the system bars are hidden.
     final insets = MediaQuery.paddingOf(context);
     final position = readerState.currentPosition;
+    final selectionChapter = _selectionPlace?.chapter ?? position.chapterIndex;
+    final selectionOffset = _selectionPlace?.offset ?? 0;
     final selection = _selectedText == null
         ? const <SelectionPart>[]
         : ReaderContentHelper.locateSelection(
-            readerState.loadedChapters[position.chapterIndex]?.blocks ?? const [],
-            position.paragraphIndex,
+            readerState.loadedChapters[selectionChapter]?.blocks ?? const [],
+            _selectionPlace?.block ?? position.paragraphIndex,
             _selectedText!,
+            near: selectionOffset,
           );
     return Stack(
       children: [
@@ -1286,7 +1298,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             right: 24,
             child: ReaderSelectionToolbar(
               bookId: widget.bookId,
-              chapterIndex: readerState.currentPosition.chapterIndex,
+              chapterIndex: selectionChapter,
               paragraphIndex:
                   selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
               parts: selection,
@@ -1302,9 +1314,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               highlightMode: readerState.highlightMode,
               onSetHighlightStart: () {
                 _ctrl.setMultiHighlightStart(
-                  readerState.currentPosition.chapterIndex,
+                  selectionChapter,
                   selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
                   _selectedText ?? '',
+                  near: selectionOffset,
                 );
                 setState(() => _selectedText = null);
               },
@@ -1312,10 +1325,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 unawaited(
                   _ctrl.finishMultiHighlight(
                     bookId: widget.bookId,
-                    endChapterIndex: readerState.currentPosition.chapterIndex,
+                    endChapterIndex: selectionChapter,
                     endParagraphIndex:
                         selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
                     endSelectedText: _selectedText ?? '',
+                    endNear: selectionOffset,
                   ),
                 );
                 setState(() => _selectedText = null);
@@ -1381,11 +1395,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       onSelectionChanged: (selectedContent) {
         // Back to the text of the book, see ReaderChapter.withoutHyphenation.
         final selectedText = selectedContent?.plainText.replaceAll('\u2060', '\u00AD');
-        if (!mounted || selectedText == _selectedText) return;
+        if (!mounted) return;
+        final place = BlockSelection.startIn(this.context);
+        if (selectedText == _selectedText && place == _selectionPlace) return;
         // A sheet opened from the toolbar takes the focus and Flutter drops the
         // selection, but the sheet still needs the text.
         if (!(ModalRoute.of(this.context)?.isCurrent ?? true)) return;
-        setState(() => _selectedText = selectedText?.isNotEmpty == true ? selectedText : null);
+        setState(() {
+          _selectedText = selectedText?.isNotEmpty == true ? selectedText : null;
+          _selectionPlace = place;
+        });
       },
       // ReaderSelectionToolbar at the bottom has the actions; a menu here would cover the text.
       contextMenuBuilder: (_, _) => const SizedBox.shrink(),

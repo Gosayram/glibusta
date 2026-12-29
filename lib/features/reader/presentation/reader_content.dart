@@ -20,6 +20,7 @@ import '../data/parsers/normalized_book.dart';
 import '../data/parsers/quiz_parser.dart';
 import '../data/reader_colors.dart';
 import '../domain/reader.dart';
+import 'block_selection.dart';
 import 'fillable_field_widget.dart';
 import 'highlighted_text.dart';
 import 'image_size.dart';
@@ -2532,23 +2533,27 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     final baseAlign = _resolveTextAlign(settings.textAlign);
     switch (row.item) {
       case _BlockRenderItem(:final blockIndex, :final block):
-        return _buildReaderBlock(
-          context,
-          ctx,
-          block,
-          settings.textAlign == ReaderTextAlign.asInBook
-              ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
-              : baseAlign,
-          blockHighlights: widget.chapterHighlights[chapterIndex]
-              ?.where((h) => h.blockIndex == blockIndex)
-              .toList(),
-          chapterImages: _chapterImagesCache.putIfAbsent(
-            chapterIndex,
-            () => [
-              for (final b in chapter.blocks)
-                if (b.type == BlockType.image && b.imageUrl != null && b.imageUrl!.isNotEmpty)
-                  b.imageUrl!,
-            ],
+        return BlockSelection(
+          chapter: chapterIndex,
+          block: blockIndex,
+          child: _buildReaderBlock(
+            context,
+            ctx,
+            block,
+            settings.textAlign == ReaderTextAlign.asInBook
+                ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
+                : baseAlign,
+            blockHighlights: widget.chapterHighlights[chapterIndex]
+                ?.where((h) => h.blockIndex == blockIndex)
+                .toList(),
+            chapterImages: _chapterImagesCache.putIfAbsent(
+              chapterIndex,
+              () => [
+                for (final b in chapter.blocks)
+                  if (b.type == BlockType.image && b.imageUrl != null && b.imageUrl!.isNotEmpty)
+                    b.imageUrl!,
+              ],
+            ),
           ),
         );
       case _QuizRenderItem(:final blocks, :final startIndex):
@@ -2778,14 +2783,18 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
                 child: SingleChildScrollView(
                   // The others give no notice of a pull past the edge.
                   physics: const ClampingScrollPhysics(),
-                  child: _buildReaderBlock(
-                    context,
-                    readerCtx,
-                    block,
-                    block.textAlign ?? TextAlign.center,
-                    blockHighlights: widget.chapterHighlights?[chapterIndex]
-                        ?.where((h) => h.blockIndex == blockIndex)
-                        .toList(),
+                  child: BlockSelection(
+                    chapter: chapterIndex,
+                    block: blockIndex,
+                    child: _buildReaderBlock(
+                      context,
+                      readerCtx,
+                      block,
+                      block.textAlign ?? TextAlign.center,
+                      blockHighlights: widget.chapterHighlights?[chapterIndex]
+                          ?.where((h) => h.blockIndex == blockIndex)
+                          .toList(),
+                    ),
                   ),
                 ),
               ),
@@ -3830,14 +3839,18 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         }
       }
       content.add(
-        _buildReaderBlock(
-          context,
-          ctx,
-          block,
-          isAsInBook
-              ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
-              : baseAlign,
-          blockHighlights: chapterHighlights?.where((h) => h.blockIndex == i).toList(),
+        BlockSelection(
+          chapter: page.chapterIndex,
+          block: i,
+          child: _buildReaderBlock(
+            context,
+            ctx,
+            block,
+            isAsInBook
+                ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
+                : baseAlign,
+            blockHighlights: chapterHighlights?.where((h) => h.blockIndex == i).toList(),
+          ),
         ),
       );
     }

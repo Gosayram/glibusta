@@ -153,17 +153,27 @@ final class ReaderContentHelper {
   int computeTotalWords(Map<int, ReaderChapter> chapters) => countWords(chapters.values);
 
   /// Finds where [selected] text lies in [blocks]: one part per paragraph.
-  /// The search starts at [from], the paragraph at the top of the page.
+  /// The search starts at [from], where the text nearest to [near] wins.
   static List<SelectionPart> locateSelection(
     List<ReaderBlock> blocks,
     int from,
-    String selected,
-  ) {
+    String selected, {
+    int near = 0,
+  }) {
     final text = selected.trim();
     if (text.isEmpty) return const [];
     for (var i = from < 0 ? 0 : from; i < blocks.length; i++) {
       final first = blocks[i].text;
-      final whole = first.indexOf(text);
+      var whole = first.indexOf(text);
+      if (i == from) {
+        for (
+          var next = whole;
+          next >= 0 && (next - near).abs() <= (whole - near).abs();
+          next = first.indexOf(text, next + 1)
+        ) {
+          whole = next;
+        }
+      }
       if (whole >= 0) return [(block: i, start: whole, text: text)];
 
       // The selection may go on into the next paragraphs.

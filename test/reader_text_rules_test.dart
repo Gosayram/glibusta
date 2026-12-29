@@ -57,6 +57,15 @@ void main() {
       }
     });
 
+    test('takes the repeated word under the finger, not the first one', () {
+      final repeated = [const ReaderBlock(text: 'он и он и он', index: 0)];
+      for (final (near, start) in [(0, 0), (6, 5), (12, 10)]) {
+        expect(ReaderContentHelper.locateSelection(repeated, 0, 'он', near: near), [
+          (block: 0, start: start, text: 'он'),
+        ]);
+      }
+    });
+
     test('unknown text gives nothing', () {
       expect(ReaderContentHelper.locateSelection(blocks, 0, 'Он ушёл'), isEmpty);
     });

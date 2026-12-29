@@ -1777,11 +1777,16 @@ final class ReaderController {
     );
   }
 
+  /// Tells equal words of the first paragraph apart.
+  int _multiHighlightNear = 0;
+
   void setMultiHighlightStart(
     int chapterIndex,
     int paragraphIndex,
-    String selectedText,
-  ) {
+    String selectedText, {
+    int near = 0,
+  }) {
+    _multiHighlightNear = near;
     _updateState(
       _state.copyWith(
         highlightMode: HighlightSelectionMode.startSet,
@@ -1806,6 +1811,7 @@ final class ReaderController {
     required int endChapterIndex,
     required int endParagraphIndex,
     required String endSelectedText,
+    int endNear = 0,
   }) async {
     final startChapter = _state.multiHighlightStartChapter;
     final startParagraph = _state.multiHighlightStartParagraph;
@@ -1816,9 +1822,19 @@ final class ReaderController {
     try {
       final blocks = _state.loadedChapters[startChapter]?.blocks ?? const [];
       final ends = [
-        ...ReaderContentHelper.locateSelection(blocks, startParagraph, startText),
+        ...ReaderContentHelper.locateSelection(
+          blocks,
+          startParagraph,
+          startText,
+          near: _multiHighlightNear,
+        ),
         if (endChapterIndex == startChapter)
-          ...ReaderContentHelper.locateSelection(blocks, endParagraphIndex, endSelectedText),
+          ...ReaderContentHelper.locateSelection(
+            blocks,
+            endParagraphIndex,
+            endSelectedText,
+            near: endNear,
+          ),
       ]..sort((a, b) => a.block != b.block ? a.block - b.block : a.start - b.start);
       if (ends.length > 1) {
         final (first, last) = (ends.first, ends.last);
