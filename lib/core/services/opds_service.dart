@@ -488,7 +488,14 @@ class OpdsService {
 final opdsCatalogsProvider = Provider<List<LibraryLink>>((ref) {
   final baseUrl = ref.watch(appSettingsControllerProvider.select((s) => s.baseUrl));
   return [
-    LibraryLink(name: 'Флибуста', url: Uri.parse(baseUrl).resolve('/opds').toString()),
+    LibraryLink(
+      name: 'Флибуста',
+      url: Uri.parse(baseUrl).resolve('/opds').toString(),
+      // The site reads `searchTerm`; its mirror announces that too, but reads `q`.
+      searchTemplate:
+          '${Uri.parse(baseUrl).resolve('/opds/search')}'
+          '?searchType=books&searchTerm={searchTerms}&q={searchTerms}',
+    ),
     ...parseLibraryLinks(dotenv.get('OPDS_CATALOGS', fallback: '')),
   ];
 });
