@@ -17,6 +17,7 @@ final class ReaderContentHelper {
   final BookOpenService _service;
   final String _bookId;
   final AppLogger _logger;
+  var _isRepaired = false;
 
   Future<NormalizedBookMetadata> loadMetadata({void Function(String)? onCacheMode}) async {
     final cached = await _service.getCachedMetadata(_bookId);
@@ -67,6 +68,14 @@ final class ReaderContentHelper {
     final results = await Future.wait(
       toLoad.map((idx) => _service.loadChapter(_bookId, idx)),
     );
+    if (results.contains(null) && !_isRepaired) {
+      // Reading all chapters finds a damaged cache and fills it again.
+      _isRepaired = true;
+      await _service.openBookWithCache(_bookId);
+      for (var i = 0; i < toLoad.length; i++) {
+        results[i] ??= await _service.loadChapter(_bookId, toLoad[i]);
+      }
+    }
     for (var i = 0; i < toLoad.length; i++) {
       final chapter = results[i];
       if (chapter != null) {

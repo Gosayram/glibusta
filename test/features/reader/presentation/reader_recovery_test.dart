@@ -9,6 +9,7 @@ import 'package:glibusta/features/library/domain/book_file_repository.dart';
 import 'package:glibusta/features/reader/data/book_open_service.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/features/reader/domain/reader.dart';
+import 'package:glibusta/features/reader/presentation/reader_content_helper.dart';
 import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_progress_helper.dart';
 import 'package:glibusta/features/reader/presentation/reader_providers.dart';
@@ -45,6 +46,23 @@ class _RecoveryBookOpenService extends BookOpenService {
         (i) => ReaderBlock(index: i, text: 'Block $i in chapter $index'),
       ),
     );
+  }
+}
+
+/// The file of one chapter is damaged until the book is parsed again.
+class _DamagedCacheService extends _RecoveryBookOpenService {
+  _DamagedCacheService(super.database);
+
+  int opened = 0;
+
+  @override
+  Future<ReaderChapter?> loadChapter(String bookId, int index) async =>
+      index == 1 && opened == 0 ? null : super.loadChapter(bookId, index);
+
+  @override
+  Future<NormalizedBook> openBookWithCache(String bookId, {bool loadChapters = true}) async {
+    opened++;
+    return const NormalizedBook(id: 'b', title: 'Book', authors: []);
   }
 }
 
@@ -93,6 +111,18 @@ void main() {
   }
 
   group('RECOVERY-001: force-stop position recovery', () {
+    test('a damaged chapter is parsed again once', () async {
+      final service = _DamagedCacheService(db);
+      final loaded = await ReaderContentHelper(
+        service,
+        'b',
+        AppLogger(),
+      ).ensureChaptersLoaded(0, const {}, chapterCount: 10);
+
+      expect(loaded.keys, [0, 1, 2]);
+      expect(service.opened, 1);
+    });
+
     testWidgets('dispose persists position to database', (tester) async {
       final service = _RecoveryBookOpenService(db);
       final ctrl = await createController(tester, 'recovery-book', bookOpenService: service);
