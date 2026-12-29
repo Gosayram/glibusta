@@ -2713,17 +2713,18 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   static const int _maxCachedChapters = 30;
   // ARC-11.2: block height cache — avoid recomputing _measureTextHeight
   final Map<int, double> _heightCache = {};
-  bool _isRepaginating = false;
-  int _repaginationGeneration = 0;
 
   // Loaded chapters that can be split into pages without freezing the screen.
-  // A long one counts as still loading until its paragraphs are measured.
+  // The others count as still loading until their paragraphs are measured.
   Map<int, ReaderChapter> _readyChapters = const {};
-  final _isMeasured = Expando<bool>();
+  var _isMeasured = Expando<bool>();
   bool _isMeasuring = false;
 
-  /// About 30 ms of text layout on a phone.
-  static const int _lettersMeasuredAtOnce = 60000;
+  // What the measured heights depend on: they are measured again when it changes.
+  String? _measuredFor;
+
+  /// About 10 ms of text layout on a phone.
+  static const int _lettersMeasuredAtOnce = 10000;
   StreamSubscription<int>? _pageTurnsSub;
 
   // What the reader sees now. Page numbers shift when chapters get loaded, so
@@ -2749,38 +2750,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     if (widget.loadedChapters != oldWidget.loadedChapters) {
       _cacheKey = null;
       _cachedPages = const [];
-    }
-    // MD-2.3: clear per-chapter cache when settings affect layout
-    if (widget.settings.fontSize != oldWidget.settings.fontSize ||
-        widget.settings.lineHeight != oldWidget.settings.lineHeight ||
-        widget.settings.margin != oldWidget.settings.margin ||
-        widget.settings.separateMargins != oldWidget.settings.separateMargins ||
-        widget.settings.marginTop != oldWidget.settings.marginTop ||
-        widget.settings.marginBottom != oldWidget.settings.marginBottom ||
-        widget.settings.marginLeft != oldWidget.settings.marginLeft ||
-        widget.settings.marginRight != oldWidget.settings.marginRight ||
-        widget.settings.font != oldWidget.settings.font ||
-        widget.settings.paragraphSpacing != oldWidget.settings.paragraphSpacing ||
-        widget.settings.hyphenation != oldWidget.settings.hyphenation ||
-        widget.settings.textAlign != oldWidget.settings.textAlign ||
-        widget.settings.paragraphIndentMode != oldWidget.settings.paragraphIndentMode ||
-        widget.settings.paragraphFirstLineIndent != oldWidget.settings.paragraphFirstLineIndent ||
-        widget.settings.ignoreBookIndent != oldWidget.settings.ignoreBookIndent ||
-        widget.settings.letterSpacing != oldWidget.settings.letterSpacing ||
-        widget.settings.wordSpacing != oldWidget.settings.wordSpacing ||
-        widget.settings.fontWeightDelta != oldWidget.settings.fontWeightDelta ||
-        widget.settings.textDirection != oldWidget.settings.textDirection ||
-        widget.settings.showImages != oldWidget.settings.showImages ||
-        widget.settings.imageWidth != oldWidget.settings.imageWidth ||
-        widget.settings.customCss != oldWidget.settings.customCss) {
-      _chapterPageCache.clear();
-      _cacheKey = null;
-      _heightCache.clear();
-      _repaginationGeneration++;
-      _isRepaginating = true;
-      unawaited(
-        _scheduleBackgroundRepagination(_repaginationGeneration, MediaQuery.textScalerOf(context)),
-      );
     }
     if (widget.initialPage != oldWidget.initialPage ||
         widget.initialParagraph != oldWidget.initialParagraph) {
@@ -2811,26 +2780,53 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         );
   }
 
+  int _shownPage() {
+    var target = _pageForSemanticPosition(
+      chapterIndex: _shownChapter,
+      paragraphIndex: _shownParagraph,
+      useTwoPageLayout: _twoPageLayout,
+    );
+    for (var i = _twoPageLayout ? 0 : _shownPart; i > 0 && target + 1 < _pages.length; i--) {
+      final next = _pages[target + 1];
+      if (next.chapterIndex != _shownChapter || !next.contains(_shownParagraph)) break;
+      target++;
+    }
+    return target;
+  }
+
   void _showPositionAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed || !_pageController.hasClients || _pages.isEmpty) return;
-      var target = _pageForSemanticPosition(
-        chapterIndex: _shownChapter,
-        paragraphIndex: _shownParagraph,
-        useTwoPageLayout: _twoPageLayout,
-      );
-      for (var i = _twoPageLayout ? 0 : _shownPart; i > 0 && target + 1 < _pages.length; i--) {
-        final next = _pages[target + 1];
-        if (next.chapterIndex != _shownChapter || !next.contains(_shownParagraph)) break;
-        target++;
-      }
+      final target = _shownPage();
       // No animation: it would report every page on the way as the current one.
       if (target != _currentPage) _pageController.jumpToPage(target);
     });
   }
 
+  /// Keeps the text on the screen when the pages were split anew: a jump after the
+  /// frame would show another page for a moment.
+  void _keepPosition() {
+    final position = _pageController.hasClients ? _pageController.position : null;
+    if (position == null ||
+        !position.hasPixels ||
+        !position.hasViewportDimension ||
+        position.isScrollingNotifier.value) {
+      _showPositionAfterFrame();
+      return;
+    }
+    final target = _shownPage();
+    if (target == _currentPage) return;
+    position.correctPixels(target * position.viewportDimension);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Tells the PageView which page it shows now.
+      if (!_disposed && _pageController.hasClients) {
+        _pageController.position.didUpdateScrollPositionBy(0);
+      }
+    });
+  }
+
   void _turnPage(int step) {
-    if (!_pageController.hasClients || _pages.isEmpty) return;
+    if (!_pageController.hasClients || _pages.isEmpty || _isPreview) return;
     final pageCount = _twoPageLayout ? (_pages.length + 1) ~/ 2 : _pages.length;
     final target = (_currentPage + step).clamp(0, pageCount - 1);
     if (widget.settings.pageTurnAnimation == PageTurnAnimation.none ||
@@ -2902,56 +2898,83 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     super.dispose();
   }
 
-  void _updateReadyChapters(double contentWidth, TextScaler textScaler) {
+  void _updateReadyChapters(
+    double availableHeight,
+    double contentWidth,
+    TextScaler textScaler,
+    String layoutKey,
+  ) {
+    if (layoutKey != _measuredFor) {
+      _measuredFor = layoutKey;
+      _isMeasured = Expando<bool>();
+      _heightCache.clear();
+      _chapterPageCache.clear();
+    }
+    // The chapter on the screen first, then its neighbours.
     final waiting = [
-      for (final MapEntry(key: index, value: chapter) in widget.loadedChapters.entries)
-        if (!(_isMeasured[chapter] ??=
-            chapter.blocks.fold(0, (sum, block) => sum + block.text.length) <=
-                _lettersMeasuredAtOnce ||
-            _chapterPageCache.keys.any((key) => key.startsWith('${index}_'))))
-          index,
-    ];
+      for (final index in widget.loadedChapters.keys)
+        if (_isMeasured[widget.loadedChapters[index]!] != true) index,
+    ]..sort((a, b) => (a - _shownChapter).abs().compareTo((b - _shownChapter).abs()));
+    var letters = 0;
+    while (waiting.isNotEmpty) {
+      final chapter = widget.loadedChapters[waiting.first]!;
+      letters += chapter.blocks.fold(0, (sum, block) => sum + block.text.length);
+      if (letters > _lettersMeasuredAtOnce) break;
+      _isMeasured[chapter] = true;
+      waiting.removeAt(0);
+    }
     if (waiting.isEmpty) {
       _readyChapters = widget.loadedChapters;
       return;
     }
     _readyChapters = {...widget.loadedChapters}..removeWhere((index, _) => waiting.contains(index));
-    if (_isMeasuring) return;
-    final next = waiting.reduce(
-      (a, b) => (a - _shownChapter).abs() <= (b - _shownChapter).abs() ? a : b,
-    );
-    unawaited(_measureLongChapter(next, widget.loadedChapters[next]!, contentWidth, textScaler));
+    if (!_isMeasuring) {
+      final chapters = [for (final index in waiting) widget.loadedChapters[index]!];
+      unawaited(_measureChapters(chapters, availableHeight, contentWidth, textScaler));
+    }
   }
 
-  /// Fills [_heightCache] in short steps, so that frames are drawn in between.
-  Future<void> _measureLongChapter(
-    int index,
-    ReaderChapter chapter,
+  /// Splits chapters into pages in short steps, so that frames are drawn in between.
+  Future<void> _measureChapters(
+    List<ReaderChapter> chapters,
+    double availableHeight,
     double contentWidth,
     TextScaler textScaler,
   ) async {
     _isMeasuring = true;
-    final generation = _repaginationGeneration;
     final settings = widget.settings;
+    final measuredFor = _measuredFor;
     final step = Stopwatch();
-    for (final block in chapter.blocks) {
-      if (!step.isRunning || step.elapsedMilliseconds >= 8) {
-        await Future<void>.delayed(Duration.zero);
-        if (_disposed) return;
-        // Heights for the old settings are of no use.
-        if (generation != _repaginationGeneration) break;
-        step
-          ..reset()
-          ..start();
+    measuring:
+    for (final chapter in chapters) {
+      for (final block in chapter.blocks) {
+        if (!step.isRunning || step.elapsedMilliseconds >= 8) {
+          await Future<void>.delayed(Duration.zero);
+          if (_disposed) return;
+          // Heights for the old layout are of no use.
+          if (measuredFor != _measuredFor) break measuring;
+          step
+            ..reset()
+            ..start();
+        }
+        _currentChapterForCss = chapter.index;
+        _heightCache.putIfAbsent(
+          _blockHeightCacheKey(block, settings, contentWidth, textScaler),
+          () => _estimateBlockHeight(block, settings, contentWidth, textScaler),
+        );
       }
-      _currentChapterForCss = index;
-      _heightCache.putIfAbsent(
-        _blockHeightCacheKey(block, settings, contentWidth, textScaler),
-        () => _estimateBlockHeight(block, settings, contentWidth, textScaler),
+      _paginateSingleChapter(
+        chapter.index,
+        availableHeight,
+        contentWidth,
+        textScaler,
+        measured: chapter,
       );
+      _isMeasured[chapter] = true;
+      // The neighbours are added together: each time all pages are put in a new order.
+      if (chapter.index == _shownChapter && mounted) setState(() {});
     }
     _isMeasuring = false;
-    _isMeasured[chapter] = true;
     if (mounted) setState(() {});
   }
 
@@ -2960,17 +2983,24 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     int chIdx,
     double availableHeight,
     double contentWidth,
-    String settingsKey,
-    TextScaler textScaler,
-  ) {
+    TextScaler textScaler, {
+    ReaderChapter? measured,
+  }) {
     _currentChapterForCss = chIdx;
-    final cacheKey = '${chIdx}_$settingsKey';
+    // The cache is emptied when anything but the height changes.
+    final cacheKey = '${chIdx}_${availableHeight.toStringAsFixed(1)}';
     final cached = _chapterPageCache[cacheKey];
     if (cached != null) return cached;
 
     final settings = widget.settings;
-    final chapter = _readyChapters[chIdx];
+    final chapter = measured ?? _readyChapters[chIdx];
 
+    if (chapter == null && chIdx == _shownChapter && _shownParagraph >= 0) {
+      final loaded = widget.loadedChapters[chIdx];
+      if (loaded != null && _shownParagraph < loaded.blocks.length) {
+        return [_previewPage(loaded, availableHeight, contentWidth, textScaler)];
+      }
+    }
     if (chapter == null || chapter.blocks.isEmpty) {
       // Not cached: the chapter may still be loading.
       return [_PageContent(chapterIndex: chIdx, blockStart: 0, blockEnd: 0)];
@@ -3063,6 +3093,32 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     _trimChapterCache();
     return parts;
   }
+
+  /// The text from the shown paragraph on, while its chapter is being measured.
+  _PageContent _previewPage(
+    ReaderChapter chapter,
+    double availableHeight,
+    double contentWidth,
+    TextScaler textScaler,
+  ) {
+    var end = _shownParagraph;
+    var height = 0.0;
+    while (end < chapter.blocks.length) {
+      final block = chapter.blocks[end];
+      height += _heightCache.putIfAbsent(
+        _blockHeightCacheKey(block, widget.settings, contentWidth, textScaler),
+        () => _estimateBlockHeight(block, widget.settings, contentWidth, textScaler),
+      );
+      if (height > availableHeight && end > _shownParagraph) break;
+      end++;
+    }
+    return _PageContent(chapterIndex: chapter.index, blockStart: _shownParagraph, blockEnd: end);
+  }
+
+  /// The next page is not known yet: turning would skip the rest of the chapter.
+  bool get _isPreview =>
+      !_readyChapters.containsKey(_shownChapter) &&
+      widget.loadedChapters.containsKey(_shownChapter);
 
   double _measureTitleHeight(String title, ReaderSettings s, double width, TextScaler textScaler) {
     final style = _getReaderStyle(s);
@@ -3190,72 +3246,12 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     }
   }
 
-  static const int _backgroundBatchSize = 5;
-
-  Future<void> _scheduleBackgroundRepagination(int generation, TextScaler textScaler) async {
-    final chKey = _currentSettingsKey(textScaler);
-    final totalChapters = widget.metadata.chapterCount;
-    final currentChapter = widget.initialPage.clamp(0, totalChapters - 1);
-
-    _paginateSingleChapter(
-      currentChapter,
-      _lastAvailableHeight,
-      _lastContentWidth,
-      chKey,
-      textScaler,
-    );
-
-    for (var start = 0; start < totalChapters; start += _backgroundBatchSize) {
-      await Future<void>.delayed(Duration.zero);
-      if (_disposed || generation != _repaginationGeneration) return;
-      final end = (start + _backgroundBatchSize).clamp(0, totalChapters);
-      for (var i = start; i < end; i++) {
-        if (i == currentChapter) continue;
-        _paginateSingleChapter(i, _lastAvailableHeight, _lastContentWidth, chKey, textScaler);
-      }
-    }
-
-    if (_disposed || generation != _repaginationGeneration) return;
-    _isRepaginating = false;
-    _cacheKey = null;
-    _heightCache.clear();
-    if (mounted) setState(() {});
-  }
-
-  String _currentSettingsKey(TextScaler textScaler) {
-    final s = widget.settings;
-    return '${s.fontSize}_${s.lineHeight}_${s.margin}_'
-        '${s.paragraphSpacing}_${s.letterSpacing}_${s.paragraphFirstLineIndent}_'
-        '${s.font}_${s.hyphenation}_${s.textAlign.name}_'
-        '${s.paragraphIndentMode.name}_${s.ignoreBookIndent}_'
-        '${s.wordSpacing}_${s.fontWeightDelta}_${s.textDirection.name}_'
-        '${s.customCss}_${s.showImages}_${s.imageWidth}_'
-        '${_lastAvailableHeight.toStringAsFixed(1)}_${_lastContentWidth.toStringAsFixed(1)}_'
-        '$textScaler';
-  }
-
-  double _lastAvailableHeight = 1.0;
-  double _lastContentWidth = 1.0;
-
   List<_PageContent> _paginateContent(
     double availableHeight,
     double contentWidth,
     TextScaler textScaler,
   ) {
-    final settings = widget.settings;
     final pages = <_PageContent>[];
-
-    // MD-2.3: per-chapter settings key for cache
-    final chKey =
-        '${settings.fontSize}_${settings.lineHeight}_${settings.margin}_'
-        '${settings.paragraphSpacing}_${settings.letterSpacing}_${settings.paragraphFirstLineIndent}_'
-        '${settings.font}_${settings.hyphenation}_${settings.textAlign.name}_'
-        '${settings.paragraphIndentMode.name}_${settings.ignoreBookIndent}_'
-        '${settings.wordSpacing}_${settings.fontWeightDelta}_${settings.textDirection.name}_'
-        '${settings.customCss}_${settings.showImages}_${settings.imageWidth}_'
-        '${availableHeight.toStringAsFixed(1)}_${contentWidth.toStringAsFixed(1)}_'
-        '$textScaler';
-
     final hasCover = widget.metadata.coverUrl != null && widget.metadata.coverUrl!.isNotEmpty;
     if (hasCover) {
       pages.add(const _PageContent(chapterIndex: 0, blockStart: 0, blockEnd: 0, isCover: true));
@@ -3263,14 +3259,10 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
 
     // MD-2.3: use per-chapter cache for each chapter
     for (int chIdx = 0; chIdx < widget.metadata.chapterCount; chIdx++) {
-      final cacheKey = '${chIdx}_$chKey';
-      final isCached = _chapterPageCache.containsKey(cacheKey);
-      if (_isRepaginating && !isCached) continue;
       final chapterPages = _paginateSingleChapter(
         chIdx,
         availableHeight,
         contentWidth,
-        chKey,
         textScaler,
       );
       for (final p in chapterPages) {
@@ -3282,7 +3274,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             isCover: p.isCover,
             top: p.top,
             height: p.height,
-            showChapterTitle: identical(p, chapterPages.first),
+            showChapterTitle: p.blockStart == 0 && identical(p, chapterPages.first),
           ),
         );
       }
@@ -3532,7 +3524,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       );
     }
 
-    final chapter = _readyChapters[page.chapterIndex];
+    final chapter =
+        _readyChapters[page.chapterIndex] ??
+        (page.blockEnd > 0 ? widget.loadedChapters[page.chapterIndex] : null);
     final baseAlign = _resolveTextAlign(settings.textAlign);
     final isAsInBook = settings.textAlign == ReaderTextAlign.asInBook;
     final chapterHighlights = widget.chapterHighlights[page.chapterIndex];
@@ -3711,8 +3705,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final contentWidth = constraints.maxWidth - layoutMargin.horizontal;
         final safeAvailableHeight = availableHeight > 1.0 ? availableHeight : 1.0;
         final safeContentWidth = contentWidth > 1.0 ? contentWidth : 1.0;
-        _lastAvailableHeight = safeAvailableHeight;
-        _lastContentWidth = safeContentWidth;
         // HG-6.1: check layout cache
         final s = widget.settings;
         final textScaler = MediaQuery.textScalerOf(context);
@@ -3728,19 +3720,18 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final pageContentWidth = useTwoPageLayout
             ? ((safeContentWidth - 1) / 2).clamp(1.0, safeContentWidth)
             : safeContentWidth;
-        _updateReadyChapters(pageContentWidth, textScaler);
-        final key =
-            '${s.fontSize}_${s.lineHeight}_${layoutMargin.top}_${layoutMargin.bottom}_'
-            '${layoutMargin.left}_${layoutMargin.right}_${s.paragraphSpacing}_'
+        final layoutKey =
+            '${s.fontSize}_${s.lineHeight}_${s.paragraphSpacing}_'
             '${s.letterSpacing}_${s.paragraphFirstLineIndent}_${s.font}_'
             '${s.hyphenation}_${s.textAlign.name}_${s.paragraphIndentMode.name}_'
             '${s.ignoreBookIndent}_${s.wordSpacing}_${s.fontWeightDelta}_${s.textDirection.name}_'
-            '${s.customCss}_${s.showImages}_${s.imageWidth}_${useTwoPageLayout}_'
-            '${safeAvailableHeight.toStringAsFixed(1)}_${pageContentWidth.toStringAsFixed(1)}_'
-            '${_readyChapters.length}_$textScaler';
-        if (_isRepaginating) {
-          _pages = _paginateContent(safeAvailableHeight, pageContentWidth, textScaler);
-        } else if (key == _cacheKey && _cachedPages.isNotEmpty) {
+            '${s.customCss}_${s.showImages}_${s.imageWidth}_'
+            '${pageContentWidth.toStringAsFixed(1)}_$textScaler';
+        _updateReadyChapters(safeAvailableHeight, pageContentWidth, textScaler, layoutKey);
+        final key =
+            '${layoutKey}_${useTwoPageLayout}_${safeAvailableHeight.toStringAsFixed(1)}_'
+            '${_readyChapters.length}';
+        if (key == _cacheKey && _cachedPages.isNotEmpty) {
           _pages = _cachedPages;
         } else {
           _pages = _paginateContent(safeAvailableHeight, pageContentWidth, textScaler);
@@ -3755,7 +3746,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
 
         if (!identical(_pages, _positionedPages)) {
           _positionedPages = _pages;
-          _showPositionAfterFrame();
+          _keepPosition();
         }
 
         Widget itemBuilder(BuildContext context, int index) {
@@ -3775,7 +3766,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
                 anim == PageTurnAnimation.curl ||
                 anim == PageTurnAnimation.stack);
         final switcherDuration = anim == PageTurnAnimation.curl ? 350 : 250;
-        final physics = anim == PageTurnAnimation.none
+        final physics = anim == PageTurnAnimation.none || _isPreview
             ? const NeverScrollableScrollPhysics()
             : const BouncingScrollPhysics();
 
@@ -3909,32 +3900,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
                 widget.settings,
                 _getReaderStyle(widget.settings).color ?? Colors.black,
                 MediaQuery.sizeOf(context).height,
-              ),
-              if (_isRepaginating)
-                const Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
-                    backgroundColor: Colors.transparent,
-                  ),
-                ),
-            ],
-          );
-        }
-        if (_isRepaginating) {
-          return Stack(
-            children: [
-              pageContent,
-              const Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: LinearProgressIndicator(
-                  minHeight: 2,
-                  backgroundColor: Colors.transparent,
-                ),
               ),
             ],
           );

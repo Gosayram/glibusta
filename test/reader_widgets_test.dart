@@ -2250,17 +2250,31 @@ void main() {
         ),
       ),
     );
-    await tester.pumpWidget(reader(const ReaderSettings()));
-    // The first frames do not wait for the whole chapter, even when the screen is
-    // rebuilt with an equal copy of the settings.
-    expect(find.textContaining('Paragraph number'), findsNothing);
-    await tester.pumpWidget(reader(const ReaderSettings().copyWith()));
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(find.textContaining('Paragraph number'), findsNothing);
+    int pageCount() =>
+        tester.widget<PageView>(find.byType(PageView)).childrenDelegate.estimatedChildCount!;
+    final saved = find.textContaining('Paragraph number 700.');
 
+    await tester.pumpWidget(reader(const ReaderSettings(fontSize: 10)));
+    // The saved place is shown at once, without waiting for the whole chapter.
+    await tester.pump(Duration.zero);
+    expect(saved, findsOneWidget);
+    await tester.pumpWidget(reader(const ReaderSettings(fontSize: 10).copyWith()));
     await tester.pumpAndSettle();
+    expect(saved, findsOneWidget);
+    final pages = pageCount();
+    expect(pages, greaterThan(50));
 
-    expect(find.textContaining('Paragraph number 700.'), findsOneWidget);
+    // The same for a new font size.
+    await tester.pumpWidget(reader(const ReaderSettings(fontSize: 24)));
+    expect(saved, findsOneWidget);
+    expect(pageCount(), 2);
+    await tester.pump(Duration.zero);
+    // No other page is shown in between.
+    expect(saved, findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(pageCount(), greaterThan(pages));
+    expect(saved, findsOneWidget);
+
     expect(positions.where((p) => p.$1 != 1 || (p.$2 - 700).abs() > 10), isEmpty);
     // A waiting chapter is not the end of the book: that would mark it as read and close it.
     expect(ends, 0);

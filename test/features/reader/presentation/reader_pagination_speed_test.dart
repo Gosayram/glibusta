@@ -49,15 +49,15 @@ ReaderSettings _settings({double fontSize = 18.0}) => ReaderSettings(fontSize: f
 
 void main() {
   group('LITHIUM-UNKNOWN-005 pagination speed', () {
-    testWidgets('changing settings triggers re-pagination and shows progress', (
+    testWidgets('changing settings re-paginates a small book in the same frame', (
       WidgetTester tester,
     ) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
-      final chapters = _multiChapters(10);
-      final meta = _multiChapterMeta(10);
+      final chapters = _multiChapters(5, blocksPerChapter: 10);
+      final meta = _multiChapterMeta(5);
 
       await tester.pumpWidget(
         _wrap(
@@ -72,7 +72,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      int pageCount() =>
+          tester.widget<PageView>(find.byType(PageView)).childrenDelegate.estimatedChildCount!;
+      final pages = pageCount();
 
       await tester.pumpWidget(
         _wrap(
@@ -85,12 +87,11 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
 
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-
+      final pagesAtOnce = pageCount();
+      expect(pagesAtOnce, greaterThan(pages));
       await tester.pumpAndSettle();
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(pageCount(), pagesAtOnce);
     });
 
     testWidgets('repagination completes and pages are correct', (
@@ -166,13 +167,10 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
 
-      expect(find.byType(PageView), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-
+      expect(find.textContaining('Paragraph 1 in chapter 1.'), findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.textContaining('Paragraph 1 in chapter 1.'), findsOneWidget);
     });
 
     testWidgets('no repagination when settings unchanged', (

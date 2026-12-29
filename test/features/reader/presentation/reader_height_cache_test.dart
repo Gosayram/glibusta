@@ -130,6 +130,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      int pageCount() =>
+          tester.widget<PageView>(find.byType(PageView)).childrenDelegate.estimatedChildCount!;
+      final pages = pageCount();
 
       await tester.pumpWidget(
         _wrap(
@@ -144,10 +147,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
-
-      await tester.pumpAndSettle();
-      expect(find.byType(LinearProgressIndicator), findsNothing);
+      // Old heights would give the old number of pages.
+      expect(pageCount(), greaterThan(pages));
     });
 
     testWidgets('adding a new chapter does not force full re-pagination', (
