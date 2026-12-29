@@ -18,10 +18,16 @@ static SHORT_LINE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\s\d]+$"
 
 static CHAPTER_SPLIT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)^(глава|часть|пролог|эпилог|chapter|part|prologue|epilogue|section|§)\s+[\dIVXLCDM\.]+|^(番外|外传)(?:\s|[：:（(]|$)|^[\dIVXLCDM]+\.\s|^[IVXLCDM]+\.\s|^\d+\.\d+\s|^§\s+\d+",
+        r"(?i)^(глава|часть|пролог|эпилог|chapter|part|prologue|epilogue|section|§)\s+[\dIVXLCDM\.]+|^(番外|外传)(?:\s|[：:（(]|$)",
     )
     .unwrap()
 });
+
+/// "12. Title", "IV. Title", "1.2 Title": also the look of the items of a list.
+static NUMBERED_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:\d+|[IVXLCDM]+)\.\s|^\d+\.\d+\s").unwrap());
+
+const MAX_HEADING_CHARS: usize = 120;
 
 pub fn parse_txt(bytes: &[u8], forced_encoding: Option<&str>) -> Result<NormalizedBook> {
     let raw_bytes = crate::book::archive::unpack_book(bytes, &["txt"])?;
@@ -287,7 +293,17 @@ fn split_into_chapters(blocks: Vec<ReaderBlock>, book_title: &str) -> Vec<Reader
 
     let mut chapter_indices: Vec<usize> = Vec::new();
     for (i, block) in blocks.iter().enumerate() {
-        if is_chapter_heading(&block.text, re) {
+        let is_numbered = |i: usize| {
+            blocks
+                .get(i)
+                .is_some_and(|block| NUMBERED_RE.is_match(&block.text))
+        };
+        // Numbered lines one after another are a list or the contents.
+        let is_numbered_heading =
+            is_numbered(i) && !is_numbered(i + 1) && !(i > 0 && is_numbered(i - 1));
+        if (is_numbered_heading || is_chapter_heading(&block.text, re))
+            && block.text.chars().nth(MAX_HEADING_CHARS).is_none()
+        {
             chapter_indices.push(i);
         }
     }
@@ -635,6 +651,24 @@ mod tests {
         );
         assert!(first_chapter.blocks.iter().all(|block| block.text != "***"));
         assert!(first_chapter.blocks.iter().all(|block| block.text != "---"));
+    }
+
+    #[test]
+    fn a_list_and_a_long_sentence_are_not_chapters() {
+        let titles =
+            |text: &str| -> usize { parse_txt(text.as_bytes(), None).unwrap().chapters.len() };
+        assert_eq!(
+            titles("Начало\n\n1. Хлеб\n\n2. Соль\n\n3. Вода\n\nКонец"),
+            1
+        );
+        assert_eq!(
+            titles("1. Утро\n\nТекст\n\n2. Вечер\n\nТекст\n\nDid. he go?"),
+            2
+        );
+        assert_eq!(
+            titles(&format!("Начало\n\nЧасть 1 {}", "слово ".repeat(40))),
+            1
+        );
     }
 
     fn paragraphs(text: &str) -> Vec<String> {
