@@ -2919,23 +2919,20 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     var pageStart = 0;
 
     final blockCount = chapter.blocks.length;
+    final heights = List<double>.filled(blockCount, 0);
     final suffixSums = List<double>.filled(blockCount + 1, 0);
     for (int j = blockCount - 1; j >= 0; j--) {
       final b = chapter.blocks[j];
       final k = _blockHeightCacheKey(b, settings, contentWidth, textScaler);
-      suffixSums[j] =
-          suffixSums[j + 1] +
-          _heightCache.putIfAbsent(k, () {
-            return _estimateBlockHeight(b, settings, contentWidth, textScaler);
-          });
+      heights[j] = _heightCache.putIfAbsent(k, () {
+        return _estimateBlockHeight(b, settings, contentWidth, textScaler);
+      });
+      suffixSums[j] = suffixSums[j + 1] + heights[j];
     }
 
     for (int i = 0; i < blockCount; i++) {
       final block = chapter.blocks[i];
-      final cacheKey = _blockHeightCacheKey(block, settings, contentWidth, textScaler);
-      final blockHeight = _heightCache.putIfAbsent(cacheKey, () {
-        return _estimateBlockHeight(block, settings, contentWidth, textScaler);
-      });
+      final blockHeight = heights[i];
 
       if (block.pageBreakBefore && i > pageStart) {
         pages.add(_PageContent(chapterIndex: chIdx, blockStart: pageStart, blockEnd: i));
@@ -2989,6 +2986,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         ..._splitTallPage(
           page,
           chapter,
+          heights,
           availableHeight,
           contentWidth,
           textScaler,
@@ -3021,6 +3019,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   List<_PageContent> _splitTallPage(
     _PageContent page,
     ReaderChapter chapter,
+    List<double> heights,
     double availableHeight,
     double contentWidth,
     TextScaler textScaler, {
@@ -3028,27 +3027,35 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   }) {
     final settings = widget.settings;
     final blockTops = <double>[];
-    final breaks = <double>[];
     var y = startY;
     for (var i = page.blockStart; i < page.blockEnd; i++) {
-      final block = chapter.blocks[i];
-      if (i > page.blockStart && _blockNeedsExtraGap(chapter.blocks[i - 1].type, block.type)) {
+      if (i > page.blockStart &&
+          _blockNeedsExtraGap(chapter.blocks[i - 1].type, chapter.blocks[i].type)) {
         y += settings.paragraphSpacing * 0.5;
       }
       blockTops.add(y);
-      final height = _estimateBlockHeight(block, settings, contentWidth, textScaler);
-      if (block.type == BlockType.paragraph && !block.hasDropCap) {
-        // The painter still holds the lines of this paragraph.
-        var lineY = y;
-        for (final line in _reusablePainter.computeLineMetrics()) {
-          breaks.add(lineY += line.height);
-        }
-      }
-      breaks.add(y += height);
+      y += heights[i];
     }
     // Spacing under the last paragraph may stay below the screen.
     final end = y - settings.paragraphSpacing;
     if (end <= availableHeight) return [page];
+
+    // Lines are laid out again only here: most pages fit, and a long chapter has
+    // thousands of paragraphs.
+    final breaks = <double>[];
+    for (var i = page.blockStart; i < page.blockEnd; i++) {
+      final block = chapter.blocks[i];
+      final top = blockTops[i - page.blockStart];
+      if (block.type == BlockType.paragraph && !block.hasDropCap) {
+        _estimateBlockHeight(block, settings, contentWidth, textScaler);
+        // The painter still holds the lines of this paragraph.
+        var lineY = top;
+        for (final line in _reusablePainter.computeLineMetrics()) {
+          breaks.add(lineY += line.height);
+        }
+      }
+      breaks.add(top + heights[i]);
+    }
 
     final parts = <_PageContent>[];
     var top = 0.0;

@@ -179,6 +179,20 @@ String spokenText(String text) => text.replaceAll(RegExp('[\u00AD\u2060]'), '');
 
 final _word = RegExp(r'[^\s-]+');
 
+/// Splits words only at spaces and counts soft hyphens too, so it may say yes
+/// for a shorter word, but never no for a longer one.
+bool _hasWordLongerThan(String text, int letters) {
+  var length = 0;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) == 0x20) {
+      length = 0;
+    } else if (++length > letters) {
+      return true;
+    }
+  }
+  return false;
+}
+
 class ReaderChapter {
   final int index;
   final String title;
@@ -197,12 +211,19 @@ class ReaderChapter {
   /// A word of more than [lettersPerLine] letters cannot stay whole in large print:
   /// it keeps its hyphens, or the line would cut it anywhere.
   ReaderChapter withoutHyphenation({int lettersPerLine = 1000}) {
-    String join(String text) => text.replaceAllMapped(
-      _word,
-      (word) => spokenText(word[0]!).length > lettersPerLine
-          ? word[0]!
-          : word[0]!.replaceAll('\u00AD', '\u2060'),
-    );
+    String join(String text) {
+      if (!text.contains('\u00AD')) return text;
+      final joined = text.replaceAll('\u00AD', '\u2060');
+      // Going word by word is slow, and a chapter can be a whole book.
+      if (!_hasWordLongerThan(text, lettersPerLine)) return joined;
+      return text.replaceAllMapped(
+        _word,
+        (word) => spokenText(word[0]!).length > lettersPerLine
+            ? word[0]!
+            : word[0]!.replaceAll('\u00AD', '\u2060'),
+      );
+    }
+
     return ReaderChapter(
       index: index,
       title: join(title),
