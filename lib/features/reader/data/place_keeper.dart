@@ -1,0 +1,106 @@
+import 'package:drift/drift.dart';
+
+import '../../../core/database/app_database.dart';
+import 'parsers/normalized_book.dart';
+
+/// Where a reading place, a bookmark or a note was before the book was parsed anew.
+typedef KeptPlace = ({
+  String text,
+  int chapter,
+  int paragraph,
+  Future<void> Function(int chapter, int paragraph) move,
+});
+
+/// Places are numbers of a chapter and a paragraph. A new version of the parser may
+/// number them in another way, so they are found again by the text.
+class PlaceKeeper {
+  PlaceKeeper(this._db);
+
+  final AppDatabase _db;
+
+  static String _plain(String text) =>
+      text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  Future<List<KeptPlace>> collect(
+    String bookId,
+    Future<ReaderChapter?> Function(int index) oldChapter,
+  ) async {
+    final chapters = <int, ReaderChapter?>{};
+    final places = <KeptPlace>[];
+    Future<void> add(
+      int chapter,
+      int paragraph,
+      Future<void> Function(int chapter, int paragraph) move,
+    ) async {
+      final blocks = (chapters[chapter] ??= await oldChapter(chapter))?.blocks;
+      final text = _plain(blocks?.elementAtOrNull(paragraph)?.text ?? '');
+      if (text.isEmpty) return;
+      places.add((text: text, chapter: chapter, paragraph: paragraph, move: move));
+    }
+
+    final progress = await (_db.select(
+      _db.readingProgress,
+    )..where((t) => t.bookId.equals(bookId))).getSingleOrNull();
+    if (progress != null) {
+      await add(
+        progress.chapterIndex,
+        progress.paragraphIndex,
+        (chapter, paragraph) =>
+            (_db.update(_db.readingProgress)..where((t) => t.bookId.equals(bookId))).write(
+              ReadingProgressCompanion(
+                currentPosition: Value(chapter),
+                chapterIndex: Value(chapter),
+                paragraphIndex: Value(paragraph),
+              ),
+            ),
+      );
+    }
+    for (final mark in await (_db.select(
+      _db.bookmarks,
+    )..where((t) => t.bookId.equals(bookId))).get()) {
+      await add(
+        mark.chapterIndex,
+        mark.paragraphIndex,
+        (chapter, paragraph) =>
+            (_db.update(_db.bookmarks)..where((t) => t.id.equals(mark.id))).write(
+              BookmarksCompanion(chapterIndex: Value(chapter), paragraphIndex: Value(paragraph)),
+            ),
+      );
+    }
+    for (final note in await (_db.select(
+      _db.notes,
+    )..where((t) => t.bookId.equals(bookId))).get()) {
+      await add(
+        note.chapterIndex,
+        note.paragraphIndex,
+        (chapter, paragraph) => (_db.update(_db.notes)..where((t) => t.id.equals(note.id))).write(
+          NotesCompanion(chapterIndex: Value(chapter), paragraphIndex: Value(paragraph)),
+        ),
+      );
+    }
+    return places;
+  }
+
+  Future<void> restore(List<KeptPlace> places, NormalizedBook book) async {
+    if (places.isEmpty) return;
+    final wanted = {for (final place in places) place.text};
+    final found = <String, List<(int, int)>>{};
+    for (final chapter in book.chapters) {
+      for (final (paragraph, block) in chapter.blocks.indexed) {
+        final text = _plain(block.text);
+        if (wanted.contains(text)) (found[text] ??= []).add((chapter.index, paragraph));
+      }
+    }
+    await _db.transaction(() async {
+      for (final place in places) {
+        // The same words may stand in several places: the nearest one is meant.
+        int distance((int, int) at) =>
+            (at.$1 - place.chapter).abs() * 100000 + (at.$2 - place.paragraph).abs();
+        final candidates = found[place.text];
+        if (candidates == null) continue;
+        final nearest = candidates.reduce((a, b) => distance(b) < distance(a) ? b : a);
+        if (distance(nearest) > 0) await place.move(nearest.$1, nearest.$2);
+      }
+    });
+  }
+}

@@ -196,6 +196,16 @@ final class ReaderCacheService {
     }
   }
 
+  /// A chapter of a cache that is out of date, read only for its text.
+  Future<ReaderChapter?> getStaleChapter(String bookId, int index) async {
+    try {
+      final file = _getChapterFile(await _getExistingBookDir(bookId), index);
+      return await _decode(await file.readAsBytes(), ReaderChapter.fromJson);
+    } on Object {
+      return null;
+    }
+  }
+
   Future<void> putChapter(String bookId, ReaderChapter chapter) async {
     final bookDir = await getBookDir(bookId);
     final chapterFile = _getChapterFile(bookDir, chapter.index);

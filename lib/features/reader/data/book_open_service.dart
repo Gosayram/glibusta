@@ -5,6 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/database/app_database.dart';
 import '../../../core/database/full_text_search.dart';
 import '../../../core/errors/failures.dart';
 import '../../../core/fonts/epub_font_loader.dart';
@@ -18,6 +19,7 @@ import 'content_transformers.dart';
 import 'parsers/format_detector.dart';
 import 'parsers/normalized_book.dart';
 import 'parsers/parser_lookup.dart';
+import 'place_keeper.dart';
 import 'reader_cache_service.dart';
 
 enum BookOpenError {
@@ -82,6 +84,7 @@ final bookOpenServiceProvider = Provider<BookOpenService>((ref) {
     fileRepo,
     logger: logger,
     ftsService: ftsService,
+    places: PlaceKeeper(ref.watch(databaseProvider)),
     onParsed: (bookId, book) => highlights.reanchorHighlights(
       bookId: bookId,
       chapterBlockTexts: {
@@ -96,6 +99,7 @@ class BookOpenService {
   final BookFileRepository _fileRepo;
   final AppLogger _logger;
   final Future<void> Function(String bookId, NormalizedBook book)? _onParsed;
+  final PlaceKeeper? _places;
   late final ReaderCacheService cache;
 
   BookOpenService(
@@ -104,7 +108,9 @@ class BookOpenService {
     required AppLogger logger,
     FullTextSearchService? ftsService,
     Future<void> Function(String bookId, NormalizedBook book)? onParsed,
+    PlaceKeeper? places,
   }) : _logger = logger,
+       _places = places,
        _onParsed = onParsed {
     cache = ReaderCacheService(
       fingerprintProvider: _computeCacheFingerprint,
@@ -313,6 +319,7 @@ class BookOpenService {
     final sw = Stopwatch()..start();
     // Its cache is being written: it is neither valid nor stale yet.
     if (_running[bookId] case final running?) return _wait(running);
+    var places = const <KeptPlace>[];
     final cachedMeta = await cache.getMetadata(bookId);
     if (cachedMeta != null) {
       final isComplete = await cache.isCacheValid(bookId, cachedMeta);
@@ -321,6 +328,7 @@ class BookOpenService {
           'Split cache is stale or incomplete for $bookId; reparsing source',
           name: 'Reader',
         );
+        places = await _collectPlaces(bookId);
         await cache.invalidate(bookId, preserveImages: true);
       } else {
         _logger.info(
@@ -359,6 +367,7 @@ class BookOpenService {
           'Split cache lost chapters while loading $bookId; reparsing source',
           name: 'Reader',
         );
+        places = await _collectPlaces(bookId);
         await cache.invalidate(bookId, preserveImages: true);
       }
     }
@@ -380,7 +389,7 @@ class BookOpenService {
       name: 'Reader',
       cid: cid,
     );
-    return _wait(shareOpening(bookId, () => _openIntoCache(bookId)));
+    return _wait(shareOpening(bookId, () => _openIntoCache(bookId, places)));
   }
 
   static Future<NormalizedBook> _wait(Future<NormalizedBook> opening) => opening.timeout(
@@ -388,13 +397,27 @@ class BookOpenService {
     onTimeout: () => throw TimeoutException('Разбор книги занял слишком много времени.'),
   );
 
-  Future<NormalizedBook> _openIntoCache(String bookId) async {
+  Future<List<KeptPlace>> _collectPlaces(String bookId) async {
+    try {
+      return await _places?.collect(bookId, (i) => cache.getStaleChapter(bookId, i)) ?? const [];
+    } on Object catch (e) {
+      _logger.warning('Places of $bookId are not kept: $e', name: 'Reader', error: e);
+      return const [];
+    }
+  }
+
+  Future<NormalizedBook> _openIntoCache(String bookId, List<KeptPlace> places) async {
     final book = await openBook(bookId);
     await cache.putBook(bookId, book);
     try {
+      await _places?.restore(places, book);
       await _onParsed?.call(bookId, book);
     } on Object catch (e) {
-      _logger.warning('Highlights of $bookId are not moved: $e', name: 'Reader', error: e);
+      _logger.warning(
+        'Places and highlights of $bookId are not moved: $e',
+        name: 'Reader',
+        error: e,
+      );
     }
     await _loadEmbeddedFonts(book, bookId);
     return book;
