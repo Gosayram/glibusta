@@ -298,7 +298,8 @@ class HttpClient {
       ..idleTimeout = AppDuration.httpDownloadIdle
       ..maxConnectionsPerHost = 4;
     try {
-      final request = await client.getUrl(uri);
+      final cancellation = onCancel?.catchError((Object _) {});
+      final request = await _awaitDownloadOperation(client.getUrl(uri), cancellation);
       request.headers
         ..set(io.HttpHeaders.acceptHeader, '*/*')
         ..set(io.HttpHeaders.connectionHeader, 'keep-alive');
@@ -317,8 +318,9 @@ class HttpClient {
         request.headers.set(io.HttpHeaders.userAgentHeader, ua);
       }
 
-      final response = await request.close().timeout(
-        AppDuration.httpDownloadResponse,
+      final response = await _awaitDownloadOperation(
+        request.close().timeout(AppDuration.httpDownloadResponse),
+        cancellation,
       );
 
       if (response.statusCode < 200 || response.statusCode >= 400) {
@@ -335,7 +337,6 @@ class HttpClient {
       final effectiveMode = serverHonoredRange ? io.FileMode.append : io.FileMode.write;
       final file = io.File(savePath);
       final sink = file.openWrite(mode: effectiveMode);
-      final cancellation = onCancel?.catchError((Object _) {});
       try {
         int received = serverHonoredRange ? startBytes : 0;
         final total = serverHonoredRange

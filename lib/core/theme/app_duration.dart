@@ -11,7 +11,7 @@ class AppDuration {
   static const Duration catalogSearch = Duration(seconds: 10);
   static const Duration httpReceive = Duration(seconds: 30);
   static const Duration httpIdle = Duration.zero;
-  static const Duration httpDownloadResponse = Duration(minutes: 10);
+  static const Duration httpDownloadResponse = Duration(minutes: 1);
   static const Duration httpDownloadIdle = Duration(minutes: 5);
 
   static const Duration readerThemeTransition = Duration(milliseconds: 250);

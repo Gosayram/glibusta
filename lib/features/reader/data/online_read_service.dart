@@ -56,6 +56,7 @@ class OnlineReadService {
     String bookId,
     List<BookFormat> availableFormats, {
     void Function(int received, int total)? onProgress,
+    Future<void>? onCancel,
   }) async {
     final format = _pickReadableFormat(availableFormats);
     if (format == null) {
@@ -73,8 +74,11 @@ class OnlineReadService {
     final savePath = '${dir.path}/$bookId.${format.name}';
 
     try {
-      await _ref.read(httpClientProvider).download(url, savePath, onProgress: onProgress);
+      await _ref
+          .read(httpClientProvider)
+          .download(url, savePath, onProgress: onProgress, onCancel: onCancel);
     } on Object catch (e) {
+      if (isCancellation(e)) rethrow;
       AppLogger().warning('Online read failed: $e', name: 'OnlineRead');
       throw const OnlineReadFailure('Источник не отдал книгу. Попробуйте найти её в других.');
     }

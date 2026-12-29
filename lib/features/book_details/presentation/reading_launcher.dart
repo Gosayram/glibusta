@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,20 +30,43 @@ Future<void> startReading(
     return;
   }
 
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => const _ReadLoadingDialog(),
+  final service = ref.read(onlineReadServiceProvider);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final progress = ValueNotifier<double?>(null);
+  final cancelled = Completer<void>();
+  // The dialog closes by itself only when the user gives up waiting.
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ReadLoadingDialog(progress),
+    ).then((_) {
+      if (!cancelled.isCompleted) cancelled.complete();
+    }),
   );
 
   try {
-    await ref.read(onlineReadServiceProvider).prepare(book.id, formats);
-    if (!context.mounted) return;
-    unawaited(context.push('/reader/${book.id}'));
+    await service.prepare(
+      book.id,
+      formats,
+      onCancel: cancelled.future,
+      onProgress: (received, total) => progress.value = total > 0 ? received / total : null,
+    );
+    if (cancelled.isCompleted) return await service.dispose(book.id);
+    navigator.pop();
+    if (context.mounted) {
+      unawaited(context.push('/reader/${book.id}'));
+    } else {
+      await service.dispose(book.id);
+    }
   } on OnlineReadFailure catch (e) {
+    if (cancelled.isCompleted) return;
+    navigator.pop();
     AppLogger().warning('Online read failed: ${e.message}', name: 'ReadingLauncher');
     if (context.mounted) unawaited(_toast(context, e.message));
   } on Object catch (e, st) {
+    if (cancelled.isCompleted) return;
+    navigator.pop();
     AppLogger().severe(
       'Online read failed for ${book.id}',
       name: 'ReadingLauncher',
@@ -50,8 +74,6 @@ Future<void> startReading(
       st: st,
     );
     if (context.mounted) unawaited(_toast(context, 'Не удалось открыть книгу'));
-  } finally {
-    if (context.mounted) Navigator.of(context).pop();
   }
 }
 
@@ -61,25 +83,32 @@ Future<void> _toast(BuildContext context, String message) async {
 }
 
 class _ReadLoadingDialog extends StatelessWidget {
-  const _ReadLoadingDialog();
+  const _ReadLoadingDialog(this.progress);
+
+  final ValueListenable<double?> progress;
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: Dialog(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(width: 24),
-              Text('Загрузка для чтения…', style: Theme.of(context).textTheme.bodyLarge),
-            ],
-          ),
+    return AlertDialog(
+      content: ValueListenableBuilder(
+        valueListenable: progress,
+        builder: (_, value, _) => Row(
+          children: [
+            CircularProgressIndicator(value: value),
+            const SizedBox(width: 24),
+            Expanded(
+              child: Text(
+                value == null
+                    ? 'Загрузка для чтения…'
+                    : 'Загрузка для чтения: ${(value * 100).round()} %',
+              ),
+            ),
+          ],
         ),
       ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+      ],
     );
   }
 }
