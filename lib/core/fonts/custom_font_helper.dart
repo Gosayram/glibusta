@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/reader/domain/reader.dart';
@@ -22,6 +24,14 @@ class CustomFontHelper {
   }
 
   static Future<bool> pickAndLoad(String path, String familyName) async {
+    // The picker gives a copy in a cache that is cleared at every start.
+    final documents = await getApplicationDocumentsDirectory();
+    final fonts = await Directory(p.join(documents.path, 'custom_fonts')).create(recursive: true);
+    final kept = await File(path).copy(p.join(fonts.path, 'own_${p.basename(path)}'));
+    return _loadAndSave(kept.path, familyName);
+  }
+
+  static Future<bool> _loadAndSave(String path, String familyName) async {
     final loaded = await _loadAndActivate(path, familyName);
     if (!loaded) return false;
     final prefs = await SharedPreferences.getInstance();

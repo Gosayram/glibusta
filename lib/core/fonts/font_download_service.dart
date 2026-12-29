@@ -118,13 +118,16 @@ class FontDownloadService {
         return file;
       }
 
+      // Cut off by the end of the app, it must not look like a font.
+      final part = File('${file.path}.part');
       final response = await _dio.download(
         font.url,
-        file.path,
+        part.path,
         onReceiveProgress: onProgress,
       );
 
       if (response.statusCode == 200) {
+        await part.rename(file.path);
         await _markDownloaded(font.id);
         _logger.info('Font downloaded: ${font.name}');
         return file;
