@@ -103,9 +103,11 @@ class _RetryInterceptor extends Interceptor {
     }
 
     final retryCount = (err.requestOptions.extra['retryCount'] as int?) ?? 0;
-    if (retryCount >= maxRetries) {
+    // Without a network three waits only put the answer off.
+    final limit = err.type == DioExceptionType.connectionError ? 1 : maxRetries;
+    if (retryCount >= limit) {
       _logger.warning(
-        'Max retries ($maxRetries) exhausted for ${err.requestOptions.path}',
+        'Max retries ($limit) exhausted for ${err.requestOptions.path}',
         name: 'Http',
       );
       handler.next(err);
@@ -113,7 +115,7 @@ class _RetryInterceptor extends Interceptor {
     }
 
     _logger.info(
-      'Retrying ${err.requestOptions.path} (attempt ${retryCount + 1}/$maxRetries)',
+      'Retrying ${err.requestOptions.path} (attempt ${retryCount + 1}/$limit)',
       name: 'Http',
     );
 

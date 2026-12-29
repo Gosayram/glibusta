@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/http/http_client.dart';
 
+const _page = '<html><div id="main">page</div></html>';
+
 void main() {
   group('HttpException', () {
     test('toString includes statusCode, message, url', () {
@@ -64,7 +66,9 @@ void main() {
                 Response(
                   requestOptions: options,
                   statusCode: 200,
-                  data: Uint8List.fromList('page'.codeUnits),
+                  data: Uint8List.fromList(
+                    _page.codeUnits,
+                  ),
                 ),
               );
             },
@@ -72,7 +76,7 @@ void main() {
         );
       final client = HttpClient(dio, mirrors: ['https://silent.test/', 'https://works.test/']);
 
-      expect(await client.getWithMirror('/a', cached: true), 'page');
+      expect(await client.getWithMirror('/a', cached: true), _page);
       expect(asked, ['silent.test', 'works.test']);
 
       await client.getWithMirror('/a', cached: true);
@@ -83,6 +87,33 @@ void main() {
       expect(asked.last, 'works.test');
       expect(asked, hasLength(3));
       expect(client.sites, ['https://works.test', 'https://silent.test']);
+    });
+
+    test('a page of a Wi-Fi portal does not win over a mirror and is not kept', () async {
+      var portalOnly = true;
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: Uint8List.fromList(
+                  (portalOnly || options.uri.host == 'portal.test'
+                          ? '<html>Pay for Wi-Fi</html>'
+                          : _page)
+                      .codeUnits,
+                ),
+              ),
+            ),
+          ),
+        );
+      final client = HttpClient(dio, mirrors: ['https://portal.test/', 'https://mirror.test/']);
+
+      await expectLater(client.getWithMirror('/d', cached: true), throwsA(isA<HttpException>()));
+      portalOnly = false;
+      expect(await client.getWithMirror('/d', cached: true), _page);
+      expect(client.sites.first, 'https://mirror.test');
     });
 
     test('cancelling stops the wait at once', () async {

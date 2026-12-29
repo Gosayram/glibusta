@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
@@ -76,6 +77,8 @@ class HttpClient {
     } on HttpException catch (e) {
       // The site has answered: the same request again only loads it more.
       if (e.message == 'Cancelled' || e.statusCode != null) rethrow;
+      // Dio works through dart:io here too: the same request would fail again.
+      if (io.Platform.isAndroid) rethrow;
       return _rawGet(uri, cancelToken: cancelToken);
     }
   }
@@ -231,6 +234,18 @@ class HttpClient {
     return text;
   }
 
+  /// A provider or a Wi-Fi portal answers 200 with a page of its own, which must
+  /// not win over a working mirror. The parsers read `#main` or a feed.
+  static bool _isSourcePage(String text) =>
+      text.contains(RegExp('id=["\']?main\\b')) ||
+      text.contains(RegExp(r'<(\w+:)?(feed|OpenSearchDescription)\b'));
+
+  Future<String> _sourcePage(Uri uri, CancelToken token) async {
+    final text = await getUriWithFallback(uri, cancelToken: token);
+    if (_isSourcePage(text)) return text;
+    throw HttpException(message: 'Not a page of the source', url: '$uri');
+  }
+
   /// Asks the next site when the previous one failed or stays silent for
   /// [_mirrorHeadStart]; the first answer wins and the other requests stop.
   Future<(String, String)> _firstAnswer(
@@ -251,7 +266,7 @@ class HttpClient {
       tokens.add(token);
       timer = Timer(_mirrorHeadStart, askNext);
       unawaited(
-        getUriWithFallback(Uri.parse('$base$path'), cancelToken: token).then(
+        _sourcePage(Uri.parse('$base$path'), token).then(
           (text) {
             if (!answer.isCompleted) answer.complete((base, text));
           },
@@ -367,9 +382,7 @@ class HttpClient {
 
         final contentType = response.headers.value(io.HttpHeaders.contentTypeHeader) ?? '';
         if (contentType.contains('text/html') || contentType.contains('text/plain')) {
-          final bytes = await file.readAsBytes();
-          final result = await _encodingDetector.detect(bytes);
-          if (result.text.contains('Книга не найдена') || result.text.contains('<html')) {
+          if (await isWebPage(file)) {
             await file.delete();
             throw HttpException(message: 'Server returned HTML instead of book file', url: url);
           }
@@ -388,6 +401,21 @@ class HttpClient {
     }
   }
 }
+
+/// Whether a site has sent its page (an error, a sign-in form) instead of a book.
+Future<bool> isWebPage(io.File file) async {
+  if (!await file.exists()) return false;
+  final head = latin1.decode(
+    await file.openRead(0, 1024).expand((chunk) => chunk).toList(),
+  );
+  return _webPage.hasMatch(head);
+}
+
+final _webPage = RegExp(
+  r'^[^<\w]*(<\?xml[^>]*>\s*)?(<!--.*?-->\s*)*<(!doctype\s+html|html|head|body)\b',
+  caseSensitive: false,
+  dotAll: true,
+);
 
 class HttpException implements Exception {
   final String message;
