@@ -34,7 +34,7 @@ class CompositeBookSource extends BookSource {
   static const _cacheMaxSize = 50;
 
   String _searchKey(SearchQuery q) =>
-      '${q.query}|${q.page}|${q.author}|${q.title}|${q.series}|${q.genre}|${q.filters.format}|${q.filters.language}|${q.filters.dateFrom}|${q.filters.dateTo}';
+      '${q.query}|${q.page}|${q.author}|${q.title}|${q.series}|${q.genre}';
 
   @override
   Future<SearchResultPage> searchBooks(SearchQuery query, {CancelToken? cancelToken}) async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -30,15 +31,16 @@ class SearchScreen extends ConsumerStatefulWidget {
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _searchController = TextEditingController();
   final _genreController = TextEditingController();
-  final _languageController = TextEditingController();
+  final _yearFromController = TextEditingController();
+  final _yearToController = TextEditingController();
   Timer? _searchDebounce;
   Timer? _genreDebounce;
-  Timer? _languageDebounce;
   bool _filtersExpanded = false;
 
   /// Result sections shown in full.
   final _expanded = <String>{};
   static const _collapsedCount = 5;
+  static const _languages = {'ru': 'Русский', 'en': 'Английский'};
 
   @override
   void initState() {
@@ -71,9 +73,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _genreDebounce?.cancel();
-    _languageDebounce?.cancel();
     _genreController.dispose();
-    _languageController.dispose();
+    _yearFromController.dispose();
+    _yearToController.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -107,35 +109,31 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         );
   }
 
-  void _setLanguageFilter(String value) {
+  void _setLanguageFilter(String? language) {
     final filters = ref.read(searchControllerProvider).filters;
-    ref
-        .read(searchControllerProvider.notifier)
-        .setFilters(
-          filters.copyWith(
-            language: value.trim().isEmpty ? null : value.trim(),
-          ),
-        );
+    ref.read(searchControllerProvider.notifier).setFilters(filters.copyWith(language: language));
   }
 
   void _clearFilters() {
     _searchDebounce?.cancel();
     _genreDebounce?.cancel();
-    _languageDebounce?.cancel();
     _genreController.clear();
-    _languageController.clear();
+    _yearFromController.clear();
+    _yearToController.clear();
     ref.read(searchControllerProvider.notifier).setFilters(const SearchFilters());
   }
 
-  void _setDateRange(DateTime? from, DateTime? to) {
+  void _setYears() {
+    DateTime? year(TextEditingController controller) {
+      final value = int.tryParse(controller.text);
+      return value == null || value < 1000 ? null : DateTime(value);
+    }
+
     final filters = ref.read(searchControllerProvider).filters;
     ref
         .read(searchControllerProvider.notifier)
         .setFilters(
-          filters.copyWith(
-            dateFrom: from,
-            dateTo: to,
-          ),
+          filters.copyWith(dateFrom: year(_yearFromController), dateTo: year(_yearToController)),
         );
   }
 
@@ -258,7 +256,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _buildActiveFilterChips(BuildContext context, SearchState state) {
     final filters = state.filters;
-    String date(DateTime d) => MaterialLocalizations.of(context).formatCompactDate(d);
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -281,21 +278,24 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           if (filters.language case final language? when language.isNotEmpty)
             InputChip(
-              label: Text(language),
-              onDeleted: () {
-                _languageController.clear();
-                _setLanguageFilter('');
-              },
+              label: Text(_languages[language] ?? language),
+              onDeleted: () => _setLanguageFilter(null),
             ),
           if (filters.dateFrom case final from?)
             InputChip(
-              label: Text('с ${date(from)}'),
-              onDeleted: () => _setDateRange(null, filters.dateTo),
+              label: Text('с ${from.year} года'),
+              onDeleted: () {
+                _yearFromController.clear();
+                _setYears();
+              },
             ),
           if (filters.dateTo case final to?)
             InputChip(
-              label: Text('по ${date(to)}'),
-              onDeleted: () => _setDateRange(filters.dateFrom, null),
+              label: Text('по ${to.year} год'),
+              onDeleted: () {
+                _yearToController.clear();
+                _setYears();
+              },
             ),
         ],
       ),
@@ -387,120 +387,70 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
         const SizedBox(height: 16),
         Text(
-          'Параметры',
+          'Язык',
           style: theme.textTheme.titleSmall?.copyWith(
             color: cs.onSurface,
             fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 10),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(
-              child: TextField(
-                controller: _genreController,
-                decoration: const InputDecoration(
-                  labelText: 'Жанр',
-                  hintText: 'фантастика',
-                  isDense: true,
-                  prefixIcon: Icon(Icons.category_outlined, size: 20),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-                onSubmitted: (value) {
-                  _genreDebounce?.cancel();
-                  _setGenreFilter(value);
-                },
-                onChanged: (value) {
-                  _genreDebounce?.cancel();
-                  _genreDebounce = Timer(const Duration(milliseconds: 500), () {
-                    _setGenreFilter(value);
-                  });
-                },
+            for (final MapEntry(key: code, value: name) in _languages.entries)
+              FilterChip(
+                label: Text(name),
+                selected: filters.language == code,
+                onSelected: (on) => _setLanguageFilter(on ? code : null),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _languageController,
-                decoration: const InputDecoration(
-                  labelText: 'Язык',
-                  hintText: 'ru',
-                  isDense: true,
-                  prefixIcon: Icon(Icons.translate, size: 20),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-                onSubmitted: (value) {
-                  _languageDebounce?.cancel();
-                  _setLanguageFilter(value);
-                },
-                onChanged: (value) {
-                  _languageDebounce?.cancel();
-                  _languageDebounce = Timer(const Duration(milliseconds: 500), () {
-                    _setLanguageFilter(value);
-                  });
-                },
-              ),
-            ),
           ],
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _genreController,
+          decoration: const InputDecoration(
+            labelText: 'Жанр',
+            hintText: 'фантастика',
+            isDense: true,
+            prefixIcon: Icon(Icons.category_outlined, size: 20),
+            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          onSubmitted: (value) {
+            _genreDebounce?.cancel();
+            _setGenreFilter(value);
+          },
+          onChanged: (value) {
+            _genreDebounce?.cancel();
+            _genreDebounce = Timer(const Duration(milliseconds: 500), () {
+              _setGenreFilter(value);
+            });
+          },
         ),
         const SizedBox(height: 10),
         Row(
+          spacing: 8,
           children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_today, size: 16),
-                label: Text(
-                  filters.dateFrom != null
-                      ? 'С: ${filters.dateFrom!.day}.${filters.dateFrom!.month}.${filters.dateFrom!.year}'
-                      : 'Дата от',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13),
+            for (final (controller, label) in [
+              (_yearFromController, 'Год от'),
+              (_yearToController, 'Год до'),
+            ])
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(4),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: label,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  onChanged: (_) => _setYears(),
                 ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: filters.dateFrom ?? DateTime.now(),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) {
-                    _setDateRange(picked, filters.dateTo);
-                  }
-                },
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_today, size: 16),
-                label: Text(
-                  filters.dateTo != null
-                      ? 'По: ${filters.dateTo!.day}.${filters.dateTo!.month}.${filters.dateTo!.year}'
-                      : 'Дата до',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                ),
-                onPressed: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: filters.dateTo ?? DateTime.now(),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null) {
-                    _setDateRange(filters.dateFrom, picked);
-                  }
-                },
-              ),
-            ),
           ],
         ),
         if (filters.hasFilters) ...[
@@ -592,7 +542,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   List<Widget> _buildResultChildren(BuildContext context, SearchState state) {
     final controller = ref.read(searchControllerProvider.notifier);
     final mainName = ref.watch(opdsCatalogsProvider).first.name;
-    final format = state.filters.format;
 
     List<T> visible<T>(String section, List<T> items) =>
         _expanded.contains(section) ? items : items.take(_collapsedCount).toList();
@@ -688,7 +637,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         ),
       ],
       for (final (index, results) in state.catalogs.indexed)
-        if (_withFormat(results.entries, format) case final entries when entries.isNotEmpty) ...[
+        if (results.entries.where((e) => matchesFilters(e, state.filters)).toList()
+            case final entries
+            when entries.isNotEmpty || results.entries.isNotEmpty && results.nextUrl != null) ...[
           _sectionTitle(context, results.catalog.name),
           for (final entry in visible('$index', entries))
             Material(
@@ -722,14 +673,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     ),
   );
 
-  /// Entries without a file stay: their formats are known only on their page.
-  List<OpdsEntry> _withFormat(List<OpdsEntry> entries, BookFormat? format) => format == null
-      ? entries
-      : entries
-            .where((entry) => entry.downloads.isEmpty || entry.downloads.containsKey(format))
-            .toList();
-
-  /// Which sources did not answer and which filters only the main one knows.
+  /// Which sources did not answer and what the filters left.
   Widget _buildNotes(BuildContext context, SearchState state) {
     final mainName = ref.watch(opdsCatalogsProvider).first.name;
     final failed = [
@@ -737,12 +681,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       for (final results in state.catalogs)
         if (results.failed) results.catalog.name,
     ];
-    final filters = state.filters;
-    final hasMainOnlyFilters =
-        filters.genre != null ||
-        filters.language != null ||
-        filters.dateFrom != null ||
-        filters.dateTo != null;
+    final found = state.catalogs.expand((results) => results.entries);
+    final areAllHidden =
+        state.books.isEmpty &&
+        found.isNotEmpty &&
+        !found.any((entry) => matchesFilters(entry, state.filters));
     final theme = Theme.of(context);
     final style = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
@@ -763,8 +706,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ),
               ],
             ),
-          if (hasMainOnlyFilters && state.catalogs.any((results) => results.entries.isNotEmpty))
-            Text('Жанр, язык и дата учитываются только на «$mainName»', style: style),
+          if (areAllHidden)
+            Text('Под фильтры ничего не подошло. Ослабьте их или загрузите ещё.', style: style)
+          else if (state.filters.hasFilters && found.isNotEmpty)
+            Text(
+              'Если источник не сообщает язык, жанр или год, книга остаётся в списке.',
+              style: style,
+            ),
         ],
       ),
     );

@@ -50,6 +50,9 @@ class OpdsEntry {
     this.coverUrl,
     this.sectionUrl,
     this.downloads = const {},
+    this.language,
+    this.year,
+    this.genres = const [],
   });
 
   final String title;
@@ -59,6 +62,11 @@ class OpdsEntry {
   /// Feed behind this entry, when it is a section and not a book.
   final String? sectionUrl;
   final Map<BookFormat, String> downloads;
+
+  /// Null or empty when the catalogue does not tell.
+  final String? language;
+  final int? year;
+  final List<String> genres;
 }
 
 class OpdsFeed {
@@ -245,12 +253,25 @@ OpdsEntry? _parseEntry(XmlElement entry, String feedUrl) {
     return value.isEmpty ? null : value;
   }
 
+  String? named(String name) => entry.childElements
+      .where((element) => element.name.local == name)
+      .map((element) => element.innerText.trim())
+      .where((value) => value.isNotEmpty)
+      .firstOrNull;
+  final year = RegExp(r'\b\d{4}\b').stringMatch(named('issued') ?? '');
+
   return OpdsEntry(
     title: text(entry, 'title') ?? 'Без названия',
     author: text(entry.getElement('author'), 'name'),
     coverUrl: thumbnail ?? cover,
     sectionUrl: downloads.isEmpty ? sectionUrl : null,
     downloads: downloads,
+    language: named('language')?.toLowerCase(),
+    year: year == null ? null : int.parse(year),
+    genres: [
+      for (final category in entry.findElements('category'))
+        ?category.getAttribute('label') ?? category.getAttribute('term'),
+    ],
   );
 }
 

@@ -62,6 +62,17 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
       lastQuery: normalized,
       error: null,
     );
+    // The search page of the main source knows no filters and tells nothing about
+    // its books; the catalogue of the same source does.
+    if (state.filters.hasFilters) {
+      state = state.copyWith(
+        books: const [],
+        authors: const [],
+        isLoading: false,
+        hasMore: false,
+      );
+      return _searchCatalogs(normalized);
+    }
     await (_searchMainSource(normalized, generation), _searchCatalogs(normalized)).wait;
   }
 
@@ -162,7 +173,7 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
     _catalogToken?.cancel();
     final token = _catalogToken = CancelToken();
     // The first catalogue is the main source, which has its own search.
-    final catalogs = ref.read(opdsCatalogsProvider).skip(1).toList();
+    final catalogs = ref.read(opdsCatalogsProvider).skip(state.filters.hasFilters ? 0 : 1).toList();
     state = state.copyWith(catalogs: [for (final catalog in catalogs) CatalogResults(catalog)]);
     await Future.wait([
       for (var i = 0; i < catalogs.length; i++)
@@ -274,6 +285,11 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
   }
 
   void setFilters(SearchFilters filters) {
+    // Filters apply to what the catalogues already sent.
+    if (filters.hasFilters == state.filters.hasFilters) {
+      state = state.copyWith(filters: filters);
+      return;
+    }
     final query = state.lastQuery;
     state = state.copyWith(
       filters: filters,
@@ -414,8 +430,24 @@ abstract class SearchState with _$SearchState {
 
   /// No source answered, so there is nothing to say about the query itself.
   bool get allFailed =>
-      error != null &&
+      (error != null || filters.hasFilters && catalogs.isNotEmpty) &&
       !isSearching &&
       isEmpty &&
       catalogs.every((results) => results.failed || !results.hasSearch);
+}
+
+/// What the catalogue does not tell about a book does not hide it: many know only
+/// the title, and formats are often listed on the page of the book.
+bool matchesFilters(OpdsEntry entry, SearchFilters filters) {
+  final genre = filters.genre?.trim().toLowerCase() ?? '';
+  final language = filters.language ?? '';
+  final from = filters.dateFrom?.year;
+  final to = filters.dateTo?.year;
+  final year = entry.year;
+  return (filters.format == null ||
+          entry.downloads.isEmpty ||
+          entry.downloads.containsKey(filters.format)) &&
+      (entry.genres.isEmpty || entry.genres.any((g) => g.toLowerCase().contains(genre))) &&
+      (entry.language?.startsWith(language) ?? true) &&
+      (year == null || (from == null || year >= from) && (to == null || year <= to));
 }

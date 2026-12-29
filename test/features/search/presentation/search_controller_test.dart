@@ -144,6 +144,46 @@ void main() {
       expect(service.asked, isNot(contains('Main')));
     });
 
+    test('filters ask the catalogue of the main source and then work without network', () async {
+      final service = _FakeOpdsService();
+      final container = containerWith([good], service);
+      final controller = container.read(searchControllerProvider.notifier)
+        ..setFilters(const SearchFilters(language: 'ru'));
+
+      await controller.search('one');
+      expect(service.asked, ['Main', 'Good']);
+
+      controller.setFilters(const SearchFilters(genre: 'x'));
+      expect(service.asked, hasLength(2));
+      expect(container.read(searchControllerProvider).catalogs, hasLength(2));
+
+      controller.setFilters(const SearchFilters());
+      await pumpEventQueue();
+      expect(service.asked, ['Main', 'Good', 'Good']);
+    });
+
+    test('a filter hides only what the catalogue tells about', () {
+      final feed = parseOpdsFeed('''
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/">
+<entry><title>A</title><category term="sf" label="Научная Фантастика"/>
+<dc:language>ru</dc:language><dc:issued>1987</dc:issued>
+<link rel="http://opds-spec.org/acquisition" type="application/epub+zip" href="/a"/></entry>
+<entry><title>B</title>
+<link rel="http://opds-spec.org/acquisition" type="application/fb2+zip" href="/b"/></entry>
+</feed>''', 'https://example.org/opds');
+      String shown(SearchFilters filters) =>
+          feed.entries.where((e) => matchesFilters(e, filters)).map((e) => e.title).join();
+
+      expect(shown(const SearchFilters()), 'AB');
+      expect(shown(const SearchFilters(language: 'ru', genre: 'фантастика')), 'AB');
+      expect(shown(const SearchFilters(language: 'en')), 'B');
+      expect(shown(const SearchFilters(genre: 'детектив')), 'B');
+      expect(shown(SearchFilters(dateFrom: DateTime(1987), dateTo: DateTime(1987))), 'AB');
+      expect(shown(SearchFilters(dateFrom: DateTime(1988))), 'B');
+      expect(shown(SearchFilters(dateTo: DateTime(1986))), 'B');
+      expect(shown(const SearchFilters(format: BookFormat.epub)), 'A');
+    });
+
     test('a new search cancels the previous one', () async {
       final service = _FakeOpdsService();
       final container = containerWith([good, silent], service);
@@ -199,7 +239,8 @@ class _DelayedFailingBookSource extends BookSource {
   final List<SearchAuthorResult> authors;
   final _books = Completer<SearchResultPage>();
 
-  void completeWithError(Object error) => _books.completeError(error);
+  // Ignored here: with filters nobody asks this source.
+  void completeWithError(Object error) => (_books..future.ignore()).completeError(error);
 
   @override
   Future<SearchResultPage> searchBooks(SearchQuery query, {CancelToken? cancelToken}) =>
