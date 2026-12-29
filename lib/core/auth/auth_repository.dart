@@ -99,7 +99,9 @@ class AuthRepository {
       throw const AuthException('Invalid username or password');
     }
 
-    if (cookies.isEmpty) {
+    // The site leads a signed-in user on; the form shown again means a refusal,
+    // whatever its words are.
+    if (cookies.isEmpty || response.statusCode == 200) {
       throw const AuthException('Login failed: no session cookies received');
     }
 
@@ -321,15 +323,6 @@ class AuthStateNotifier extends _$AuthStateNotifier {
     }
   }
 
-  void clearError() {
-    final current = state.value;
-    if (current != null) {
-      state = AsyncValue.data(current.copyWith(error: null));
-    } else if (state is AsyncError) {
-      state = const AsyncValue.data(AuthStateData());
-    }
-  }
-
   Future<bool> tryAutoLogin() async {
     final secureStorage = ref.read(flutterSecureStorageProvider);
     String? username;
@@ -418,8 +411,6 @@ abstract class AuthStateData with _$AuthStateData {
   const factory AuthStateData({
     @Default(false) bool isAuthenticated,
     UserSession? session,
-    String? error,
-    @Default(false) bool isLoading,
   }) = _AuthStateData;
 
   const AuthStateData._();

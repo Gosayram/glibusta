@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AuthStateData {
 
- bool get isAuthenticated; UserSession? get session; String? get error; bool get isLoading;
+ bool get isAuthenticated; UserSession? get session;
 /// Create a copy of AuthStateData
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $AuthStateDataCopyWith<AuthStateData> get copyWith => _$AuthStateDataCopyWithImp
 @override
 bool operator ==(Object other) {
   final _this = this as AuthStateData;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthStateData&&(identical(other.isAuthenticated, _this.isAuthenticated) || other.isAuthenticated == _this.isAuthenticated)&&(identical(other.session, _this.session) || other.session == _this.session)&&(identical(other.error, _this.error) || other.error == _this.error)&&(identical(other.isLoading, _this.isLoading) || other.isLoading == _this.isLoading));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthStateData&&(identical(other.isAuthenticated, _this.isAuthenticated) || other.isAuthenticated == _this.isAuthenticated)&&(identical(other.session, _this.session) || other.session == _this.session));
 }
 
 
 @override
 int get hashCode {
   final _this = this as AuthStateData;
-  return Object.hash(runtimeType,_this.isAuthenticated,_this.session,_this.error,_this.isLoading);
+  return Object.hash(runtimeType,_this.isAuthenticated,_this.session);
 }
 
 @override
 String toString() {
   final _this = this as AuthStateData;
-  return 'AuthStateData(isAuthenticated: ${_this.isAuthenticated}, session: ${_this.session}, error: ${_this.error}, isLoading: ${_this.isLoading})';
+  return 'AuthStateData(isAuthenticated: ${_this.isAuthenticated}, session: ${_this.session})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $AuthStateDataCopyWith<$Res>  {
   factory $AuthStateDataCopyWith(AuthStateData value, $Res Function(AuthStateData) _then) = _$AuthStateDataCopyWithImpl;
 @useResult
 $Res call({
- bool isAuthenticated, UserSession? session, String? error, bool isLoading
+ bool isAuthenticated, UserSession? session
 });
 
 
@@ -68,13 +68,11 @@ class _$AuthStateDataCopyWithImpl<$Res>
 
 /// Create a copy of AuthStateData
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? isAuthenticated = null,Object? session = freezed,Object? error = freezed,Object? isLoading = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? isAuthenticated = null,Object? session = freezed,}) {
   return _then(AuthStateData(
 isAuthenticated: null == isAuthenticated ? _self.isAuthenticated : isAuthenticated // ignore: cast_nullable_to_non_nullable
 as bool,session: freezed == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
-as UserSession?,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
-as String?,isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
-as bool,
+as UserSession?,
   ));
 }
 
@@ -159,10 +157,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool isAuthenticated,  UserSession? session,  String? error,  bool isLoading)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool isAuthenticated,  UserSession? session)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AuthStateData() when $default != null:
-return $default(_that.isAuthenticated,_that.session,_that.error,_that.isLoading);case _:
+return $default(_that.isAuthenticated,_that.session);case _:
   return orElse();
 
 }
@@ -180,10 +178,10 @@ return $default(_that.isAuthenticated,_that.session,_that.error,_that.isLoading)
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool isAuthenticated,  UserSession? session,  String? error,  bool isLoading)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool isAuthenticated,  UserSession? session)  $default,) {final _that = this;
 switch (_that) {
 case _AuthStateData():
-return $default(_that.isAuthenticated,_that.session,_that.error,_that.isLoading);case _:
+return $default(_that.isAuthenticated,_that.session);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -200,10 +198,10 @@ return $default(_that.isAuthenticated,_that.session,_that.error,_that.isLoading)
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool isAuthenticated,  UserSession? session,  String? error,  bool isLoading)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool isAuthenticated,  UserSession? session)?  $default,) {final _that = this;
 switch (_that) {
 case _AuthStateData() when $default != null:
-return $default(_that.isAuthenticated,_that.session,_that.error,_that.isLoading);case _:
+return $default(_that.isAuthenticated,_that.session);case _:
   return null;
 
 }
@@ -215,13 +213,11 @@ return $default(_that.isAuthenticated,_that.session,_that.error,_that.isLoading)
 
 
 class _AuthStateData extends AuthStateData {
-  const _AuthStateData({this.isAuthenticated = false, this.session, this.error, this.isLoading = false}): super._();
+  const _AuthStateData({this.isAuthenticated = false, this.session}): super._();
   
 
 @override@JsonKey() final  bool isAuthenticated;
 @override final  UserSession? session;
-@override final  String? error;
-@override@JsonKey() final  bool isLoading;
 
 /// Create a copy of AuthStateData
 /// with the given fields replaced by the non-null parameter values.
@@ -233,18 +229,18 @@ _$AuthStateDataCopyWith<_AuthStateData> get copyWith => __$AuthStateDataCopyWith
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthStateData&&(identical(other.isAuthenticated, isAuthenticated) || other.isAuthenticated == isAuthenticated)&&(identical(other.session, session) || other.session == session)&&(identical(other.error, error) || other.error == error)&&(identical(other.isLoading, isLoading) || other.isLoading == isLoading));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AuthStateData&&(identical(other.isAuthenticated, isAuthenticated) || other.isAuthenticated == isAuthenticated)&&(identical(other.session, session) || other.session == session));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,isAuthenticated,session,error,isLoading);
+    return Object.hash(runtimeType,isAuthenticated,session);
 }
 
 @override
 String toString() {
-    return 'AuthStateData(isAuthenticated: $isAuthenticated, session: $session, error: $error, isLoading: $isLoading)';
+    return 'AuthStateData(isAuthenticated: $isAuthenticated, session: $session)';
 }
 
 
@@ -255,7 +251,7 @@ abstract mixin class _$AuthStateDataCopyWith<$Res> implements $AuthStateDataCopy
   factory _$AuthStateDataCopyWith(_AuthStateData value, $Res Function(_AuthStateData) _then) = __$AuthStateDataCopyWithImpl;
 @override @useResult
 $Res call({
- bool isAuthenticated, UserSession? session, String? error, bool isLoading
+ bool isAuthenticated, UserSession? session
 });
 
 
@@ -272,13 +268,11 @@ class __$AuthStateDataCopyWithImpl<$Res>
 
 /// Create a copy of AuthStateData
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? isAuthenticated = null,Object? session = freezed,Object? error = freezed,Object? isLoading = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? isAuthenticated = null,Object? session = freezed,}) {
   return _then(_AuthStateData(
 isAuthenticated: null == isAuthenticated ? _self.isAuthenticated : isAuthenticated // ignore: cast_nullable_to_non_nullable
 as bool,session: freezed == session ? _self.session : session // ignore: cast_nullable_to_non_nullable
-as UserSession?,error: freezed == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
-as String?,isLoading: null == isLoading ? _self.isLoading : isLoading // ignore: cast_nullable_to_non_nullable
-as bool,
+as UserSession?,
   ));
 }
 

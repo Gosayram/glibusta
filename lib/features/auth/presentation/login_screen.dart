@@ -33,9 +33,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Navigator.of(context).pop();
         unawaited(SmartDialog.showToast('Вход выполнен успешно'));
       }
-      if (data != null && data.error != null && mounted) {
-        unawaited(SmartDialog.showToast(data.error!));
-        ref.read(authStateProvider.notifier).clearError();
+      if (next.hasError && !next.isLoading && mounted) {
+        unawaited(
+          SmartDialog.showToast(
+            next.error is AuthException
+                ? 'Вход не выполнен: проверьте имя и пароль'
+                : 'Вход не выполнен: сайт не отвечает',
+          ),
+        );
       }
     });
   }
