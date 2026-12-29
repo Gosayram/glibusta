@@ -25,8 +25,7 @@ final Map<String, BookFormat> _extensionToFormat = {
 
 final Set<String> importableExtensions = {
   for (final entry in extensionsByFormat.entries)
-    for (final ext in entry.value)
-      if (entry.key != BookFormat.pdf) ext,
+    for (final ext in entry.value) ext,
   'zip',
 };
 

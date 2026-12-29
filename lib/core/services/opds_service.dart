@@ -277,7 +277,6 @@ OpdsEntry? _parseEntry(XmlElement entry, String feedUrl) {
   );
 }
 
-/// PDF is left out: the library does not import it yet.
 BookFormat? _formatForMime(String type) {
   const formats = {
     'fb2': BookFormat.fb2,
@@ -286,6 +285,7 @@ BookFormat? _formatForMime(String type) {
     'mobi': BookFormat.mobi,
     'azw3': BookFormat.azw3,
     'djvu': BookFormat.djvu,
+    'pdf': BookFormat.pdf,
     'rtf': BookFormat.rtf,
     'text/plain': BookFormat.txt,
     'wordprocessingml': BookFormat.docx,
