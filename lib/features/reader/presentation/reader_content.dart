@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1935,7 +1937,6 @@ class ReaderContentBody extends StatefulWidget {
     required this.settings,
     required this.scrollController,
     required this.onTap,
-    this.initialProgress = 0.0,
     this.initialPage = 0,
     this.initialParagraph = 0,
     this.highlightQuery,
@@ -1946,7 +1947,6 @@ class ReaderContentBody extends StatefulWidget {
     this.onPageChanged,
     this.onEndReached,
     this.onFocusPositionChanged,
-    this.onChapterPositionsChanged,
     this.pageTurns,
   });
 
@@ -1955,7 +1955,6 @@ class ReaderContentBody extends StatefulWidget {
   final ReaderSettings settings;
   final ScrollController scrollController;
   final GestureTapUpCallback onTap;
-  final double initialProgress;
   final int initialPage;
   final int initialParagraph;
   final String? highlightQuery;
@@ -1968,7 +1967,6 @@ class ReaderContentBody extends StatefulWidget {
   /// The last page of the book is on screen.
   final VoidCallback? onEndReached;
   final void Function(int chapterIndex, int paragraphIndex)? onFocusPositionChanged;
-  final ValueChanged<List<double>>? onChapterPositionsChanged;
 
   /// Requests to turn the page by +1 or -1; used by the paged layouts.
   final Stream<int>? pageTurns;
@@ -1978,6 +1976,19 @@ class ReaderContentBody extends StatefulWidget {
 }
 
 sealed class _ChapterRenderItem {}
+
+/// One row of the scroll mode. Without an item it is the title of a chapter, the
+/// line between two chapters, a chapter that is loading, or the cover (chapter -1).
+typedef _ScrollRow = ({int chapter, int block, _ChapterRenderItem? item});
+
+/// Everything that changes the height of a paragraph.
+String _textLayoutKey(ReaderSettings s, double width, TextScaler textScaler) =>
+    '${s.fontSize}_${s.lineHeight}_${s.paragraphSpacing}_'
+    '${s.letterSpacing}_${s.paragraphFirstLineIndent}_${s.font}_'
+    '${s.hyphenation}_${s.textAlign.name}_${s.paragraphIndentMode.name}_'
+    '${s.ignoreBookIndent}_${s.wordSpacing}_${s.fontWeightDelta}_${s.textDirection.name}_'
+    '${s.customCss}_${s.showImages}_${s.imageWidth}_'
+    '${width.toStringAsFixed(1)}_$textScaler';
 
 class _BlockRenderItem extends _ChapterRenderItem {
   _BlockRenderItem(this.blockIndex, this.block);
@@ -2042,11 +2053,6 @@ List<_ChapterRenderItem> _computeChapterRenderItems(
 }
 
 class _ReaderContentBodyState extends State<ReaderContentBody> {
-  bool _didScrollToProgress = false;
-  // LITHIUM-READ-005: chapter position measurement for viewport-based detection
-  List<GlobalKey> _chapterKeys = const [];
-  bool _scheduledMeasurement = false;
-
   // Rebuilt only for new chapters: a new map makes the reader paginate again.
   static final _unhyphenated = Expando<(int, ReaderChapter)>();
   int _lettersPerLine = 0;
@@ -2090,55 +2096,248 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     return meta['isFixedLayout'] == true || meta['rendition:layout'] == 'pre-paginated';
   }
 
-  // LITHIUM-READ-005: chapter position measurement for viewport-based detection
-  void _ensureChapterKeys(int itemCount) {
-    if (_chapterKeys.length != itemCount) {
-      _chapterKeys = List<GlobalKey>.generate(itemCount, (_) => GlobalKey());
-    }
-  }
+  // Scroll mode is a lazy list that grows up and down from the row [_anchor]: its
+  // offset 0 is the top of that row. So opening a book, a new font size and chapters
+  // that come and go never depend on the heights of rows that were not laid out yet.
+  // A row is found by its chapter and block; the title of a chapter is block -1.
+  (int, int) _anchor = (0, 0);
+  int _anchorRow = 0;
+  GlobalKey _aboveKey = GlobalKey();
+  GlobalKey _belowKey = GlobalKey();
+  List<_ScrollRow> _rows = const [];
+  Map<int, ReaderChapter> _rowChapters = const {};
 
-  void _scheduleMeasurement() {
-    if (_scheduledMeasurement) return;
-    _scheduledMeasurement = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scheduledMeasurement = false;
-      _measureAndReportPositions();
-    });
-  }
+  // The row at the top of the screen and how much of it is above the screen.
+  (int, int) _top = (0, 0);
+  double _topOffset = 0;
+  double _topHeight = 0;
+  (int, int) _reported = (0, 0);
+  final _sinceReport = Stopwatch()..start();
+  bool _isScrollHandled = false;
+  bool _hasScrollEnded = false;
+  bool _hasReachedEnd = false;
+  bool _snaps = false;
+  String? _scrollLayout;
 
-  void _measureAndReportPositions() {
-    if (!mounted || widget.settings.mode != ReaderMode.continuous) return;
-    final knownHeights = <int, double>{};
-    for (var i = 0; i < _chapterKeys.length; i++) {
-      final key = _chapterKeys[i];
-      final renderObject = key.currentContext?.findRenderObject();
-      if (renderObject is RenderBox && renderObject.hasSize) {
-        knownHeights[i] = renderObject.size.height;
-      }
-    }
-    if (knownHeights.isEmpty) return;
-    var averageHeight = 0.0;
-    for (final h in knownHeights.values) {
-      averageHeight += h;
-    }
-    averageHeight /= knownHeights.length;
-    final positions = <double>[];
-    var cumulative = 0.0;
-    for (var i = 0; i < _chapterKeys.length; i++) {
-      positions.add(cumulative);
-      cumulative += knownHeights[i] ?? averageHeight;
-    }
-    widget.onChapterPositionsChanged?.call(positions);
+  @override
+  void initState() {
+    super.initState();
+    _openAt(widget.initialPage, widget.initialParagraph);
   }
 
   @override
   void didUpdateWidget(covariant ReaderContentBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialProgress != oldWidget.initialProgress ||
-        (widget.settings.mode == ReaderMode.continuous &&
-            oldWidget.settings.mode != ReaderMode.continuous)) {
-      _didScrollToProgress = false;
+    final place = (widget.initialPage, widget.initialParagraph);
+    final isJump =
+        place != (oldWidget.initialPage, oldWidget.initialParagraph) && place != _reported;
+    if (isJump || oldWidget.settings.mode != widget.settings.mode) _openAt(place.$1, place.$2);
+  }
+
+  void _openAt(int chapter, int paragraph) {
+    _reported = (chapter, paragraph);
+    _anchorTo(
+      paragraph > 0 ? (chapter, paragraph) : (chapter == 0 ? -1 : chapter, -1),
+      0,
+    );
+  }
+
+  void _anchorTo((int, int) row, double offset) {
+    _anchor = _top = row;
+    _topOffset = offset;
+    _anchorRow = _rowAt(row);
+    _aboveKey = GlobalKey();
+    _belowKey = GlobalKey();
+    if (!widget.scrollController.hasClients) return;
+    final position = widget.scrollController.position..correctPixels(offset);
+    if (!position.isScrollingNotifier.value) return;
+    // A running fling counts from the old anchor.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.scrollController.hasClients) {
+        widget.scrollController.jumpTo(offset);
+      }
+    });
+  }
+
+  int _rowAt((int, int) place) {
+    var found = -1;
+    for (var i = 0; i < _rows.length; i++) {
+      if (_rows[i].chapter != place.$1) continue;
+      if (found < 0 || _rows[i].block <= place.$2) found = i;
     }
+    return math.max(found, 0);
+  }
+
+  void _updateRows(Map<int, ReaderChapter> chapters, {required bool hasCover}) {
+    final controller = widget.scrollController;
+    final isScrolling = controller.hasClients && controller.position.isScrollingNotifier.value;
+    var shown = chapters;
+    if (isScrolling && _rows.isNotEmpty) {
+      // New rows between the anchor and the screen would move the text under the
+      // finger: these chapters wait for the end of scrolling.
+      final first = math.min(_anchor.$1, _top.$1);
+      final last = math.max(_anchor.$1, _top.$1);
+      bool waits(int chapter) =>
+          chapter >= first &&
+          chapter <= last &&
+          (chapter != _top.$1 || _rowChapters[chapter] != null);
+      shown = {
+        for (final entry in chapters.entries)
+          if (!waits(entry.key)) entry.key: entry.value,
+        for (final entry in _rowChapters.entries)
+          if (waits(entry.key)) entry.key: entry.value,
+      };
+    }
+    if (_rows.isNotEmpty && mapEquals(shown, _rowChapters)) return;
+    _rowChapters = Map.of(shown);
+    final count = widget.metadata.chapterCount;
+    _rows = [
+      if (hasCover) (chapter: -1, block: -1, item: null),
+      for (var i = 0; i < count; i++)
+        if (shown[i] case final chapter?) ...[
+          if (_needsChapterTitle(chapter)) (chapter: i, block: -1, item: null),
+          for (final item in _renderItems(chapter, i))
+            (
+              chapter: i,
+              block: switch (item) {
+                _BlockRenderItem(:final blockIndex) => blockIndex,
+                _QuizRenderItem(:final startIndex) => startIndex,
+                _FillableRenderItem(:final startIndex) => startIndex,
+              },
+              item: item,
+            ),
+          if (i < count - 1) (chapter: i, block: chapter.blocks.length, item: null),
+        ] else
+          (chapter: i, block: -1, item: null),
+    ];
+    if (isScrolling) {
+      _anchorRow = _rowAt(_anchor);
+    } else {
+      _anchorTo(_top, _topOffset);
+    }
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final movedDown = switch (notification) {
+      ScrollUpdateNotification(:final scrollDelta) => (scrollDelta ?? 0) > 0,
+      OverscrollNotification(:final overscroll) => overscroll > 0,
+      _ => false,
+    };
+    if (movedDown && notification.metrics.extentAfter < 1) _hasReachedEnd = true;
+    if (notification is ScrollEndNotification) _hasScrollEnded = true;
+    if (notification is UserScrollNotification) {
+      _snaps = widget.settings.scrollSnap && notification.direction == ScrollDirection.idle;
+    }
+    if (_isScrollHandled) return false;
+    _isScrollHandled = true;
+    // The rows for the new offset exist only after the layout.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _isScrollHandled = false;
+        if (mounted && widget.scrollController.hasClients) _handleScrolled();
+      })
+      ..ensureVisualUpdate();
+    return false;
+  }
+
+  void _handleScrolled() {
+    _updateTop();
+    final hasEnded = _hasScrollEnded;
+    final hasReachedEnd =
+        _hasReachedEnd && _rowChapters.containsKey(widget.metadata.chapterCount - 1);
+    _hasScrollEnded = _hasReachedEnd = false;
+    if (hasEnded || hasReachedEnd || _sinceReport.elapsedMilliseconds >= 150) {
+      _sinceReport.reset();
+      final chapter = math.max(_top.$1, 0);
+      final last = (_rowChapters[chapter]?.blocks.length ?? 1) - 1;
+      final place = (chapter, math.max(math.min(_top.$2, last), 0));
+      if (place != _reported) {
+        final isNewChapter = place.$1 != _reported.$1;
+        _reported = place;
+        widget.onFocusPositionChanged?.call(place.$1, place.$2);
+        if (isNewChapter) widget.onPageChanged?.call(place.$1);
+      }
+      if (hasReachedEnd) widget.onEndReached?.call();
+    }
+    if (!hasEnded) return;
+    if (_snaps) _snapToChapter();
+    _snaps = false;
+    // Chapters may have waited for the end of scrolling.
+    if (!mapEquals(_chapters, _rowChapters)) setState(() {});
+  }
+
+  /// The rows on screen with their places: the list above the anchor counts upwards.
+  Iterable<({_ScrollRow row, double top, double height})> _laidOutRows() sync* {
+    for (final (key, isAbove) in [(_aboveKey, true), (_belowKey, false)]) {
+      final padding = key.currentContext?.findRenderObject() as RenderSliverPadding?;
+      final list = padding?.child as RenderSliverMultiBoxAdaptor?;
+      if (list == null) continue;
+      for (var box = list.firstChild; box != null; box = list.childAfter(box)) {
+        final index = list.indexOf(box);
+        final start = list.childScrollOffset(box) ?? 0;
+        final height = box.size.height;
+        yield (
+          row: _rows[isAbove ? _anchorRow - 1 - index : _anchorRow + index],
+          top: isAbove ? -start - height : start,
+          height: height,
+        );
+      }
+    }
+  }
+
+  void _updateTop() {
+    final pixels = widget.scrollController.position.pixels;
+    for (final (:row, :top, :height) in _laidOutRows()) {
+      if (pixels < top || pixels >= top + height) continue;
+      // The place in a chapter that is still loading must not get lost.
+      if (row.chapter == _anchor.$1 && _rowChapters[row.chapter] == null && row.chapter >= 0) {
+        _top = _anchor;
+      } else {
+        _top = (row.chapter, row.block);
+      }
+      _topOffset = pixels - top;
+      _topHeight = height;
+      return;
+    }
+  }
+
+  void _snapToChapter() {
+    final position = widget.scrollController.position;
+    double? nearest;
+    for (final (:row, :top, height: _) in _laidOutRows()) {
+      final index = _rows.indexOf(row);
+      if (index > 0 && _rows[index - 1].chapter == row.chapter) continue;
+      final distance = (top - position.pixels).abs();
+      if (distance > position.viewportDimension / 4) continue;
+      if (nearest == null || distance < (nearest - position.pixels).abs()) nearest = top;
+    }
+    final target = nearest?.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if (target == null || (target - position.pixels).abs() < 1) return;
+    unawaited(
+      position.animateTo(
+        target,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
+  /// A new font size or screen width keeps the paragraph at the top of the screen.
+  void _keepTopRow(String layout, double viewportHeight) {
+    final isNew = _scrollLayout != null && _scrollLayout != layout;
+    _scrollLayout = layout;
+    if (!isNew) return;
+    final part = _topHeight > viewportHeight ? _topOffset / _topHeight : 0.0;
+    _anchorTo(_top, 0);
+    if (part == 0) return;
+    // Inside a paragraph longer than the screen its start is too far away.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.scrollController.hasClients) return;
+      for (final (row: _, :top, :height) in _laidOutRows()) {
+        if (top == 0) widget.scrollController.jumpTo(part * height);
+      }
+    });
   }
 
   @override
@@ -2215,26 +2414,9 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     );
     final hasCover = widget.metadata.coverUrl != null && widget.metadata.coverUrl!.isNotEmpty;
 
-    if (!_didScrollToProgress && widget.initialProgress > 0) {
-      _didScrollToProgress = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!widget.scrollController.hasClients) return;
-        final maxScroll = widget.scrollController.position.maxScrollExtent;
-        if (maxScroll > 0) {
-          widget.scrollController.animateTo(
-            (widget.initialProgress * maxScroll).clamp(0.0, maxScroll),
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOut,
-          );
-        }
-      });
-    }
-
-    final itemCount = widget.metadata.chapterCount + (hasCover ? 1 : 0);
-
-    // LITHIUM-READ-005: prepare keys and schedule position measurement
-    _ensureChapterKeys(itemCount);
-    _scheduleMeasurement();
+    final readerStyle = _getReaderStyle(settings);
+    final readerCtx = _ctx(settings);
+    _updateRows(_chapters, hasCover: hasCover);
 
     return SafeArea(
       top: false,
@@ -2246,25 +2428,8 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
           textDirection: textDirection,
           child: Stack(
             children: [
-              NotificationListener<ScrollEndNotification>(
-                onNotification: (notification) {
-                  if (!settings.scrollSnap) return false;
-                  if (settings.mode != ReaderMode.continuous) return false;
-                  if (itemCount == 0) return false;
-                  final pos = notification.metrics;
-                  if (pos.maxScrollExtent <= 0) return false;
-                  final avg = pos.maxScrollExtent / itemCount;
-                  final target = ((pos.pixels / avg).round() * avg).clamp(0.0, pos.maxScrollExtent);
-                  if ((pos.pixels - target).abs() > 8) {
-                    widget.scrollController.animateTo(
-                      target,
-                      duration: const Duration(milliseconds: 120),
-                      curve: Curves.easeOut,
-                    );
-                    return true;
-                  }
-                  return false;
-                },
+              NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
                 child: ScrollConfiguration(
                   behavior: _SmoothScrollBehavior(inertia: settings.scrollInertia),
                   child: Scrollbar(
@@ -2272,75 +2437,50 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
                     thumbVisibility: true,
                     thickness: 3,
                     radius: const Radius.circular(1.5),
-                    child: ListView.builder(
-                      controller: widget.scrollController,
-                      padding: effectiveMargin,
-                      itemCount: itemCount,
-                      // ignore: deprecated_member_use
-                      cacheExtent: 500,
-                      addAutomaticKeepAlives: false,
-                      itemBuilder: (context, index) {
-                        if (hasCover && index == 0) {
-                          return _buildCoverPage(
-                            widget.metadata.coverUrl!,
-                            settings,
-                            _getReaderStyle(settings),
-                            context,
-                          );
-                        }
-                        final chapterIndex = index - (hasCover ? 1 : 0);
-                        final chapter = _chapters[chapterIndex];
-                        final isLast = chapterIndex == widget.metadata.chapterCount - 1;
-                        final nextTitle = chapterIndex + 1 < widget.metadata.chapterTitles.length
-                            ? widget.metadata.chapterTitles[chapterIndex + 1]
-                            : '';
-                        final dividerStyle = _getReaderStyle(settings);
-                        return Column(
-                          key: _chapterKeys[index],
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (chapter != null)
-                              _buildChapterContent(chapter, settings, chapterIndex)
-                            else
-                              _readerLoadingPlaceholder(
-                                settings,
-                                chapterIndex,
-                                widget.metadata.chapterTitles,
-                                _getReaderStyle(settings),
-                              ),
-                            if (!isLast && chapter != null) ...[
-                              if (_chapters[chapterIndex + 1] != null)
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: settings.paragraphSpacing * 3,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      '— ${nextTitle.isNotEmpty ? nextTitle : "Глава ${chapterIndex + 2}"} —',
-                                      style: dividerStyle.copyWith(
-                                        color: dividerStyle.color?.withValues(alpha: 0.4),
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                                )
-                              else
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: settings.paragraphSpacing * 2,
-                                  ),
-                                  child: Center(
-                                    child: SizedBox(
-                                      width: settings.fontSize * 1.2,
-                                      height: settings.fontSize * 1.2,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: dividerStyle.color?.withValues(alpha: 0.3),
-                                      ),
-                                    ),
-                                  ),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final height = constraints.maxHeight;
+                        final width = constraints.maxWidth - effectiveMargin.horizontal;
+                        _keepTopRow(
+                          _textLayoutKey(settings, width, MediaQuery.textScalerOf(context)),
+                          height,
+                        );
+                        final sides = effectiveMargin.copyWith(top: 0, bottom: 0);
+                        return CustomScrollView(
+                          controller: widget.scrollController,
+                          center: _belowKey,
+                          anchor: (effectiveMargin.top / height).clamp(0.0, 1.0),
+                          // ignore: deprecated_member_use
+                          cacheExtent: 500,
+                          slivers: [
+                            SliverPadding(
+                              key: _aboveKey,
+                              padding: sides.copyWith(top: effectiveMargin.top),
+                              sliver: SliverList.builder(
+                                addAutomaticKeepAlives: false,
+                                itemCount: _anchorRow,
+                                itemBuilder: (context, index) => _buildRow(
+                                  context,
+                                  _rows[_anchorRow - 1 - index],
+                                  readerCtx,
+                                  readerStyle,
                                 ),
-                            ],
+                              ),
+                            ),
+                            SliverPadding(
+                              key: _belowKey,
+                              padding: sides.copyWith(bottom: effectiveMargin.bottom),
+                              sliver: SliverList.builder(
+                                addAutomaticKeepAlives: false,
+                                itemCount: _rows.length - _anchorRow,
+                                itemBuilder: (context, index) => _buildRow(
+                                  context,
+                                  _rows[_anchorRow + index],
+                                  readerCtx,
+                                  readerStyle,
+                                ),
+                              ),
+                            ),
                           ],
                         );
                       },
@@ -2360,87 +2500,97 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     );
   }
 
-  Widget _buildChapterContent(ReaderChapter chapter, ReaderSettings settings, int chapterIndex) {
-    _currentChapterForCss = chapterIndex;
-    final baseAlign = _resolveTextAlign(settings.textAlign);
-    final isAsInBook = settings.textAlign == ReaderTextAlign.asInBook;
-    final ctx = _ctx(settings);
-    final chapterHighlights = widget.chapterHighlights[chapterIndex];
-
-    final chapterImages = _chapterImagesCache.putIfAbsent(
-      chapterIndex,
-      () => chapter.blocks
-          .where((b) => b.type == BlockType.image && b.imageUrl != null && b.imageUrl!.isNotEmpty)
-          .map((b) => b.imageUrl!)
-          .toList(),
-    );
-
-    final header = _needsChapterTitle(chapter)
-        ? _buildChapterTitle(
-            ctx,
-            chapter.title,
-            _getReaderStyle(settings),
-            baseAlign,
-            settings.paragraphSpacing,
-          )
-        : const SizedBox.shrink();
-
+  List<_ChapterRenderItem> _renderItems(ReaderChapter chapter, int chapterIndex) {
     final cacheHash = Object.hash(chapter, widget.blockTransformers?.length ?? 0);
     final cached = _renderItemsCache[chapterIndex];
-    List<_ChapterRenderItem> renderItems;
-    if (cached != null && cached.$1 == cacheHash) {
-      renderItems = cached.$2;
-    } else {
-      renderItems = _computeChapterRenderItems(chapter, widget.blockTransformers);
-      _renderItemsCache[chapterIndex] = (cacheHash, renderItems);
-    }
+    if (cached != null && cached.$1 == cacheHash) return cached.$2;
+    final items = _computeChapterRenderItems(chapter, widget.blockTransformers);
+    _renderItemsCache[chapterIndex] = (cacheHash, items);
+    return items;
+  }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        header,
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          addAutomaticKeepAlives: false,
-          itemCount: renderItems.length,
-          itemBuilder: (context, index) {
-            final item = renderItems[index];
-            switch (item) {
-              case _BlockRenderItem(:final blockIndex, :final block):
-                return _buildReaderBlock(
-                  context,
-                  ctx,
-                  block,
-                  isAsInBook
-                      ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
-                      : baseAlign,
-                  blockHighlights: chapterHighlights
-                      ?.where((h) => h.blockIndex == blockIndex)
-                      .toList(),
-                  chapterImages: chapterImages,
-                );
-              case _QuizRenderItem(:final blocks, :final startIndex):
-                return QuizWidget(
-                  blocks: blocks,
-                  key: ValueKey('quiz-$chapterIndex-$startIndex'),
-                );
-              case _FillableRenderItem(:final blocks, :final startIndex):
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var fi = 0; fi < blocks.length; fi++)
-                      FillableFieldWidget(
-                        block: blocks[fi],
-                        key: ValueKey('fill-$chapterIndex-$startIndex-$fi'),
-                      ),
-                  ],
-                );
-            }
-          },
-        ),
-      ],
-    );
+  Widget _buildRow(BuildContext context, _ScrollRow row, ReaderCtx ctx, TextStyle style) {
+    final settings = widget.settings;
+    final chapterIndex = row.chapter;
+    if (chapterIndex < 0) {
+      return _buildCoverPage(widget.metadata.coverUrl!, settings, style, context);
+    }
+    final titles = widget.metadata.chapterTitles;
+    final chapter = _rowChapters[chapterIndex];
+    if (chapter == null) {
+      return _readerLoadingPlaceholder(settings, chapterIndex, titles, style);
+    }
+    _currentChapterForCss = chapterIndex;
+    final baseAlign = _resolveTextAlign(settings.textAlign);
+    switch (row.item) {
+      case _BlockRenderItem(:final blockIndex, :final block):
+        return _buildReaderBlock(
+          context,
+          ctx,
+          block,
+          settings.textAlign == ReaderTextAlign.asInBook
+              ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
+              : baseAlign,
+          blockHighlights: widget.chapterHighlights[chapterIndex]
+              ?.where((h) => h.blockIndex == blockIndex)
+              .toList(),
+          chapterImages: _chapterImagesCache.putIfAbsent(
+            chapterIndex,
+            () => [
+              for (final b in chapter.blocks)
+                if (b.type == BlockType.image && b.imageUrl != null && b.imageUrl!.isNotEmpty)
+                  b.imageUrl!,
+            ],
+          ),
+        );
+      case _QuizRenderItem(:final blocks, :final startIndex):
+        return QuizWidget(blocks: blocks, key: ValueKey('quiz-$chapterIndex-$startIndex'));
+      case _FillableRenderItem(:final blocks, :final startIndex):
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < blocks.length; i++)
+              FillableFieldWidget(
+                block: blocks[i],
+                key: ValueKey('fill-$chapterIndex-$startIndex-$i'),
+              ),
+          ],
+        );
+      case null when row.block < 0:
+        return _buildChapterTitle(
+          ctx,
+          chapter.title,
+          style,
+          baseAlign,
+          settings.paragraphSpacing,
+        );
+      case null:
+        final next = chapterIndex + 1;
+        final isNextLoaded = widget.loadedChapters.containsKey(next);
+        final nextTitle = next < titles.length && titles[next].isNotEmpty
+            ? titles[next]
+            : 'Глава ${next + 1}';
+        return Padding(
+          padding: EdgeInsets.symmetric(
+            vertical: settings.paragraphSpacing * (isNextLoaded ? 3 : 2),
+          ),
+          child: Center(
+            child: isNextLoaded
+                ? Text(
+                    '— $nextTitle —',
+                    style: style.copyWith(color: style.color?.withValues(alpha: 0.4)),
+                    textAlign: TextAlign.center,
+                  )
+                : SizedBox.square(
+                    dimension: settings.fontSize * 1.2,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: style.color?.withValues(alpha: 0.3),
+                    ),
+                  ),
+          ),
+        );
+    }
   }
 
   ReaderCtx _ctx(ReaderSettings settings) {
@@ -3734,13 +3884,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final pageContentWidth = useTwoPageLayout
             ? ((safeContentWidth - 1) / 2).clamp(1.0, safeContentWidth)
             : safeContentWidth;
-        final layoutKey =
-            '${s.fontSize}_${s.lineHeight}_${s.paragraphSpacing}_'
-            '${s.letterSpacing}_${s.paragraphFirstLineIndent}_${s.font}_'
-            '${s.hyphenation}_${s.textAlign.name}_${s.paragraphIndentMode.name}_'
-            '${s.ignoreBookIndent}_${s.wordSpacing}_${s.fontWeightDelta}_${s.textDirection.name}_'
-            '${s.customCss}_${s.showImages}_${s.imageWidth}_'
-            '${pageContentWidth.toStringAsFixed(1)}_$textScaler';
+        final layoutKey = _textLayoutKey(s, pageContentWidth, textScaler);
         _updateReadyChapters(safeAvailableHeight, pageContentWidth, textScaler, layoutKey);
         final key =
             '${layoutKey}_${useTwoPageLayout}_${safeAvailableHeight.toStringAsFixed(1)}_'

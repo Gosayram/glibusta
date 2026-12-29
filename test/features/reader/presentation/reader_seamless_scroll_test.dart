@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/features/reader/domain/reader.dart';
 import 'package:glibusta/features/reader/presentation/reader_content.dart';
-import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 Widget _wrap(Widget child) {
@@ -137,32 +136,6 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
 
       expect(controller.offset, offsetBefore);
-    });
-  });
-
-  group('LITHIUM-READ-010 resolveChapterAtViewportTop', () {
-    test('resolves chapter at 80% scroll position', () {
-      final positions = [0.0, 1000.0, 2500.0, 4000.0];
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 3200,
-          chapterPositions: positions,
-          totalChapters: 4,
-        ),
-        2,
-      );
-    });
-
-    test('resolves first chapter at start', () {
-      final positions = [0.0, 1000.0, 2500.0];
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 0,
-          chapterPositions: positions,
-          totalChapters: 3,
-        ),
-        0,
-      );
     });
   });
 }

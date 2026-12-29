@@ -92,40 +92,6 @@ void main() {
       expect(atEnd.chapterIndex, largeChapterCount - 1);
     });
 
-    test('resolveChapterAtViewportTop handles 15000 chapter positions', () {
-      final positions = List<double>.generate(
-        largeChapterCount,
-        (i) => i * 100.0,
-      );
-
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 0,
-          chapterPositions: positions,
-          totalChapters: largeChapterCount,
-        ),
-        0,
-      );
-
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 7500 * 100.0,
-          chapterPositions: positions,
-          totalChapters: largeChapterCount,
-        ),
-        7500,
-      );
-
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 14999 * 100.0,
-          chapterPositions: positions,
-          totalChapters: largeChapterCount,
-        ),
-        14999,
-      );
-    });
-
     test('ReaderPosition.clamp works with chapterCount 15000', () {
       final pos = ReaderPosition(
         bookId: 'large-book',

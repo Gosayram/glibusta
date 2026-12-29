@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -238,7 +239,6 @@ final class ReaderController {
   bool _hideBarsOnFastScroll = false;
   final _progressDebouncer = Debouncer(delay: AppDuration.readerProgressSave);
   final _chapterLoadDebouncer = Debouncer(delay: const Duration(milliseconds: 200));
-  final _scrollDebouncer = Debouncer(delay: const Duration(milliseconds: 50));
   final _sessionStopwatch = Stopwatch();
   int _accumulatedSeconds = 0;
   int _sessionWordsRead = 0;
@@ -266,7 +266,6 @@ final class ReaderController {
   bool _isLoadingNextChapter = false;
   double _lastScrollOffset = 0;
   final _linkHistory = ReaderLinkHistory();
-  List<double> _chapterPositions = const [];
   int _accumulatedPages = 0;
 
   late ReaderContentHelper _content;
@@ -283,10 +282,8 @@ final class ReaderController {
     _loadGeneration++;
     _settingsSub?.close();
     _linkHistory.clear();
-    _chapterPositions = const [];
     _progressDebouncer.dispose();
     _chapterLoadDebouncer.dispose();
-    _scrollDebouncer.dispose();
     _hideTimer?.cancel();
     _autoThemeTimer?.cancel();
     _pageFlushTimer?.cancel();
@@ -427,7 +424,6 @@ final class ReaderController {
     _sessionWordsRead = 0;
     _estimatedTotalWords = 0;
     _cacheMode = 'unknown';
-    _chapterPositions = const [];
     _lastScrollOffset = 0;
     _hideTimer?.cancel();
     _autoThemeTimer?.cancel();
@@ -697,6 +693,8 @@ final class ReaderController {
       unawaited(_ensureChaptersLoaded(clampedChapter));
       _evictDistantChapters(clampedChapter);
     });
+    // Without waiting for a pause in scrolling.
+    if (effectiveMode == ReaderMode.continuous) unawaited(_loadNextChapter());
   }
 
   Future<void> _ensureChaptersLoaded(int centerIndex) async {
@@ -771,6 +769,7 @@ final class ReaderController {
     final lastLoadedIndex = loaded.keys.reduce((a, b) => a > b ? a : b);
     final nextIndex = lastLoadedIndex + 1;
     if (nextIndex >= _state.chapterCount) return;
+    if (lastLoadedIndex > _state.currentPosition.chapterIndex + 1) return;
     if (loaded.containsKey(nextIndex)) return;
 
     final generation = _loadGeneration;
@@ -853,13 +852,9 @@ final class ReaderController {
   }
 
   void scrollToTop() {
-    if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
+    if (_disposed) return;
     stopAutoScroll();
-    _scrollController!.animateTo(
-      0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
-    );
+    jumpToProgress(0);
   }
 
   String get sessionTimeLabel {
@@ -871,112 +866,16 @@ final class ReaderController {
     return '$minutes мин';
   }
 
-  /// LITHIUM-READ-005: update cached chapter positions from the content body.
-  void setChapterPositions(List<double> positions) {
-    _chapterPositions = positions;
-  }
-
-  /// LITHIUM-READ-005: resolves the chapter at the top of the viewport using
-  /// cumulative chapter offsets reported by the content body during build.
-  static int resolveChapterAtViewportTop({
-    required double scrollOffset,
-    required List<double> chapterPositions,
-    required int totalChapters,
-  }) {
-    if (chapterPositions.isEmpty || totalChapters <= 0) return 0;
-    var low = 0;
-    var high = chapterPositions.length - 1;
-    while (low < high) {
-      final mid = (low + high + 1) ~/ 2;
-      if (chapterPositions[mid] <= scrollOffset) {
-        low = mid;
-      } else {
-        high = mid - 1;
-      }
-    }
-    return low.clamp(0, totalChapters - 1);
-  }
-
   void _onScroll() {
     if (_scrollController == null || !_scrollController!.hasClients) return;
-    final maxScroll = _scrollController!.position.maxScrollExtent;
-    if (maxScroll > 0) {
-      final progress = _scrollController!.offset / maxScroll;
-      final boundedProgress = progress.clamp(0.0, 1.0);
-      _scrollDebouncer.call(() {
-        _updateScrollState(boundedProgress);
-      });
-      _progressDebouncer.call(saveProgress);
-
-      if (_hideBarsOnFastScroll && !_eink && _state.uiVisible) {
-        final currentOffset = _scrollController!.offset;
-        final delta = (currentOffset - _lastScrollOffset).abs();
-        _lastScrollOffset = currentOffset;
-        if (delta > 30) {
-          _updateState(_state.copyWith(uiVisible: false));
-        }
+    _progressDebouncer.call(saveProgress);
+    if (_hideBarsOnFastScroll && !_eink && _state.uiVisible) {
+      final currentOffset = _scrollController!.offset;
+      final delta = (currentOffset - _lastScrollOffset).abs();
+      _lastScrollOffset = currentOffset;
+      if (delta > 30) {
+        _updateState(_state.copyWith(uiVisible: false));
       }
-
-      if (!_state.isLoading && _state.chapterCount > 0) {
-        final total = _state.chapterCount;
-        // LITHIUM-READ-005: viewport-based chapter detection when positions available
-        final chapterIndex = _chapterPositions.isNotEmpty
-            ? resolveChapterAtViewportTop(
-                scrollOffset: _scrollController!.offset,
-                chapterPositions: _chapterPositions,
-                totalChapters: total,
-              )
-            : (boundedProgress * (total - 1)).round();
-        _chapterLoadDebouncer.call(() {
-          if (_disposed) return;
-          unawaited(_ensureChaptersLoaded(chapterIndex));
-          _evictDistantChapters(chapterIndex);
-        });
-
-        // LITHIUM-READ-010: seamless scroll — proactively load next chapter near bottom
-        if (effectiveMode == ReaderMode.continuous && !_isLoadingNextChapter) {
-          if (_scrollController!.offset > maxScroll * 0.8) {
-            unawaited(_loadNextChapter());
-          }
-        }
-      }
-    }
-  }
-
-  void _updateScrollState(double progress) {
-    final total = _state.chapterCount;
-    if (total == 0) {
-      _updateState(_state.copyWith(scrollProgress: progress));
-      return;
-    }
-    final position = _positionFromProgress(progress);
-    final positionUnchanged =
-        position.chapterIndex == _state.currentPosition.chapterIndex &&
-        position.paragraphIndex == _state.currentPosition.paragraphIndex &&
-        (position.localOffset - _state.currentPosition.localOffset).abs() < 0.5;
-    if (positionUnchanged) {
-      _updateState(_state.copyWith(scrollProgress: progress));
-      return;
-    }
-    final chapterChanged = position.chapterIndex != _state.currentPosition.chapterIndex;
-    _updateState(
-      _state.copyWith(
-        scrollProgress: progress,
-        currentPosition: position,
-        estimatedMinutesLeft: _estimateMinutesLeft(progress),
-        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
-      ),
-    );
-    _ref
-        .read(readingProgressProvider.notifier)
-        .updateProgress(
-          ReadingProgress.fromPosition(position, totalPages: total),
-        );
-    if (chapterChanged) {
-      _accumulatedPages++;
-      _pageFlushTimer?.cancel();
-      _pageFlushTimer = Timer(const Duration(seconds: 30), _flushPages);
-      saveProgress();
     }
   }
 
@@ -995,24 +894,10 @@ final class ReaderController {
       chapterCount: total,
       loadedChapters: _state.loadedChapters,
     );
-    // LITHIUM-READ-005: viewport-based chapter detection in continuous mode
-    var chapterIndex = estimate.chapterIndex;
-    if (effectiveMode == ReaderMode.continuous &&
-        _chapterPositions.isNotEmpty &&
-        _scrollController != null &&
-        _scrollController!.hasClients) {
-      chapterIndex = resolveChapterAtViewportTop(
-        scrollOffset: _scrollController!.offset,
-        chapterPositions: _chapterPositions,
-        totalChapters: total,
-      );
-    }
     return ReaderPosition(
       bookId: _bookId,
-      chapterIndex: chapterIndex,
-      paragraphIndex: chapterIndex == estimate.chapterIndex
-          ? estimate.paragraphIndex
-          : _state.currentPosition.paragraphIndex,
+      chapterIndex: estimate.chapterIndex,
+      paragraphIndex: estimate.paragraphIndex,
       localOffset: progress * 100.0,
       progressPercent: progress,
       contentHash: _state.currentPosition.contentHash,
@@ -1094,53 +979,9 @@ final class ReaderController {
 
   void _restoreSavedPosition(ReaderPosition position) {
     reopenedAtEnd = position.progressPercent >= 0.99;
-    final mode = effectiveMode;
-    if (mode == ReaderMode.paginated || mode == ReaderMode.focus) {
-      _updateState(
-        _state.copyWith(currentPosition: position, scrollProgress: position.progressPercent),
-      );
-      return;
-    }
-    if (_scrollController == null) return;
-    _evictDistantChapters(position.chapterIndex);
-    unawaited(
-      _ensureChaptersLoaded(position.chapterIndex).then((_) {
-        if (_disposed || _scrollController == null) return;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
-          final maxScroll = _scrollController!.position.maxScrollExtent;
-          if (maxScroll <= 0) return;
-          _scrollController!.animateTo(
-            _semanticAnchor(position).clamp(0.0, maxScroll) * maxScroll,
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOut,
-          );
-        });
-      }),
+    _updateState(
+      _state.copyWith(currentPosition: position, scrollProgress: position.progressPercent),
     );
-  }
-
-  // CRT-22.1: use stable chapter/paragraph instead of visual progressPercent
-  double _semanticAnchor(ReaderPosition position) {
-    if (_state.chapterCount <= 1) {
-      final chapter = _state.chapterAt(0);
-      final count = chapter?.blocks.length ?? 1;
-      return (position.paragraphIndex / count).clamp(0.0, 1.0);
-    }
-    var totalBlocks = 0;
-    var blocksBeforeTarget = 0;
-    for (var ch = 0; ch < _state.chapterCount; ch++) {
-      final chapter = _state.chapterAt(ch);
-      final count = chapter?.blocks.length ?? 1;
-      if (ch < position.chapterIndex) {
-        blocksBeforeTarget += count;
-      } else if (ch == position.chapterIndex) {
-        blocksBeforeTarget += (position.paragraphIndex).clamp(0, count - 1);
-      }
-      totalBlocks += count;
-    }
-    if (totalBlocks <= 0) return 0.0;
-    return (blocksBeforeTarget / totalBlocks).clamp(0.0, 1.0);
   }
 
   void saveProgress() {
@@ -1173,13 +1014,7 @@ final class ReaderController {
   }
 
   void navigateToCheckpoint(double progress) {
-    if (_scrollController == null || !_scrollController!.hasClients) return;
-    final maxScroll = _scrollController!.position.maxScrollExtent;
-    _scrollController!.animateTo(
-      progress.clamp(0.0, 1.0) * maxScroll,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOut,
-    );
+    jumpToProgress(progress);
     // Remove the checkpoint after navigating to it (single-use)
     final filtered = _state.checkpoints.where((c) => (c - progress).abs() > 0.02).toList();
     _updateState(_state.copyWith(checkpoints: filtered));
@@ -1205,33 +1040,6 @@ final class ReaderController {
       final prev = sorted.where((c) => c < p - 0.02).lastOrNull;
       if (prev != null) navigateToCheckpoint(prev);
     }
-  }
-
-  void reanchorAfterLayoutChange() {
-    if (!_loaded || _scrollController == null || !_scrollController!.hasClients) return;
-    final savedPosition = _state.currentPosition;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
-      final maxScroll = _scrollController!.position.maxScrollExtent;
-      if (maxScroll <= 0) return;
-      _scrollController!.animateTo(
-        _semanticAnchor(savedPosition).clamp(0.0, maxScroll) * maxScroll,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-    });
-  }
-
-  /// Prepares the scroll-based layout to restore the current semantic anchor.
-  ///
-  /// Paginated mode does not continuously update the visual scroll progress, so carrying
-  /// that visual value into continuous mode can reopen the book at an unrelated
-  /// location. The chapter/paragraph position remains the canonical anchor.
-  void prepareForContinuousLayout() {
-    if (!_loaded || _state.chapterCount == 0) return;
-    _updateState(
-      _state.copyWith(scrollProgress: _semanticAnchor(_state.currentPosition)),
-    );
   }
 
   // ── Navigation ────────────────────────────────────────
@@ -1267,10 +1075,6 @@ final class ReaderController {
     );
     unawaited(_ensureChaptersLoaded(target));
     _evictDistantChapters(target);
-
-    if (effectiveMode == ReaderMode.continuous) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => reanchorAfterLayoutChange());
-    }
   }
 
   void scrollToNext() {
@@ -1290,8 +1094,13 @@ final class ReaderController {
     final currentScroll = _scrollController!.offset;
     final viewportHeight = _scrollController!.position.viewportDimension;
     final nextOffset = currentScroll + viewportHeight * 0.8;
+    if (currentScroll >= maxScroll && _state.loadedChapters.containsKey(_state.chapterCount - 1)) {
+      handleEndReached();
+      return;
+    }
+    // The offsets above the paragraph that was opened are negative.
     _scrollController!.animateTo(
-      nextOffset.clamp(0.0, maxScroll),
+      nextOffset.clamp(_scrollController!.position.minScrollExtent, maxScroll),
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
     );
@@ -1357,7 +1166,7 @@ final class ReaderController {
     final viewportHeight = _scrollController!.position.viewportDimension;
     final prevOffset = currentScroll - viewportHeight * 0.8;
     _scrollController!.animateTo(
-      prevOffset.clamp(0.0, double.infinity),
+      math.max(prevOffset, _scrollController!.position.minScrollExtent),
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeInOut,
     );
@@ -1367,31 +1176,17 @@ final class ReaderController {
     final total = _state.chapterCount;
     if (total == 0) return;
     final clamped = position.clamp(chapterCount: total);
-    final mode = effectiveMode;
-    if (mode == ReaderMode.paginated || mode == ReaderMode.focus) {
-      final progress = _progressForPosition(clamped);
-      _updateState(
-        _state.copyWith(
-          currentPosition: clamped,
-          scrollProgress: progress,
-          estimatedMinutesLeft: _estimateMinutesLeft(progress),
-          estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
-        ),
-      );
-      unawaited(_ensureChaptersLoaded(clamped.chapterIndex));
-      _evictDistantChapters(clamped.chapterIndex);
-      return;
-    }
-    if (_scrollController == null || !_scrollController!.hasClients) return;
-    final progress = clamped.progressPercent > 0
-        ? clamped.progressPercent
-        : progressAtChapter(clamped.chapterIndex, total);
-    final maxScroll = _scrollController!.position.maxScrollExtent;
-    _scrollController!.animateTo(
-      (progress * maxScroll).clamp(0.0, maxScroll),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
+    final progress = _progressForPosition(clamped);
+    _updateState(
+      _state.copyWith(
+        currentPosition: clamped,
+        scrollProgress: progress,
+        estimatedMinutesLeft: _estimateMinutesLeft(progress),
+        estimatedChapterMinutesLeft: _estimateChapterMinutesLeft(),
+      ),
     );
+    unawaited(_ensureChaptersLoaded(clamped.chapterIndex));
+    _evictDistantChapters(clamped.chapterIndex);
   }
 
   /// Applies a navigation target once the book metadata and its initial
@@ -1440,30 +1235,6 @@ final class ReaderController {
     );
     unawaited(_ensureChaptersLoaded(position.chapterIndex));
     _evictDistantChapters(position.chapterIndex);
-    final mode = effectiveMode;
-    if (mode == ReaderMode.paginated || mode == ReaderMode.focus) return;
-    if (_scrollController == null || !_scrollController!.hasClients) return;
-    final maxScroll = _scrollController!.position.maxScrollExtent;
-    _scrollController!.animateTo(
-      (bounded * maxScroll).clamp(0.0, maxScroll),
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || _scrollController == null || !_scrollController!.hasClients) return;
-      final actualMax = _scrollController!.position.maxScrollExtent;
-      if ((actualMax - maxScroll).abs() > 1) {
-        final clampedTarget = (bounded * actualMax).clamp(0.0, actualMax);
-        final currentOffset = _scrollController!.offset;
-        if ((currentOffset - clampedTarget).abs() > 1) {
-          _scrollController!.animateTo(
-            clampedTarget,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-          );
-        }
-      }
-    });
   }
 
   // ── Gestures ──────────────────────────────────────────

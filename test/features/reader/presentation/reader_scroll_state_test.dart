@@ -62,47 +62,6 @@ void main() {
     });
   });
 
-  group('resolveChapterAtViewportTop', () {
-    test('returns correct chapter for various offsets', () {
-      final positions = [0.0, 500.0, 1200.0, 2000.0];
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 0,
-          chapterPositions: positions,
-          totalChapters: 4,
-        ),
-        0,
-      );
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 700,
-          chapterPositions: positions,
-          totalChapters: 4,
-        ),
-        1,
-      );
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 1500,
-          chapterPositions: positions,
-          totalChapters: 4,
-        ),
-        2,
-      );
-    });
-
-    test('returns 0 for empty positions', () {
-      expect(
-        ReaderController.resolveChapterAtViewportTop(
-          scrollOffset: 100,
-          chapterPositions: const [],
-          totalChapters: 5,
-        ),
-        0,
-      );
-    });
-  });
-
   group('estimatePositionFromProgress', () {
     test('progress 0 maps to chapter 0', () {
       final chapters = _makeChapters(10);

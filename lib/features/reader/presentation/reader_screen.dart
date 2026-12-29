@@ -198,9 +198,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _handleLayoutChange(ReaderSettings prev, ReaderSettings next) {
-    if (prev.mode != next.mode && next.mode == ReaderMode.continuous) {
-      _ctrl.prepareForContinuousLayout();
-    }
     if (prev.mode != next.mode && next.mode == ReaderMode.focus) {
       _ctrl.hideUi();
     }
@@ -222,7 +219,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _relayoutTimer = Timer(const Duration(milliseconds: 300), () {
         if (mounted) setState(() => _isRelayouting = true);
       });
-      _ctrl.reanchorAfterLayoutChange();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _relayoutTimer?.cancel();
         if (mounted && _isRelayouting) setState(() => _isRelayouting = false);
@@ -1517,7 +1513,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     : (
                         _,
                       ) {},
-                initialProgress: readerState.scrollProgress,
                 initialPage: readerState.currentPosition.chapterIndex,
                 initialParagraph: readerState.currentPosition.paragraphIndex,
                 highlightQuery: readerState.highlightedQuery,
@@ -1528,7 +1523,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
                 onEndReached: _ctrl.handleEndReached,
                 pageTurns: _ctrl.pageTurns,
-                onChapterPositionsChanged: (positions) => _ctrl.setChapterPositions(positions),
               ),
             ),
           ),
