@@ -897,19 +897,10 @@ class _CheckpointButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: ExcludeSemantics(
-        child: IconButton(
-          tooltip: label,
-          onPressed: onActivate,
-          icon: Icon(Icons.bookmark, size: 16, color: color),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-          visualDensity: VisualDensity.compact,
-        ),
-      ),
+    return IconButton(
+      tooltip: label,
+      onPressed: onActivate,
+      icon: Icon(Icons.bookmark, size: 16, color: color, semanticLabel: label),
     );
   }
 }

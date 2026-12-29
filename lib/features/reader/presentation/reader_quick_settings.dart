@@ -1112,6 +1112,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         context: context,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setDialogState) => AlertDialog(
+            // The large print does not fit otherwise.
+            scrollable: true,
             title: Text(existing != null ? 'Редактировать' : 'Новый пресет'),
             content: SizedBox(
               width: 320,
@@ -1219,12 +1221,13 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
   ) {
     return Row(
       children: [
-        GestureDetector(
-          onTap: () async {
+        IconButton(
+          tooltip: '$label: выбрать цвет',
+          onPressed: () async {
             final picked = await showColorPicker(context: ctx, initialColor: color);
             if (picked != null) onChanged(picked);
           },
-          child: Container(
+          icon: Container(
             width: 32,
             height: 32,
             decoration: BoxDecoration(
@@ -2440,9 +2443,12 @@ Future<Color?> showColorPicker({
         runSpacing: 8,
         children: colors.map((c) {
           final isSelected = c.toARGB32() == initialColor.toARGB32();
-          return GestureDetector(
-            onTap: () => Navigator.of(ctx).pop(c),
-            child: Container(
+          final hex = (c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+          return IconButton(
+            tooltip: 'Цвет #$hex',
+            isSelected: isSelected,
+            onPressed: () => Navigator.of(ctx).pop(c),
+            icon: Container(
               width: 36,
               height: 36,
               decoration: BoxDecoration(

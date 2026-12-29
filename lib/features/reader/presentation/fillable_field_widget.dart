@@ -68,23 +68,29 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
         final isFilled = _answers.contains(blank.id);
         widgets.add(
           WidgetSpan(
-            child: GestureDetector(
+            child: Semantics(
+              button: true,
+              label: isFilled ? 'Заполнено' : 'Пропуск, заполнить',
+              excludeSemantics: true,
               onTap: () => _fillBlank(blank),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(
-                      color: isFilled ? colors.primary : colors.outline,
-                      width: 2,
+              child: GestureDetector(
+                onTap: () => _fillBlank(blank),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: isFilled ? colors.primary : colors.outline,
+                        width: 2,
+                      ),
                     ),
+                    color: isFilled ? colors.primary.withValues(alpha: 0.1) : null,
+                    borderRadius: BorderRadius.circular(4),
                   ),
-                  color: isFilled ? colors.primary.withValues(alpha: 0.1) : null,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  '________',
-                  style: ts.copyWith(color: colors.primary),
+                  child: Text(
+                    '________',
+                    style: ts.copyWith(color: colors.primary),
+                  ),
                 ),
               ),
             ),
@@ -92,7 +98,7 @@ class _FillableFieldWidgetState extends State<FillableFieldWidget> {
         );
       }
     }
-    return RichText(text: TextSpan(children: widgets));
+    return Text.rich(TextSpan(children: widgets));
   }
 
   void _fillBlank(BlankDef blank) {

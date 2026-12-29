@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 import 'dart:math' show max;
 
 import 'package:battery_plus/battery_plus.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -1206,6 +1207,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             right: 0,
             child: Center(
               child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 // MD-15.2: tap breadcrumb → open TOC
                 onTap: () => _showToc(readerState),
                 child: Container(
@@ -1351,16 +1353,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: () {
+                    IconButton(
+                      onPressed: () {
                         _ctrl.cancelMultiHighlight();
                         setState(() {});
                       },
-                      child: Icon(
-                        Icons.close,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.onPrimaryContainer,
-                      ),
+                      tooltip: 'Отменить выделение',
+                      icon: const Icon(Icons.close, size: 18),
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
                     ),
                   ],
                 ),
@@ -1783,76 +1783,62 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
-  void _showBookStats(BuildContext context, ReaderState readerState) {
+  Future<void> _showBookStats(BuildContext context, ReaderState readerState) async {
     final meta = readerState.metadata;
     if (meta == null) return;
     final theme = Theme.of(context);
 
-    int totalBlocks = 0;
-    int totalImages = 0;
-    int totalTables = 0;
-    for (final ch in readerState.loadedChapters.values) {
-      totalBlocks += ch.blocks.length;
-      totalImages += ch.blocks.where((b) => b.type == BlockType.image).length;
-      totalTables += ch.blocks.where((b) => b.type == BlockType.table).length;
-    }
-
     final db = ref.read(databaseProvider);
-    unawaited(
-      db.bookDao.getReadingProgress(widget.bookId).then((progress) {
-        if (!context.mounted) return;
-        final totalSeconds = progress != null
-            ? DateTime.now().difference(progress.lastRead).inSeconds
-            : 0;
-        final minutes = totalSeconds ~/ 60;
-        final hours = minutes ~/ 60;
-        final timeStr = hours > 0 ? '$hours ч ${minutes % 60} мин' : '$minutes мин';
+    final progress = await db.bookDao.getReadingProgress(widget.bookId);
+    final stats = await db.readingTimeDao.getBookStats();
+    final read = stats.where((book) => book.bookId == widget.bookId).firstOrNull;
+    if (!context.mounted) return;
+    final minutes = read?.totalTime.inMinutes ?? 0;
+    final hours = minutes ~/ 60;
+    final timeStr = hours > 0 ? '$hours ч ${minutes % 60} мин' : '$minutes мин';
 
-        showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            title: Row(
-              children: [
-                Icon(Icons.info_outline, color: theme.colorScheme.primary),
-                const SizedBox(width: 8),
-                const Text('О книге'),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (meta.description != null && meta.description!.isNotEmpty) ...[
-                  Text(
-                    meta.description!,
-                    style: theme.textTheme.bodySmall,
-                    maxLines: 5,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 12),
-                  const Divider(height: 1),
-                  const SizedBox(height: 12),
-                ],
-                _statRow(theme, 'Главы', '${meta.chapterCount}'),
-                _statRow(theme, 'Абзацев', '$totalBlocks'),
-                _statRow(theme, 'Иллюстраций', '$totalImages'),
-                if (totalTables > 0) _statRow(theme, 'Таблиц', '$totalTables'),
-                if (progress != null && progress.progressPercent > 0) ...[
-                  const Divider(height: 24),
-                  _statRow(theme, 'Прогресс', '${(progress.progressPercent * 100).round()}%'),
-                  _statRow(theme, 'Прочитано', timeStr),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Закрыть'),
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Row(
+          children: [
+            Icon(Icons.info_outline, color: theme.colorScheme.primary),
+            const SizedBox(width: 8),
+            const Text('О книге'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (meta.description != null && meta.description!.isNotEmpty) ...[
+              Text(
+                meta.description!,
+                style: theme.textTheme.bodySmall,
+                maxLines: 5,
+                overflow: TextOverflow.ellipsis,
               ),
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
             ],
+            _statRow(theme, 'Главы', '${meta.chapterCount}'),
+            _statRow(theme, 'Абзацев', '${meta.chapterBlocks.sum}'),
+            if (progress != null && progress.progressPercent > 0) ...[
+              const Divider(height: 24),
+              _statRow(theme, 'Прогресс', '${(progress.progressPercent * 100).round()}%'),
+              _statRow(theme, 'Прочитано', timeStr),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Закрыть'),
           ),
-        );
-      }),
+        ],
+      ),
     );
   }
 
@@ -2210,19 +2196,16 @@ class _SearchFindBar extends StatelessWidget {
               icon: const Icon(Icons.keyboard_arrow_up, size: 20),
               onPressed: onPrev,
               tooltip: 'Предыдущее',
-              visualDensity: VisualDensity.compact,
             ),
             IconButton(
               icon: const Icon(Icons.keyboard_arrow_down, size: 20),
               onPressed: onNext,
               tooltip: 'Следующее',
-              visualDensity: VisualDensity.compact,
             ),
             IconButton(
               icon: const Icon(Icons.close, size: 18),
               onPressed: onClose,
               tooltip: 'Закрыть',
-              visualDensity: VisualDensity.compact,
             ),
           ],
         ),

@@ -4578,6 +4578,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
                   IconButton(
                     icon: const Icon(Icons.skip_previous),
                     color: colors.text.withValues(alpha: 0.6),
+                    tooltip: 'На 10 слов назад',
                     onPressed: () => _skip(-10),
                   ),
                   const SizedBox(width: 16),
@@ -4589,6 +4590,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
                     child: IconButton(
                       icon: Icon(_playing ? Icons.pause : Icons.play_arrow, size: 32),
                       color: colors.text,
+                      tooltip: _playing ? 'Пауза' : 'Читать',
                       onPressed: _togglePlay,
                     ),
                   ),
@@ -4596,6 +4598,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
                   IconButton(
                     icon: const Icon(Icons.skip_next),
                     color: colors.text.withValues(alpha: 0.6),
+                    tooltip: 'На 10 слов вперёд',
                     onPressed: () => _skip(10),
                   ),
                 ],

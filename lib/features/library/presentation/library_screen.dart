@@ -1590,7 +1590,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final selected = _selectedBookIds.contains(book.id);
     return Stack(
       children: [
-        child,
+        // The mark is only seen: a screen reader has to say it.
+        MergeSemantics(
+          child: Semantics(selected: selected, child: child),
+        ),
         Positioned(
           top: 4,
           right: 4,
