@@ -320,7 +320,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
-                  '${_results.length} результатов в ${widget.searchService.totalParagraphs} абзацах',
+                  'Найдено: ${_results.length}',
                   style: TextStyle(color: hintColor, fontSize: 12),
                 ),
               ),

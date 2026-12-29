@@ -407,7 +407,7 @@ void main() {
 const _emptyBook = NormalizedBook(id: 'test', title: 'Test', authors: []);
 
 class _ControlledSearchService extends BookSearchService {
-  _ControlledSearchService() : super(_emptyBook, '/dummy');
+  _ControlledSearchService() : super(_emptyBook);
 
   final queries = <String>[];
   final _pending = <String, Completer<List<BookSearchResult>>>{};

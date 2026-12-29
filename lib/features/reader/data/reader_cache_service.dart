@@ -444,19 +444,38 @@ final class ReaderCacheService {
 
   static Future<String> _chapterChecksum(List<int> json) => rust_api.sha256Hash(bytes: json);
 
-  /// Text of an opened book for the search, or null when it is not in the cache.
-  Future<List<BookChapterContent>?> readText(String bookId) async {
+  /// Runs [use] over the saved chapters, in their order and in another isolate,
+  /// or gives null when the book is not in the cache.
+  Future<T?> withChapters<T>(String bookId, T Function(Iterable<ReaderChapter>) use) async {
     final bookDir = await _getExistingBookDir(bookId);
     if (!await _getManifestFile(bookDir).exists()) return null;
-    final path = bookDir.path;
-    return Isolate.run(() {
-      final chapterFile = RegExp(r'ch_\d+\.json$');
-      final chapters = <BookChapterContent>[];
-      for (final file in Directory(path).listSync().whereType<File>()) {
-        if (!chapterFile.hasMatch(file.path)) continue;
-        final chapter = ReaderChapter.fromJson(
-          _jsonBytes.decode(file.readAsBytesSync())! as Map<String, dynamic>,
+    return _inIsolate(bookDir.path, use);
+  }
+
+  // Static: the isolate must not take the service along.
+  static Future<T> _inIsolate<T>(String path, T Function(Iterable<ReaderChapter>) use) =>
+      Isolate.run(() {
+        final chapterFile = RegExp(r'ch_(\d+)\.json$');
+        final files = [
+          for (final file in Directory(path).listSync().whereType<File>())
+            if (chapterFile.firstMatch(file.path) case final match?)
+              (index: int.parse(match[1]!), file: file),
+        ]..sort((a, b) => a.index.compareTo(b.index));
+        // Lazy: one chapter is in memory at a time.
+        return use(
+          files.map(
+            (entry) => ReaderChapter.fromJson(
+              _jsonBytes.decode(entry.file.readAsBytesSync())! as Map<String, dynamic>,
+            ),
+          ),
         );
+      });
+
+  /// Text of an opened book for the search, or null when it is not in the cache.
+  Future<List<BookChapterContent>?> readText(String bookId) async {
+    return withChapters(bookId, (saved) {
+      final chapters = <BookChapterContent>[];
+      for (final chapter in saved) {
         final content = [
           for (final block in chapter.blocks) spokenText(block.text).replaceAll('\n', ' '),
         ].join('\n');

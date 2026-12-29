@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/logging/app_logger.dart';
 import 'package:glibusta/core/platform/app_file_storage.dart';
+import 'package:glibusta/features/reader/data/book_search_service.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/features/reader/data/reader_cache_service.dart';
 import 'package:glibusta/shared/models/book.dart';
@@ -144,6 +145,12 @@ void main() {
     final chapter = (await service.readText('book'))!.single;
     expect((chapter.chapterIndex, chapter.title), (1, 'Глава'));
     expect(chapter.content, 'волчьей луны\n\nконец');
+
+    final found = await BookSearchService(
+      const NormalizedBook(id: 'book', title: '', authors: []),
+      (search) => service.withChapters('book', search),
+    ).search('волчьей луны');
+    expect((found.single.chapterIndex, found.single.paragraphIndex), (1, 0));
   });
 
   test('concurrent chapter writes do not share a temporary file', () async {

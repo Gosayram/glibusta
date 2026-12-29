@@ -1,6 +1,4 @@
-import 'dart:async';
-
-import '../../../src/rust/api/api/api.dart' as rust_api;
+import '../../../core/logging/app_logger.dart';
 import 'parsers/normalized_book.dart';
 
 class BookSearchResult {
@@ -21,25 +19,20 @@ class BookSearchResult {
   });
 }
 
+typedef ChapterSearch = List<BookSearchResult> Function(Iterable<ReaderChapter> chapters);
+
 class BookSearchService {
   final NormalizedBook _book;
-  final String _filePath;
+
+  /// Runs the search over the whole saved book, or gives null without one.
+  final Future<List<BookSearchResult>?> Function(ChapterSearch search)? _searchSaved;
 
   int _searchGeneration = 0;
 
-  BookSearchService(this._book, this._filePath);
+  /// [_book] has only the chapters loaded so far.
+  BookSearchService(this._book, [this._searchSaved]);
 
   String get bookId => _book.id;
-
-  int get totalParagraphs => _book.chapters.fold(
-    0,
-    (sum, c) => sum + c.blocks.where((b) => b.text.trim().isNotEmpty).length,
-  );
-
-  String _chapterTitle(int chapterIndex) {
-    final titles = _book.chapters.where((c) => c.index == chapterIndex).map((c) => c.title);
-    return titles.isNotEmpty ? titles.first : '';
-  }
 
   Future<List<BookSearchResult>> search(
     String query, {
@@ -49,87 +42,78 @@ class BookSearchService {
     bool useRegex = false,
     bool wholeWord = false,
   }) async {
-    if (query.trim().isEmpty) return const [];
+    final words = query.trim();
+    if (words.isEmpty) return const [];
     final gen = ++_searchGeneration;
 
-    // ponytail: Rust searchInBook does case-insensitive substring only.
-    // For matchCase/useRegex/wholeWord, use the in-memory path directly.
-    final hasOptions = matchCase || useRegex || wholeWord;
-
-    List<_RustMatch> matches;
-    if (hasOptions) {
-      matches = _searchInMemory(
-        query,
-        maxResults,
-        matchCase: matchCase,
-        useRegex: useRegex,
-        wholeWord: wholeWord,
-      );
-    } else {
-      try {
-        final rawMatches = await rust_api.searchInBook(
-          path: _filePath,
-          query: query,
-          limit: BigInt.from(maxResults),
-        );
-        matches = rawMatches
-            .map(
-              (m) => _RustMatch(
-                chapterIndex: m.chapterIndex,
-                blockIndex: m.blockIndex,
-                spanStart: m.spanStart.toInt(),
-                spanEnd: m.spanEnd.toInt(),
-                preview: m.preview,
-              ),
-            )
-            .toList();
-      } on Object catch (_) {
-        matches = _searchInMemory(
-          query,
-          maxResults,
-          matchCase: matchCase,
-          useRegex: useRegex,
-          wholeWord: wholeWord,
-        );
-      }
+    final RegExp pattern;
+    try {
+      pattern = useRegex
+          ? RegExp(query, caseSensitive: matchCase, multiLine: true)
+          : _textPattern(words, matchCase: matchCase, wholeWord: wholeWord);
+    } on FormatException {
+      return const [];
     }
 
+    final search = _chapterSearch(pattern, maxResults, chapterIndex);
+    List<BookSearchResult>? results;
+    try {
+      results = await _searchSaved?.call(search);
+    } on Object catch (e) {
+      AppLogger().warning('Saved book is not searched: $e', name: 'Reader', error: e);
+    }
     if (gen != _searchGeneration) return const [];
+    return results ?? search(_book.chapters);
+  }
 
-    final results = <BookSearchResult>[];
-    for (final m in matches) {
-      if (chapterIndex != null && m.chapterIndex != chapterIndex) continue;
+  /// `\\b` knows only Latin letters, so the word borders are spelled out.
+  static RegExp _textPattern(String words, {required bool matchCase, required bool wholeWord}) {
+    final text = words.split(RegExp(r'\s+')).map(RegExp.escape).join(r'\s+');
+    const letter = r'[\p{L}\p{N}_]';
+    return RegExp(
+      wholeWord ? '(?<!$letter)$text(?!$letter)' : text,
+      caseSensitive: matchCase,
+      unicode: true,
+    );
+  }
 
-      var before = '';
-      var after = '';
-      try {
-        final ch = _book.chapters.where((c) => c.index == m.chapterIndex);
-        if (ch.isNotEmpty) {
-          final blocks = ch.first.blocks;
-          final blockIdx = blocks.indexWhere((b) => b.index == m.blockIndex);
-          if (blockIdx != -1) {
-            if (blockIdx > 0) {
-              before = blocks[blockIdx - 1].text;
-            }
-            if (blockIdx < blocks.length - 1) {
-              after = blocks[blockIdx + 1].text;
-            }
+  // Static: the function goes to another isolate and must not take the service along.
+  static ChapterSearch _chapterSearch(RegExp pattern, int maxResults, int? chapterIndex) =>
+      (chapters) {
+        final results = <BookSearchResult>[];
+        for (final chapter in chapters) {
+          if (chapterIndex != null && chapter.index != chapterIndex) continue;
+          final blocks = chapter.blocks;
+          for (var i = 0; i < blocks.length; i++) {
+            final text = _plain(blocks[i].text);
+            final match = pattern.allMatches(text).where((m) => m.end > m.start).firstOrNull;
+            if (match == null) continue;
+            results.add(
+              BookSearchResult(
+                chapterIndex: chapter.index,
+                // The place in the list: block numbers can run through the whole book.
+                paragraphIndex: i,
+                chapterTitle: chapter.title,
+                matchText: _preview(text, match),
+                beforeContext: i > 0 ? _plain(blocks[i - 1].text) : '',
+                afterContext: i < blocks.length - 1 ? _plain(blocks[i + 1].text) : '',
+              ),
+            );
+            if (results.length >= maxResults) return results;
           }
         }
-      } on Object catch (_) {}
+        return results;
+      };
 
-      results.add(
-        BookSearchResult(
-          chapterIndex: m.chapterIndex,
-          paragraphIndex: m.blockIndex,
-          chapterTitle: _chapterTitle(m.chapterIndex),
-          matchText: m.preview,
-          beforeContext: before,
-          afterContext: after,
-        ),
-      );
-    }
-    return results;
+  static String _plain(String text) => text.replaceAll('\u00AD', '');
+
+  /// The match with some text around it, cut at spaces.
+  static String _preview(String text, Match match) {
+    const around = 80;
+    final start = match.start <= around ? 0 : text.lastIndexOf(' ', match.start - around) + 1;
+    final next = match.end + around >= text.length ? -1 : text.indexOf(' ', match.end + around);
+    final end = next == -1 ? text.length : next;
+    return '${start > 0 ? '…' : ''}${text.substring(start, end)}${end < text.length ? '…' : ''}';
   }
 
   void cancelPending() {
@@ -170,100 +154,4 @@ class BookSearchService {
     }
     return results;
   }
-
-  List<_RustMatch> _searchInMemory(
-    String query,
-    int maxResults, {
-    required bool matchCase,
-    required bool useRegex,
-    required bool wholeWord,
-  }) {
-    final results = <_RustMatch>[];
-    RegExp? pattern;
-    if (useRegex) {
-      try {
-        pattern = RegExp(query, caseSensitive: matchCase, multiLine: true);
-      } on Object catch (_) {
-        return results;
-      }
-    }
-    final needle = matchCase ? query : query.toLowerCase();
-
-    for (final chapter in _book.chapters) {
-      for (final block in chapter.blocks) {
-        if (block.text.isEmpty) continue;
-        final text = block.text.replaceAll('\u00AD', '');
-        final lowerText = matchCase ? text : text.toLowerCase();
-
-        int? matchStart;
-        int? matchEnd;
-
-        if (pattern != null) {
-          final m = pattern.firstMatch(text);
-          if (m != null) {
-            matchStart = m.start;
-            matchEnd = m.end;
-          }
-        } else {
-          final idx = lowerText.indexOf(needle);
-          if (idx != -1) {
-            matchStart = idx;
-            matchEnd = idx + query.length;
-
-            if (wholeWord) {
-              final before = matchStart > 0 ? text[matchStart - 1] : ' ';
-              final after = matchEnd < text.length ? text[matchEnd] : ' ';
-              if (_isWordChar(before) || _isWordChar(after)) {
-                matchStart = null;
-                matchEnd = null;
-              }
-            }
-          }
-        }
-
-        if (matchStart != null && matchEnd != null) {
-          if (wholeWord && pattern != null) {
-            final before = matchStart > 0 ? text[matchStart - 1] : ' ';
-            final after = matchEnd < text.length ? text[matchEnd] : ' ';
-            if (_isWordChar(before) || _isWordChar(after)) continue;
-          }
-
-          results.add(
-            _RustMatch(
-              chapterIndex: chapter.index,
-              blockIndex: block.index,
-              spanStart: matchStart,
-              spanEnd: matchEnd,
-              preview: text,
-              areCharOffsets: true,
-            ),
-          );
-          if (results.length >= maxResults) return results;
-        }
-      }
-    }
-    return results;
-  }
-
-  // ponytail: \w is ASCII-only in Dart; use Unicode letter check for Cyrillic
-  static final _wordCharRe = RegExp(r'[\p{L}\p{N}_]', unicode: true);
-  static bool _isWordChar(String c) => c.isNotEmpty && _wordCharRe.hasMatch(c);
-}
-
-class _RustMatch {
-  final int chapterIndex;
-  final int blockIndex;
-  final int spanStart;
-  final int spanEnd;
-  final String preview;
-  final bool areCharOffsets;
-
-  const _RustMatch({
-    required this.chapterIndex,
-    required this.blockIndex,
-    required this.spanStart,
-    required this.spanEnd,
-    required this.preview,
-    this.areCharOffsets = false,
-  });
 }
