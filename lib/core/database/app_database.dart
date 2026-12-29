@@ -66,7 +66,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -100,6 +100,10 @@ class AppDatabase extends _$AppDatabase {
       try {
         await transaction(() async {
           if (from < 2) {
+            // The very first build had only 5 tables and still wrote version 1.
+            for (final table in allTables) {
+              await m.createTable(table);
+            }
             await addCol(savedBooks, savedBooks.contentHash);
             await addCol(savedBooks, savedBooks.fileSize);
           }
@@ -166,6 +170,15 @@ class AppDatabase extends _$AppDatabase {
           if (from < 19) {
             await addCol(bookmarks, bookmarks.highlightStyle);
             await addCol(bookmarks, bookmarks.highlightColor);
+          }
+          // Last, for every upgrade: before 20 only new installs had the indexes.
+          for (final index in allSchemaEntities.whereType<Index>()) {
+            await customStatement(
+              index.createStatementsByDialect[SqlDialect.sqlite]!.replaceFirst(
+                'CREATE INDEX',
+                'CREATE INDEX IF NOT EXISTS',
+              ),
+            );
           }
         });
       } finally {
