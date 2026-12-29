@@ -2441,59 +2441,53 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
                 onNotification: _onScroll,
                 child: ScrollConfiguration(
                   behavior: _SmoothScrollBehavior(inertia: settings.scrollInertia),
-                  child: Scrollbar(
-                    controller: widget.scrollController,
-                    thumbVisibility: true,
-                    thickness: 3,
-                    radius: const Radius.circular(1.5),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final height = constraints.maxHeight;
-                        final width = constraints.maxWidth - effectiveMargin.horizontal;
-                        _keepTopRow(
-                          _textLayoutKey(settings, width, MediaQuery.textScalerOf(context)),
-                          height,
-                        );
-                        final sides = effectiveMargin.copyWith(top: 0, bottom: 0);
-                        return CustomScrollView(
-                          controller: widget.scrollController,
-                          center: _belowKey,
-                          anchor: (effectiveMargin.top / height).clamp(0.0, 1.0),
-                          // ignore: deprecated_member_use
-                          cacheExtent: 500,
-                          slivers: [
-                            SliverPadding(
-                              key: _aboveKey,
-                              padding: sides.copyWith(top: effectiveMargin.top),
-                              sliver: SliverList.builder(
-                                addAutomaticKeepAlives: false,
-                                itemCount: _anchorRow,
-                                itemBuilder: (context, index) => _buildRow(
-                                  context,
-                                  _rows[_anchorRow - 1 - index],
-                                  readerCtx,
-                                  readerStyle,
-                                ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final height = constraints.maxHeight;
+                      final width = constraints.maxWidth - effectiveMargin.horizontal;
+                      _keepTopRow(
+                        _textLayoutKey(settings, width, MediaQuery.textScalerOf(context)),
+                        height,
+                      );
+                      final sides = effectiveMargin.copyWith(top: 0, bottom: 0);
+                      return CustomScrollView(
+                        controller: widget.scrollController,
+                        center: _belowKey,
+                        anchor: (effectiveMargin.top / height).clamp(0.0, 1.0),
+                        // ignore: deprecated_member_use
+                        cacheExtent: 500,
+                        slivers: [
+                          SliverPadding(
+                            key: _aboveKey,
+                            padding: sides.copyWith(top: effectiveMargin.top),
+                            sliver: SliverList.builder(
+                              addAutomaticKeepAlives: false,
+                              itemCount: _anchorRow,
+                              itemBuilder: (context, index) => _buildRow(
+                                context,
+                                _rows[_anchorRow - 1 - index],
+                                readerCtx,
+                                readerStyle,
                               ),
                             ),
-                            SliverPadding(
-                              key: _belowKey,
-                              padding: sides.copyWith(bottom: effectiveMargin.bottom),
-                              sliver: SliverList.builder(
-                                addAutomaticKeepAlives: false,
-                                itemCount: _rows.length - _anchorRow,
-                                itemBuilder: (context, index) => _buildRow(
-                                  context,
-                                  _rows[_anchorRow + index],
-                                  readerCtx,
-                                  readerStyle,
-                                ),
+                          ),
+                          SliverPadding(
+                            key: _belowKey,
+                            padding: sides.copyWith(bottom: effectiveMargin.bottom),
+                            sliver: SliverList.builder(
+                              addAutomaticKeepAlives: false,
+                              itemCount: _rows.length - _anchorRow,
+                              itemBuilder: (context, index) => _buildRow(
+                                context,
+                                _rows[_anchorRow + index],
+                                readerCtx,
+                                readerStyle,
                               ),
                             ),
-                          ],
-                        );
-                      },
-                    ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
