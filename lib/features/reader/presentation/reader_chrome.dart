@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_radius.dart';
@@ -912,39 +911,50 @@ class _CheckpointButton extends StatelessWidget {
   }
 }
 
-class _CoverThumbnail extends StatelessWidget {
+class _CoverThumbnail extends StatefulWidget {
   const _CoverThumbnail({required this.coverUrl, required this.color});
 
   final String coverUrl;
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    final isDataUri = coverUrl.toLowerCase().startsWith('data:');
-    if (isDataUri) {
-      final parts = coverUrl.split(',');
-      if (parts.length != 2) return const SizedBox.shrink();
-      Uint8List bytes;
-      try {
-        bytes = base64Decode(parts.last);
-      } on FormatException {
-        return const SizedBox.shrink();
-      }
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: Image.memory(
-          bytes,
-          width: 24,
-          height: 36,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-      );
+  State<_CoverThumbnail> createState() => _CoverThumbnailState();
+}
+
+class _CoverThumbnailState extends State<_CoverThumbnail> {
+  /// Kept between builds: the bar is rebuilt on every page, and an embedded
+  /// cover can take megabytes.
+  late ImageProvider? _image = _load();
+
+  @override
+  void didUpdateWidget(_CoverThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.coverUrl != widget.coverUrl) _image = _load();
+  }
+
+  ImageProvider? _load() {
+    final url = widget.coverUrl;
+    if (!url.startsWith(RegExp('data:', caseSensitive: false))) return NetworkImage(url);
+    final parts = url.split(',');
+    if (parts.length != 2) return null;
+    try {
+      return MemoryImage(base64Decode(parts.last));
+    } on FormatException {
+      return null;
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _image;
+    if (image == null) return const SizedBox.shrink();
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
-      child: Image.network(
-        coverUrl,
+      child: Image(
+        image: ResizeImage(
+          image,
+          height: (36 * MediaQuery.devicePixelRatioOf(context)).round(),
+        ),
         width: 24,
         height: 36,
         fit: BoxFit.cover,
