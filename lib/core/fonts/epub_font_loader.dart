@@ -1,10 +1,14 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../formats/archive_safety.dart';
+
 class EpubFontLoader {
+  static const int _maxFontBytes = 20 * 1024 * 1024;
   static final Set<String> _loadedPaths = {};
 
   static Future<Map<String, Uint8List>> loadFonts({
@@ -14,27 +18,7 @@ class EpubFontLoader {
     if (fontMap.isEmpty) return const {};
 
     try {
-      final file = File(epubPath);
-      if (!file.existsSync()) return const {};
-
-      final bytes = await file.readAsBytes();
-      final archive = ZipDecoder().decodeBytes(bytes);
-
-      final fontBytes = <String, Uint8List>{};
-
-      for (final entry in fontMap.entries) {
-        final family = entry.key;
-        final srcPath = entry.value.toString();
-
-        final normalizedPath = _normalizePath(srcPath);
-        final archiveFile = _findInArchive(archive, normalizedPath);
-
-        if (archiveFile != null) {
-          final fontData = archiveFile.content as List<int>;
-          fontBytes[family] = Uint8List.fromList(fontData);
-        }
-      }
-
+      final fontBytes = await Isolate.run(() => _readFonts(epubPath, fontMap));
       if (fontBytes.isEmpty) return const {};
 
       for (final entry in fontBytes.entries) {
@@ -51,6 +35,17 @@ class EpubFontLoader {
       debugPrint('CRT-1.14: Font extraction failed: $e');
       return const {};
     }
+  }
+
+  static Map<String, Uint8List> _readFonts(String epubPath, Map<String, dynamic> fontMap) {
+    final file = File(epubPath);
+    if (!file.existsSync()) return const {};
+    final archive = ZipDecoder().decodeBytes(file.readAsBytesSync());
+    return {
+      for (final MapEntry(key: family, value: path) in fontMap.entries)
+        if (_findInArchive(archive, _normalizePath('$path')) case final font?)
+          family: ArchiveSafety.readEntryBytes(font, maxBytes: _maxFontBytes),
+    };
   }
 
   static bool isLoaded(String epubPath) => _loadedPaths.contains(epubPath);

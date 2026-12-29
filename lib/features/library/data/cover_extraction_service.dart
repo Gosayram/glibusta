@@ -45,6 +45,8 @@ class CoverExtractionService {
     }
   }
 
+  static const int _maxCoverPixels = 40 * 1000 * 1000;
+
   /// Unpacking the book and decoding the picture take hundreds of milliseconds,
   /// so they run outside the UI isolate. Static: the closure must not capture
   /// the service.
@@ -60,7 +62,11 @@ class CoverExtractionService {
               _ => null,
             };
         if (bytes == null || bytes.isEmpty) return null;
-        final decoded = img.decodeImage(bytes);
+        // A small file can declare a picture that does not fit into memory.
+        final decoder = img.findDecoderForData(bytes);
+        final size = decoder?.startDecode(bytes);
+        if (size == null || size.width * size.height > _maxCoverPixels) return null;
+        final decoded = decoder!.decode(bytes);
         if (decoded == null) return null;
         return img.encodeJpg(
           img.copyResize(decoded, width: 320, maintainAspect: true),

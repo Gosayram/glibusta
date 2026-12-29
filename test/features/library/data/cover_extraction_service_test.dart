@@ -113,6 +113,19 @@ void main() {
       expect(await coverFile.exists(), isTrue);
     });
 
+    test('does not decode a picture that is too big for the memory', () async {
+      final huge = img.Image(width: 6400, height: 6400, format: img.Format.uint1, numChannels: 1);
+
+      final result = await service.extractAndSaveCover(
+        bookId: 'huge',
+        filePath: '${tempDir.path}/dummy.epub',
+        format: 'epub',
+        coverBytes: img.encodePng(huge),
+      );
+
+      expect(result, isNull);
+    });
+
     test('uses coverBytes when provided for mobi format', () async {
       final fakeFile = File('${tempDir.path}/dummy.mobi');
       await fakeFile.writeAsBytes([0]);
