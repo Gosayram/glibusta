@@ -411,6 +411,30 @@ void main() {
       ctrl.dispose();
     });
 
+    test('the bookmark button changes only the bookmark of the shown place', () async {
+      final container = ProviderContainer(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          bookOpenServiceProvider.overrideWithValue(_LongBookOpenService(db)),
+        ],
+      );
+      addTearDown(container.dispose);
+      final ctrl = container.read(Provider((ref) => ReaderController('long-book', ref)));
+      addTearDown(ctrl.dispose);
+      Future<List<int>> marks() async => [
+        for (final b in await db.select(db.bookmarks).get()) b.paragraphIndex,
+      ];
+
+      await ctrl.loadBook();
+      ctrl.handleFocusPositionChanged(50, 3);
+      await ctrl.toggleBookmark();
+      ctrl.handleFocusPositionChanged(50, 40);
+      await ctrl.toggleBookmark();
+      expect(await marks(), unorderedEquals([3, 40]));
+      await ctrl.toggleBookmark();
+      expect(await marks(), [3]);
+    });
+
     testWidgets('focus mode opens with reader chrome hidden', (tester) async {
       final ctrl = await createController(
         tester,

@@ -1591,7 +1591,7 @@ final class ReaderController {
   bool isBookmarkHere(Bookmark bookmark) =>
       bookmark.selectedText == null &&
       bookmark.chapterIndex == _state.currentPosition.chapterIndex &&
-      (bookmark.localOffset * 100 - _state.currentPosition.localOffset).abs() < 0.5;
+      bookmark.paragraphIndex == _state.currentPosition.paragraphIndex;
 
   Future<List<Bookmark>> _bookmarksHere() async {
     final all = await (_db.select(_db.bookmarks)..where((b) => b.bookId.equals(_bookId))).get();
