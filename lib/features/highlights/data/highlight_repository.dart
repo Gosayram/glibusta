@@ -143,7 +143,8 @@ class HighlightRepository {
   Future<List<TextHighlight>> getHighlightsForBook(String bookId) =>
       _dao.getHighlightsForBook(bookId);
 
-  /// Re-anchor highlights after text reflow.
+  /// Re-anchor highlights after the book was parsed again: a newer parser can
+  /// split the text into other paragraphs. Takes the whole book.
   ///
   /// For each highlight, attempts:
   /// 1. Exact match by chapterId + blockIndex + startOffset/endOffset
@@ -152,7 +153,6 @@ class HighlightRepository {
   Future<List<TextHighlight>> reanchorHighlights({
     required String bookId,
     required Map<int, List<String>> chapterBlockTexts,
-    required Map<int, String> chapterTitles,
   }) async {
     final highlights = await _dao.getHighlightsForBook(bookId);
     final results = <TextHighlight>[];

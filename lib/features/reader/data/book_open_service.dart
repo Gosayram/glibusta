@@ -11,6 +11,7 @@ import '../../../core/formats/book_file_size_policy.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/app_file_storage.dart';
 import '../../../src/rust/api/api/api.dart' as rust_api;
+import '../../highlights/presentation/highlight_providers.dart';
 import '../../library/domain/book_file_repository.dart';
 import 'content_transformers.dart';
 import 'parsers/book_parser.dart';
@@ -75,12 +76,26 @@ final bookOpenServiceProvider = Provider<BookOpenService>((ref) {
   final fileRepo = ref.watch(bookFileRepositoryProvider);
   final ftsService = ref.watch(fullTextSearchProvider);
   final logger = ref.watch(appLoggerProvider);
-  return BookOpenService(storage, fileRepo, logger: logger, ftsService: ftsService);
+  final highlights = ref.watch(highlightRepositoryProvider);
+  return BookOpenService(
+    storage,
+    fileRepo,
+    logger: logger,
+    ftsService: ftsService,
+    onParsed: (bookId, book) => highlights.reanchorHighlights(
+      bookId: bookId,
+      chapterBlockTexts: {
+        for (final chapter in book.chapters)
+          chapter.index: [for (final block in chapter.blocks) block.text],
+      },
+    ),
+  );
 });
 
 class BookOpenService {
   final BookFileRepository _fileRepo;
   final AppLogger _logger;
+  final Future<void> Function(String bookId, NormalizedBook book)? _onParsed;
   late final ReaderCacheService cache;
 
   BookOpenService(
@@ -88,7 +103,9 @@ class BookOpenService {
     this._fileRepo, {
     required AppLogger logger,
     FullTextSearchService? ftsService,
-  }) : _logger = logger {
+    Future<void> Function(String bookId, NormalizedBook book)? onParsed,
+  }) : _logger = logger,
+       _onParsed = onParsed {
     cache = ReaderCacheService(
       fingerprintProvider: _computeCacheFingerprint,
       storage: storage,
@@ -350,6 +367,11 @@ class BookOpenService {
     try {
       final book = await openBook(bookId);
       await cache.putBook(bookId, book);
+      try {
+        await _onParsed?.call(bookId, book);
+      } on Object catch (e) {
+        _logger.warning('Highlights of $bookId are not moved: $e', name: 'Reader', error: e);
+      }
       await _loadEmbeddedFonts(book, bookId);
       return book;
     } on TimeoutException {

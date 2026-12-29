@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../bookmarks/data/bookmark_repository.dart';
+import '../../highlights/presentation/highlight_providers.dart';
+import '../../highlights/presentation/highlights_notes_screen.dart';
 import '../../notes/data/note_repository.dart';
 import '../../quotes/data/quote_repository.dart';
 import '../data/parsers/normalized_book.dart';
@@ -202,7 +205,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
       (max, ch) => max > ch.blocks.length ? max : ch.blocks.length,
     );
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Column(
         children: [
           Padding(
@@ -249,6 +252,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               Tab(text: 'Закладки'),
               Tab(text: 'Заметки'),
               Tab(text: 'Цитаты'),
+              Tab(text: 'Выделения'),
             ],
             isScrollable: true,
           ),
@@ -286,6 +290,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                   _buildBookmarksTab(),
                   _buildNotesTab(),
                   _buildQuotesTab(),
+                  _buildHighlightsTab(),
                 ],
               ),
             ),
@@ -577,6 +582,54 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                   ),
                 );
               },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildHighlightsTab() {
+    final highlights =
+        ref.watch(bookHighlightsProvider(widget.bookId)).value ?? const <TextHighlight>[];
+    if (highlights.isEmpty) return const Center(child: Text('Нет выделений'));
+    return ListView.builder(
+      itemCount: highlights.length + 1,
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return ListTile(
+            leading: const Icon(Icons.ios_share, size: 20),
+            title: const Text('Все выделения и экспорт'),
+            onTap: () => context.push('/highlights/${Uri.encodeComponent(widget.bookId)}'),
+          );
+        }
+        final highlight = highlights[index - 1];
+        return ListTile(
+          leading: Icon(Icons.format_color_text, size: 20, color: highlightColor(highlight.color)),
+          title: Text(
+            highlight.selectedText.replaceAll('\u00AD', ''),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: Text('Глава ${highlight.chapterIndex + 1}'),
+          trailing: IconButton(
+            icon: const Icon(Icons.delete_outline, size: 20),
+            tooltip: 'Удалить выделение',
+            onPressed: () => ref.read(highlightRepositoryProvider).deleteHighlight(highlight.id),
+          ),
+          onTap: () {
+            Navigator.of(context).pop();
+            widget.onJumpToPosition(
+              ReaderPosition(
+                bookId: widget.bookId,
+                chapterIndex: highlight.chapterIndex,
+                paragraphIndex: highlight.blockIndex,
+                progressPercent: progressAtChapter(
+                  highlight.chapterIndex,
+                  widget.metadata.chapterCount,
+                ),
+                updatedAt: DateTime.now(),
+              ),
             );
           },
         );

@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/database/app_database.dart';
+import 'package:glibusta/features/highlights/presentation/highlight_providers.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
+import 'package:glibusta/features/reader/domain/reader.dart';
 import 'package:glibusta/features/reader/presentation/table_of_contents_sheet.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -119,5 +122,66 @@ void main() {
     );
 
     semantics.dispose();
+  });
+
+  testWidgets('lists the highlights and opens the place of one', (tester) async {
+    ReaderPosition? opened;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookHighlightsProvider('library-id').overrideWith(
+            (ref) => Stream.value([
+              TextHighlight(
+                id: 'h',
+                bookId: 'library-id',
+                chapterId: '2',
+                chapterIndex: 2,
+                blockIndex: 7,
+                startOffset: 0,
+                endOffset: 5,
+                selectedText: 'важ\u00ADная мысль',
+                color: 'yellow',
+                decoration: 'none',
+                isOrphaned: false,
+                createdAt: DateTime(2026),
+              ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () => TableOfContentsSheet.show(
+                  context,
+                  bookId: 'library-id',
+                  metadata: const NormalizedBookMetadata(
+                    id: 'book-1',
+                    title: 'Book',
+                    authors: [],
+                    chapterCount: 4,
+                    chapterTitles: ['1', '2', '3', '4'],
+                  ),
+                  currentChapterIndex: 0,
+                  onJumpToPosition: (position) => opened = position,
+                ),
+                child: const Text('Open contents'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open contents'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Выделения'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Выделения'));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Удалить выделение'), findsOneWidget);
+    await tester.tap(find.text('важная мысль'));
+    await tester.pumpAndSettle();
+    expect((opened?.chapterIndex, opened?.paragraphIndex), (2, 7));
   });
 }

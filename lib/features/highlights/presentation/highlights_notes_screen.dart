@@ -12,6 +12,17 @@ import 'package:skeletonizer/skeletonizer.dart';
 import '../../../core/database/app_database.dart';
 import 'highlight_providers.dart';
 
+Color highlightColor(String color) {
+  return switch (color) {
+    'green' => const Color(0xFF4CAF50),
+    'blue' => const Color(0xFF2196F3),
+    'red' => const Color(0xFFF44336),
+    'purple' => const Color(0xFF9C27B0),
+    'orange' => const Color(0xFFFF9800),
+    _ => const Color(0xFFFFEB3B),
+  };
+}
+
 class HighlightsNotesScreen extends ConsumerWidget {
   final String bookId;
 
@@ -196,7 +207,7 @@ class HighlightsNotesScreen extends ConsumerWidget {
     String color,
     List<TextHighlight> highlights,
   ) {
-    final colorValue = _getColorValue(color);
+    final colorValue = highlightColor(color);
 
     return SliverToBoxAdapter(
       child: Column(
@@ -268,17 +279,6 @@ class HighlightsNotesScreen extends ConsumerWidget {
         unawaited(SmartDialog.showToast('Выделение удалено'));
       }
     }
-  }
-
-  Color _getColorValue(String color) {
-    return switch (color) {
-      'green' => const Color(0xFF4CAF50),
-      'blue' => const Color(0xFF2196F3),
-      'red' => const Color(0xFFF44336),
-      'purple' => const Color(0xFF9C27B0),
-      'orange' => const Color(0xFFFF9800),
-      _ => const Color(0xFFFFEB3B),
-    };
   }
 
   String _colorName(String color) {
