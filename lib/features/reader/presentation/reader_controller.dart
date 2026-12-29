@@ -23,6 +23,7 @@ import '../data/book_open_service.dart';
 import '../data/book_search_service.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/per_book_settings_service.dart';
+import '../data/reader_typography_persistence.dart';
 import '../domain/reader.dart';
 import 'reader_content.dart'
     show
@@ -38,7 +39,6 @@ import 'reader_link_history.dart';
 import 'reader_progress_helper.dart';
 import 'reader_providers.dart';
 import 'reader_two_finger_chapter_gesture.dart';
-import 'reader_typography_provider.dart';
 
 enum HighlightSelectionMode { idle, startSet }
 
@@ -1486,7 +1486,8 @@ final class ReaderController {
       if (requestVersion != _perBookSettingsRequestVersion) return;
 
       // Apply per-book typography overrides on top of DB-based per-book settings
-      final typo = _ref.read(readerTypographyProvider(_bookId));
+      final typo = await ReaderTypographyPersistence.load(_bookId);
+      if (_disposed || requestVersion != _perBookSettingsRequestVersion) return;
       if (!typo.isEmpty) {
         effective = effective.copyWith(
           fontSize: typo.fontSize ?? effective.fontSize,
@@ -1504,7 +1505,7 @@ final class ReaderController {
         );
       }
 
-      _ref.read(readerSettingsProvider.notifier).applyProfile(effective);
+      _ref.read(readerSettingsProvider.notifier).applyProfile(effective, bookId: _bookId);
     } on Object catch (e) {
       _logger.warning('Failed to apply per-book settings: $e', name: 'Reader', error: e);
     }
@@ -1522,7 +1523,10 @@ final class ReaderController {
     if (settings.theme.isDark || settings.theme.isHighContrast) return;
     final combined = '${meta.title} ${meta.description ?? ''}';
     if (_mangaPattern.hasMatch(combined)) {
-      _ref.read(readerSettingsProvider.notifier).updateTheme(ReaderTheme.dark);
+      // Only for this book.
+      _ref
+          .read(readerSettingsProvider.notifier)
+          .applyProfile(settings.copyWith(theme: ReaderTheme.dark, activeColorPresetId: ''));
     }
   }
 
@@ -1544,7 +1548,12 @@ final class ReaderController {
       final genreMap = {for (final g in allGenres) g.id: g.name};
       final names = book.genreIds.map((id) => genreMap[id] ?? id).join(' ');
       if (_technicalGenrePattern.hasMatch(names)) {
-        _ref.read(readerSettingsProvider.notifier).updateFont(ReaderFont.inter);
+        if (_disposed) return;
+        final current = _ref.read(readerSettingsProvider);
+        // Only for this book.
+        _ref
+            .read(readerSettingsProvider.notifier)
+            .applyProfile(current.copyWith(font: ReaderFont.inter));
       }
     } on Object catch (e) {
       _logger.warning('Auto genre font failed: $e', name: 'Reader', error: e);
@@ -1575,13 +1584,18 @@ final class ReaderController {
       settings.autoThemeMode,
       resolved,
     );
-    final notifier = _ref.read(readerSettingsProvider.notifier);
-    if (resolved != settings.theme) {
-      notifier.updateTheme(resolved);
-    }
-    if ((autoWarmth - settings.warmth).abs() > 0.01) {
-      notifier.updateWarmth(autoWarmth);
-    }
+    final isThemeNew = resolved != settings.theme;
+    if (!isThemeNew && (autoWarmth - settings.warmth).abs() <= 0.01) return;
+    // The time of day chose it, so it does not replace the saved choice.
+    _ref
+        .read(readerSettingsProvider.notifier)
+        .applyProfile(
+          settings.copyWith(
+            theme: resolved,
+            activeColorPresetId: isThemeNew ? '' : settings.activeColorPresetId,
+            warmth: autoWarmth,
+          ),
+        );
   }
 
   // ── Actions ───────────────────────────────────────────

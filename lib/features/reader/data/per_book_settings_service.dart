@@ -5,6 +5,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/per_book_settings_dao.dart';
 import '../domain/reader.dart';
 import 'reader_settings_persistence.dart';
+import 'reader_typography_persistence.dart';
 
 final perBookSettingsDaoProvider = Provider<PerBookSettingsDao>((ref) {
   final db = ref.watch(databaseProvider);
@@ -66,6 +67,34 @@ class PerBookSettingsService {
     profiles[deviceClass.storageKey] = {'twoPageEnabled': enabled};
     existing[_layoutProfilesKey] = profiles;
     await _dao.saveSettings(bookId, existing);
+  }
+
+  /// Saves the [changes] of values that this book has of its own and returns
+  /// the others, which are common to all books.
+  Future<Map<String, Object?>> saveOwnChanges(String bookId, Map<String, Object?> changes) async {
+    final common = {...changes};
+    final typography = await ReaderTypographyPersistence.load(bookId);
+    if (!typography.isEmpty) {
+      T? take<T>(String key, T? own) => own == null ? null : common.remove(key) as T?;
+      final updated = typography.copyWith(
+        fontSize: take('fontSize', typography.fontSize),
+        lineHeight: take('lineHeight', typography.lineHeight),
+        marginHorizontal: take('margin', typography.marginHorizontal),
+        fontFamily: take('font', typography.fontFamily),
+        // A chosen theme is more exact than "dark or light".
+        clearDarkMode: common.containsKey('theme'),
+      );
+      await ReaderTypographyPersistence.save(bookId, updated);
+    }
+    final own = await _dao.getSettings(bookId);
+    if (own == null) return common;
+    final ownKeys = common.keys.where(own.containsKey).toList();
+    if (ownKeys.isEmpty) return common;
+    for (final key in ownKeys) {
+      own[key] = common.remove(key);
+    }
+    await _dao.saveSettings(bookId, own);
+    return common;
   }
 
   Future<void> resetToGlobal(String bookId) async {

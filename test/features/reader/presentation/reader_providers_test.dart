@@ -1,6 +1,11 @@
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/database/app_database.dart';
+import 'package:glibusta/core/database/daos/per_book_settings_dao.dart';
+import 'package:glibusta/features/reader/data/per_book_settings_service.dart';
 import 'package:glibusta/features/reader/data/reader_settings_persistence.dart';
+import 'package:glibusta/features/reader/data/reader_typography_persistence.dart';
 import 'package:glibusta/features/reader/domain/reader.dart';
 import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -75,5 +80,34 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 350));
 
     expect(await ReaderSettingsPersistence.load(), global);
+  });
+
+  test('a change in a book with its own settings leaves the common ones alone', () async {
+    SharedPreferences.setMockInitialValues({});
+    const global = ReaderSettings(theme: ReaderTheme.paper);
+    await ReaderSettingsPersistence.save(global);
+    await ReaderTypographyPersistence.save('book', const ReaderTypography(lineHeight: 2));
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final service = PerBookSettingsService(PerBookSettingsDao(db));
+    await service.saveBookSetting(bookId: 'book', key: 'fontSize', value: 26.0);
+
+    final container = ProviderContainer(
+      overrides: [perBookSettingsServiceProvider.overrideWithValue(service)],
+    );
+    addTearDown(container.dispose);
+    container.listen(readerSettingsProvider, (_, _) {});
+    await Future<void>.delayed(Duration.zero);
+
+    container.read(readerSettingsProvider.notifier)
+      ..applyProfile(global.copyWith(fontSize: 26, lineHeight: 2), bookId: 'book')
+      ..updateBrightness(0.4)
+      ..updateLineHeight(1.8)
+      ..updateFontSize(28);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+
+    expect(await ReaderSettingsPersistence.load(), global.copyWith(brightness: 0.4));
+    expect((await service.getEffectiveSettings('book')).fontSize, 28);
+    expect((await ReaderTypographyPersistence.load('book')).lineHeight, 1.8);
   });
 }

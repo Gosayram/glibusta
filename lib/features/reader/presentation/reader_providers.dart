@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../core/logging/app_logger.dart';
+import '../data/per_book_settings_service.dart';
 import '../data/reader_settings_persistence.dart';
 import '../domain/reader.dart';
 
@@ -15,6 +17,10 @@ part 'reader_providers.g.dart';
 class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   Timer? _saveDebouncer;
   bool _isApplyingTransientProfile = false;
+  Map<String, Object?> _unsaved = {};
+
+  /// The open book and the store of its own settings.
+  (String, PerBookSettingsService)? _book;
 
   @override
   ReaderSettings build() {
@@ -23,14 +29,28 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
       // The first value is a stand-in until the saved settings are read.
       if (prev != null && prev != next) {
         if (_isApplyingTransientProfile) return;
+        _unsaved.addAll(ReaderSettingsPersistence.changes(prev, next));
         _saveDebouncer?.cancel();
-        _saveDebouncer = Timer(const Duration(milliseconds: 300), () {
-          unawaited(ReaderSettingsPersistence.save(next));
-        });
+        _saveDebouncer = Timer(const Duration(milliseconds: 300), () => unawaited(_save()));
       }
     });
-    ref.onDispose(() => _saveDebouncer?.cancel());
+    ref.onDispose(() => unawaited(_save()));
     return const ReaderSettings();
+  }
+
+  Future<void> _save() async {
+    _saveDebouncer?.cancel();
+    if (_unsaved.isEmpty) return;
+    var changes = _unsaved;
+    _unsaved = {};
+    try {
+      if (_book case (final bookId, final service)?) {
+        changes = await service.saveOwnChanges(bookId, changes);
+      }
+    } on Object catch (e) {
+      AppLogger().warning('Settings of a book are not saved: $e', name: 'Reader', error: e);
+    }
+    await ReaderSettingsPersistence.saveChanges(changes);
   }
 
   void _loadFromPrefs() {
@@ -38,7 +58,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
       ReaderSettingsPersistence.load().then((settings) {
         // Riverpod swallows state writes after disposal, but guard defensively.
         if (state != const ReaderSettings()) return;
-        state = settings;
+        applyProfile(settings);
       }),
     );
   }
@@ -184,10 +204,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   /// strong contrast (the system theme has it in this mode). Spacing follows the W3C notes on adapting text.
   /// Turning it off brings back the look the reader had before.
   Future<void> setLowVision(bool on) async {
-    if (_saveDebouncer?.isActive ?? false) {
-      _saveDebouncer!.cancel();
-      await ReaderSettingsPersistence.save(state);
-    }
+    await _save();
     const beforeKey = ReaderSettingsPersistence.beforeLowVisionKey;
     final global = await ReaderSettingsPersistence.load();
     if (on) await ReaderSettingsPersistence.save(global, key: beforeKey);
@@ -515,7 +532,10 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     state = state.copyWith(backgroundStyle: value);
   }
 
-  void applyProfile(ReaderSettings profile) {
+  /// [bookId] is the book whose own settings are in [profile]: later changes of
+  /// those go to the book.
+  void applyProfile(ReaderSettings profile, {String? bookId}) {
+    if (bookId != null) _book = (bookId, ref.read(perBookSettingsServiceProvider));
     // A per-book profile is the effective configuration for the current
     // session. It must not replace the reader's global defaults in
     // SharedPreferences.
