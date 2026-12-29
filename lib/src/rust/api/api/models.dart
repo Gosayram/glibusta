@@ -145,9 +145,10 @@ class NormalizedBook {
   static Future<NormalizedBook> fromJsonStr({required String json}) =>
       RustLib.instance.api.crateApiModelsNormalizedBookFromJsonStr(json: json);
 
-  Future<String> toJsonString() => RustLib.instance.api.crateApiModelsNormalizedBookToJsonString(
-    that: this,
-  );
+  Future<String> toJsonString() =>
+      RustLib.instance.api.crateApiModelsNormalizedBookToJsonString(
+        that: this,
+      );
 
   @override
   int get hashCode =>
@@ -199,7 +200,9 @@ class ParseWarning {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is ParseWarning && runtimeType == other.runtimeType && message == other.message;
+      other is ParseWarning &&
+          runtimeType == other.runtimeType &&
+          message == other.message;
 }
 
 class ReaderBlock {
@@ -381,7 +384,8 @@ class TocEntry {
   });
 
   @override
-  int get hashCode => title.hashCode ^ chapterIndex.hashCode ^ children.hashCode;
+  int get hashCode =>
+      title.hashCode ^ chapterIndex.hashCode ^ children.hashCode;
 
   @override
   bool operator ==(Object other) =>
