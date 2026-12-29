@@ -129,7 +129,12 @@ class DownloadRepositoryImpl implements DownloadRepository {
     final book = await _db.bookDao.getBookById(bookId);
     if (book == null) return;
     await (_db.update(_db.downloads)..where((d) => d.id.equals(taskId))).write(
-      DownloadsCompanion(targetPath: Value(book.filePath)),
+      // Together: a row still running that points at the library file would be
+      // cleaned up after a crash, and the book with it.
+      DownloadsCompanion(
+        targetPath: Value(book.filePath),
+        status: const Value(DownloadStatusDb.completed),
+      ),
     );
   }
 

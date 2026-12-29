@@ -121,6 +121,16 @@ void main() {
     expect(own.existsSync(), isTrue);
   });
 
+  test('a download linked to a library book is finished at once', () async {
+    await addBook('b1');
+    final task = await addDownload('remote');
+    await db.downloadDao.updateDownloadStatus(task, DownloadStatusDb.running);
+
+    await container.read(downloadRepositoryProvider).linkToLibrary(task, 'b1');
+
+    expect((await db.downloadDao.getAllDownloads()).single.status, DownloadStatusDb.completed);
+  });
+
   test('a catalogue download opens as the library book', () async {
     final file = await addBook('b1');
     final task = await addDownload('remote');
