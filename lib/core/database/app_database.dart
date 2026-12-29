@@ -74,6 +74,12 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
     },
     onUpgrade: (m, from, to) async {
+      if (from > to) {
+        // The newer build still reads this library: nothing of it may be dropped.
+        throw StateError(
+          'Библиотека создана более новой версией приложения. Обновите приложение',
+        );
+      }
       await _backupDatabase(from); // throws on failure — aborts migration
       await customStatement('PRAGMA foreign_keys = OFF');
 
@@ -92,10 +98,6 @@ class AppDatabase extends _$AppDatabase {
       }
 
       try {
-        if (from > to) {
-          await _handleDowngrade(m, from, to);
-          return;
-        }
         await transaction(() async {
           if (from < 2) {
             await addCol(savedBooks, savedBooks.contentHash);
@@ -196,20 +198,6 @@ class AppDatabase extends _$AppDatabase {
       }
     }
     await _cleanupOldBackups();
-  }
-
-  Future<void> _handleDowngrade(Migrator m, int from, int to) async {
-    AppLogger().warning(
-      'Database downgraded from $from to $to — recreating all tables',
-      name: 'Database',
-    );
-    final reversedEntities = m.database.allSchemaEntities.toList().reversed;
-    await transaction(() async {
-      for (final entity in reversedEntities) {
-        await m.drop(entity);
-      }
-      await m.createAll();
-    });
   }
 
   static const int _maxBackups = 3;
