@@ -3067,6 +3067,20 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     TextScaler textScaler,
   ) async {
     _isMeasuring = true;
+    try {
+      await _measureStepByStep(chapters, availableHeight, contentWidth, textScaler);
+    } finally {
+      _isMeasuring = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _measureStepByStep(
+    List<ReaderChapter> chapters,
+    double availableHeight,
+    double contentWidth,
+    TextScaler textScaler,
+  ) async {
     final settings = widget.settings;
     final measuredFor = _measuredFor;
     final step = Stopwatch();
@@ -3102,8 +3116,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       // The neighbours are added together: each time all pages are put in a new order.
       if (chapter.index == _shownChapter && mounted) setState(() {});
     }
-    _isMeasuring = false;
-    if (mounted) setState(() {});
   }
 
   /// MD-2.3: paginate a single chapter, with per-chapter caching.
@@ -3483,8 +3495,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           return _measureBlockHeight(block, settings, colors, width, textScaler, fontScale: 0.85) +
               ps;
         }
-        final imgWidth = (width * settings.imageWidth).clamp(50.0, width);
-        final imgHeight = (imgWidth / 1.4).clamp(80.0, width * 0.7) + ps;
+        final imgWidth = (width * settings.imageWidth).clamp(math.min(50.0, width), width);
+        final imgHeight = (imgWidth / 1.4).clamp(math.min(80.0, width * 0.7), width * 0.7) + ps;
         if (block.imageCaption != null && block.imageCaption!.isNotEmpty) {
           final capBlock = ReaderBlock(
             text: block.imageCaption!,
