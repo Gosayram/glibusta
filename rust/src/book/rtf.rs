@@ -4,6 +4,8 @@ use crate::api::models::{
 use crate::book::normalize_whitespace;
 use anyhow::Result;
 use base64::Engine;
+use regex::Regex;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 /// Extended half of IBM PC code page 437, used by the RTF `\pc` header.
@@ -61,19 +63,14 @@ pub fn parse_rtf(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
 fn detect_rtf_encoding(bytes: &[u8]) -> &str {
     let search_limit = bytes.len().min(500);
     let head = &bytes[..search_limit];
-    if let Some(pos) = memchr::memchr(b'\\', head) {
-        let region = &head[pos..search_limit.min(pos + 30)];
-        if let Some(start) = region.windows(8).position(|w| w == b"\\ansicpg") {
-            let num_start = pos + start + 8;
-            if num_start < search_limit {
-                let num_end = (num_start..search_limit)
-                    .find(|&i| !bytes[i].is_ascii_digit())
-                    .unwrap_or(search_limit);
-                if let Ok(cp) = std::str::from_utf8(&bytes[num_start..num_end]) {
-                    if let Ok(codepage) = cp.parse::<u16>() {
-                        return codepage_to_encoding(codepage);
-                    }
-                }
+    if let Some(start) = memchr::memmem::find(head, b"\\ansicpg") {
+        let num_start = start + 8;
+        let num_end = (num_start..search_limit)
+            .find(|&i| !bytes[i].is_ascii_digit())
+            .unwrap_or(search_limit);
+        if let Ok(cp) = std::str::from_utf8(&bytes[num_start..num_end]) {
+            if let Ok(codepage) = cp.parse::<u16>() {
+                return codepage_to_encoding(codepage);
             }
         }
     }
@@ -123,6 +120,41 @@ fn codepage_to_encoding(cp: u16) -> &'static str {
     }
 }
 
+static PARAGRAPH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\par[^a-z]").unwrap());
+static DEFAULT_FONT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\deff(\d+)").unwrap());
+static FONT_CHARSET_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\f(\d+) ?(?:\\[a-z]+-?\d* ?)*?\\fcharset(\d+)").unwrap());
+
+/// Fonts whose character set tells the encoding of the text written in them.
+/// The code page of the document often names another one.
+fn font_encodings(body: &str) -> HashMap<u32, &'static str> {
+    let Some(table) = body.find("\\fonttbl") else {
+        return HashMap::new();
+    };
+    FONT_CHARSET_RE
+        .captures_iter(&body[table..])
+        .filter_map(|captures| {
+            let codepage = match captures[2].parse::<u32>().ok()? {
+                128 => 932,
+                129 => 949,
+                134 => 936,
+                136 => 950,
+                161 => 1253,
+                162 => 1254,
+                163 => 1258,
+                177 => 1255,
+                178 => 1256,
+                186 => 1257,
+                204 => 1251,
+                222 => 874,
+                238 => 1250,
+                _ => return None,
+            };
+            Some((captures[1].parse().ok()?, codepage_to_encoding(codepage)))
+        })
+        .collect()
+}
+
 fn decode_with_encoding(bytes: &[u8], encoding: &str) -> String {
     if encoding.eq_ignore_ascii_case("ibm437") {
         return decode_cp437(bytes);
@@ -157,7 +189,7 @@ fn decode_ibm_pc(bytes: &[u8], extended: &[char]) -> String {
         .collect()
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 struct RtfFmt {
     bold: bool,
     italic: bool,
@@ -198,7 +230,7 @@ impl RtfFmt {
 /// Always preserves text (even without formatting) so paragraphs aren't lost.
 fn flush_span(rich_spans: &mut Vec<RichSpan>, span_text: &mut String, fmt: &RtfFmt) {
     let text = std::mem::take(span_text);
-    if !text.trim().is_empty() {
+    if !text.is_empty() && !(rich_spans.is_empty() && text.trim().is_empty()) {
         rich_spans.push(RichSpan {
             text,
             bold: fmt.bold,
@@ -220,7 +252,14 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
     let mut brace_depth = 0i32;
     let mut skip_group = false;
     let mut skip_depth = 0i32;
-    let mut group_stack: Vec<RtfFmt> = Vec::new();
+    let font_encodings = font_encodings(body);
+    // Line ends of the file are not text, unless a broken export lost its \par.
+    let has_paragraphs = PARAGRAPH_RE.is_match(body);
+    let default_font = DEFAULT_FONT_RE
+        .captures(body)
+        .and_then(|captures| captures[1].parse::<u32>().ok());
+    let mut font = default_font;
+    let mut group_stack: Vec<(RtfFmt, Option<u32>)> = Vec::new();
     let mut fmt = RtfFmt::default();
     let mut span_text = String::new();
     let mut rich_spans: Vec<RichSpan> = Vec::new();
@@ -262,16 +301,18 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                     }
                     pending_hyperlink_href = extract_rtf_hyperlink(&body[i..end]);
                 }
-                if bytes[i + 1..].starts_with(b"\\fonttbl")
-                    || bytes[i + 1..].starts_with(b"\\colortbl")
-                    || bytes[i + 1..].starts_with(b"\\stylesheet")
-                    || is_rtf_header_or_footer_destination(&bytes[i + 1..])
-                    || bytes[i + 1..].starts_with(b"\\*")
+                if !skip_group
+                    && (bytes[i + 1..].starts_with(b"\\fonttbl")
+                        || bytes[i + 1..].starts_with(b"\\colortbl")
+                        || bytes[i + 1..].starts_with(b"\\stylesheet")
+                        || bytes[i + 1..].starts_with(b"\\info")
+                        || is_rtf_header_or_footer_destination(&bytes[i + 1..])
+                        || bytes[i + 1..].starts_with(b"\\*"))
                 {
                     skip_group = true;
                     skip_depth = brace_depth;
                 }
-                group_stack.push(fmt.clone());
+                group_stack.push((fmt.clone(), font));
                 i += 1;
             }
             b'}' => {
@@ -293,8 +334,12 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                 if skip_group && brace_depth < skip_depth {
                     skip_group = false;
                 }
-                if let Some(prev) = group_stack.pop() {
-                    fmt = prev;
+                if let Some((previous, previous_font)) = group_stack.pop() {
+                    if previous != fmt {
+                        flush_span(&mut rich_spans, &mut span_text, &fmt);
+                    }
+                    fmt = previous;
+                    font = previous_font;
                 }
                 i += 1;
             }
@@ -326,7 +371,11 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                         }
                         i += 1;
                     }
-                    append_encoded_bytes(&mut span_text, &escaped_bytes, encoding_name);
+                    let encoding = font
+                        .and_then(|font| font_encodings.get(&font).copied())
+                        .filter(|_| !encoding_name.eq_ignore_ascii_case("utf-8"))
+                        .unwrap_or(encoding_name);
+                    append_encoded_bytes(&mut span_text, &escaped_bytes, encoding);
                     continue;
                 }
                 if matches!(bytes[i], b'\\' | b'{' | b'}') {
@@ -493,7 +542,15 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                             }
                         }
                     }
-                    "f" | "cf" | "cb" | "shd" | "lang" | "fcharset" | "pn" => {
+                    "plain" => font = default_font,
+                    "f" => {
+                        let number_start = i;
+                        while i < bytes.len() && bytes[i].is_ascii_digit() {
+                            i += 1;
+                        }
+                        font = body[number_start..i].parse().ok();
+                    }
+                    "cf" | "cb" | "shd" | "lang" | "fcharset" | "pn" => {
                         while i < bytes.len() && bytes[i].is_ascii_digit() {
                             i += 1;
                         }
@@ -550,7 +607,19 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                         }
                         continue;
                     }
-                    "" => {}
+                    "" => match bytes[i] {
+                        b'~' => {
+                            span_text.push('\u{a0}');
+                            i += 1;
+                        }
+                        // An optional hyphen; the reader keeps words whole.
+                        b'-' => i += 1,
+                        b'_' => {
+                            span_text.push('-');
+                            i += 1;
+                        }
+                        _ => {}
+                    },
                     _ => {
                         if bytes.get(i) == Some(&b'-')
                             && bytes.get(i + 1).is_some_and(u8::is_ascii_digit)
@@ -567,6 +636,7 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                     i += 1;
                 }
             }
+            b'\r' | b'\n' if has_paragraphs => i += 1,
             _ if !skip_group && picture.is_some() => {
                 if let Some(ch) = body[i..].chars().next() {
                     if ch.is_ascii_hexdigit() {
@@ -594,6 +664,8 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
                     break;
                 }
             }
+            // An escaped brace does not close a skipped group.
+            b'\\' => i += 2,
             _ => {
                 i += 1;
             }
@@ -708,23 +780,18 @@ fn push_rtf_paragraph(
 ) {
     // Flush any remaining span with formatting into rich_spans
     flush_span(rich_spans, span_text, fmt);
-
-    let text = if rich_spans.is_empty() {
-        normalize_whitespace(span_text)
-    } else {
-        // rich_spans text is already normalized — concatenate directly
-        let cap: usize = rich_spans.iter().map(|s| s.text.len()).sum();
-        let mut combined = String::with_capacity(cap);
-        for s in rich_spans.iter() {
-            combined.push_str(&s.text);
+    // Offsets in the text and in the spans must stay equal.
+    if let Some(first) = rich_spans.first_mut() {
+        first.text = first.text.trim_start().to_owned();
+    }
+    while let Some(last) = rich_spans.last_mut() {
+        last.text.truncate(last.text.trim_end().len());
+        if !last.text.is_empty() {
+            break;
         }
-        let trimmed = combined.trim().to_string();
-        if trimmed.len() < combined.len() {
-            trimmed
-        } else {
-            combined
-        }
-    };
+        rich_spans.pop();
+    }
+    let text: String = rich_spans.iter().map(|span| span.text.as_str()).collect();
     if !text.is_empty() || !rich_spans.is_empty() {
         blocks.push(ReaderBlock {
             index: *block_index,
@@ -921,6 +988,31 @@ fn is_rtf_header_or_footer_destination(group: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_rtf;
+
+    #[test]
+    fn reads_a_word_document_without_garbage() {
+        let rtf = br"{\rtf1\adeflang1025\ansi\ansicpg1252\uc1\adeff0\deff0{\fonttbl{\f0\fbidi \froman\fcharset204\fprq2{\*\panose 02020603050405020304}Times New Roman;}{\f1\fswiss\fcharset0 Arial;}}{\info{\title A \} title}{\author John}}\pard\plain {\b \'c6\'e8\'f0} \'f2\'e5\'ea\'f1\'f2{\i  kursiv}{\f1 \'e9}\~e
+nd\par}";
+        let book = parse_rtf(rtf, None).unwrap();
+        let blocks = &book.chapters[0].blocks;
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks[0].text, "Жир текст kursivé\u{a0}end");
+        let spans = blocks[0].rich_spans.as_ref().unwrap();
+        assert!(spans[0].bold && spans[0].text == "Жир");
+        assert!(
+            spans
+                .iter()
+                .any(|span| span.italic && span.text.trim() == "kursiv")
+        );
+    }
+
+    #[test]
+    fn finds_the_code_page_behind_other_header_words() {
+        let rtf =
+            br"{\rtf1\adeflang1025\ansi\deff0\stshfdbch0\ansicpg1251 \'cf\'f0\'e8\'e2\'e5\'f2\par}";
+        let book = parse_rtf(rtf, None).unwrap();
+        assert_eq!(book.chapters[0].blocks[0].text, "Привет");
+    }
 
     #[test]
     fn reset_controls_disable_inline_formatting() {
