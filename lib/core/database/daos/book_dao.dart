@@ -107,14 +107,13 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<int> insertBook(SavedBooksCompanion entry) =>
       into(savedBooks).insertOnConflictUpdate(entry);
 
+  /// Reading sessions and time stay: they are the reader's statistics.
   Future<int> deleteBook(String id) => transaction(() async {
     await (delete(readingProgress)..where((t) => t.bookId.equals(id))).go();
-    await (delete(readingSessions)..where((t) => t.bookId.equals(id))).go();
     await (delete(bookmarks)..where((t) => t.bookId.equals(id))).go();
     await (delete(notes)..where((t) => t.bookId.equals(id))).go();
     await (delete(quotes)..where((t) => t.bookId.equals(id))).go();
     await (delete(textHighlights)..where((t) => t.bookId.equals(id))).go();
-    await (delete(readingTime)..where((t) => t.bookId.equals(id))).go();
     await (delete(bookCollections)..where((t) => t.bookId.equals(id))).go();
     // ponytail: FTS table may not exist yet — guard with try/catch.
     try {
@@ -143,12 +142,10 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     if (deletedIds.isEmpty) return 0;
     return transaction(() async {
       await (delete(readingProgress)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(readingSessions)..where((t) => t.bookId.isIn(deletedIds))).go();
       await (delete(bookmarks)..where((t) => t.bookId.isIn(deletedIds))).go();
       await (delete(notes)..where((t) => t.bookId.isIn(deletedIds))).go();
       await (delete(quotes)..where((t) => t.bookId.isIn(deletedIds))).go();
       await (delete(textHighlights)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(readingTime)..where((t) => t.bookId.isIn(deletedIds))).go();
       await (delete(bookCollections)..where((t) => t.bookId.isIn(deletedIds))).go();
       // ponytail: FTS table may not exist yet — guard with try/catch.
       try {

@@ -44,9 +44,14 @@ void main() {
       await db.bookDao.insertBook(
         SavedBooksCompanion.insert(id: 'b1', title: 'Book 1'),
       );
+      await db.into(db.readingSessions).insert(ReadingSessionsCompanion.insert(bookId: 'b1'));
+      await db.readingTimeDao.addReadingTime('b1', DateTime.now(), 60);
       await db.bookDao.deleteBook('b1');
       final book = await db.bookDao.getBookById('b1');
       expect(book, isNull);
+      // The time spent reading is still counted in the statistics.
+      expect(await db.select(db.readingSessions).get(), hasLength(1));
+      expect(await db.select(db.readingTime).get(), hasLength(1));
     });
 
     test('updateReadingStatus changes status', () async {
