@@ -21,9 +21,10 @@ import 'reader_providers.dart';
 import 'reader_screen.dart';
 
 /// Resolves the local file path for a book: an online-read temp copy (via the
-/// registry) takes precedence, then the downloads table, then saved books.
-final readerFilePathProvider =
-    FutureProvider.family<({String path, bool exists, String bookId}), String>(
+/// registry) takes precedence, then the downloads table, then saved books. Asked
+/// again on every opening: the file may have been added or deleted since.
+final readerFilePathProvider = FutureProvider.autoDispose
+    .family<({String path, bool exists, String bookId}), String>(
       (ref, bookId) async {
         // Pages are laid out with the reader's own font from the start.
         if (ReaderFont.activeCustomFontFamily == null) await CustomFontHelper.loadSaved();

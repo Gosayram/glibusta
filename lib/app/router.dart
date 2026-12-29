@@ -236,7 +236,13 @@ final routerProvider = Provider<GoRouter>((ref) {
               : null;
           return CustomTransitionPage<void>(
             key: state.pageKey,
-            child: ReaderEntryScreen(bookId: bookId, initialPosition: initialPosition),
+            // The page is the same for all books: without a key the next book is
+            // drawn by the closed reader of the previous one.
+            child: ReaderEntryScreen(
+              key: ValueKey(bookId),
+              bookId: bookId,
+              initialPosition: initialPosition,
+            ),
             // LW-2.3: cover animation — 3D book-opening effect
             transitionsBuilder: (_, animation, second, child) {
               return AnimatedBuilder(

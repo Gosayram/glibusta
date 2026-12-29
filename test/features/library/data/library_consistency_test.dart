@@ -136,7 +136,9 @@ void main() {
     final task = await addDownload('remote');
     await container.read(downloadRepositoryProvider).linkToLibrary(task, 'b1');
 
-    final opened = await container.read(readerFilePathProvider('remote').future);
+    final provider = readerFilePathProvider('remote');
+    container.listen(provider, (_, _) {});
+    final opened = await container.read(provider.future);
 
     expect(opened, (path: file.path, exists: true, bookId: 'b1'));
   });
