@@ -1899,6 +1899,72 @@ void main() {
     expect(linkSpan.style!.color, const Color(0xFF64B5F6));
   });
 
+  for (final mode in [ReaderMode.focus, ReaderMode.rsvp]) {
+    testWidgets('${mode.name} mode keeps its place while chapters load around it', (tester) async {
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
+      ReaderChapter chapter(int index) => ReaderChapter(
+        index: index,
+        title: '',
+        blocks: [
+          for (var i = 0; i < 4; i++) ReaderBlock(index: i, text: 'c${index}p$i next$i'),
+        ],
+      );
+      var place = (1, 2);
+      Future<void> show(Map<int, ReaderChapter> chapters) => tester.pumpWidget(
+        wrapInApp(
+          SizedBox(
+            width: 320,
+            height: 400,
+            child: ReaderContentBody(
+              metadata: const NormalizedBookMetadata(
+                id: 'place',
+                title: 'Place',
+                authors: [],
+                chapterCount: 3,
+                chapterTitles: ['', '', ''],
+              ),
+              loadedChapters: chapters,
+              settings: ReaderSettings(mode: mode),
+              scrollController: scrollController,
+              initialPage: place.$1,
+              initialParagraph: place.$2,
+              onTap: _ignoreTap,
+              onFocusPositionChanged: (chapter, paragraph) => place = (chapter, paragraph),
+            ),
+          ),
+        ),
+      );
+
+      // The chapter with the place comes later than its neighbour.
+      await show({0: chapter(0)});
+      expect(find.textContaining('c0'), findsNothing);
+      await show({1: chapter(1)});
+      expect(find.textContaining('c1p2'), findsOneWidget);
+      await show({0: chapter(0), 1: chapter(1), 2: chapter(2)});
+      expect(find.textContaining('c1p2'), findsOneWidget);
+
+      if (mode == ReaderMode.focus) {
+        await tester.fling(find.byType(PageView), const Offset(0, -300), 1000);
+      } else {
+        await tester.tap(find.byIcon(Icons.play_arrow));
+        await tester.pump(const Duration(milliseconds: 201));
+        expect(find.text('next2'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.tap(find.byIcon(Icons.pause));
+      }
+      await tester.pumpAndSettle();
+      expect(place, (1, 3));
+      await show({1: chapter(1), 2: chapter(2)});
+      expect(find.textContaining('c1p3'), findsOneWidget);
+
+      place = (2, 1);
+      await show({1: chapter(1), 2: chapter(2)});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('c2p1'), findsOneWidget);
+    });
+  }
+
   testWidgets('focus mode restores and reports its paragraph position', (tester) async {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);

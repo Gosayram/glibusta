@@ -310,27 +310,7 @@ void disposeChapterImagesCache() {
 @visibleForTesting
 void clearChapterImagesCache() => _chapterImagesCache.clear();
 
-final Map<int, List<String>> _chapterWordsCache = {};
 final RegExp _wordSplitRegex = RegExp(r'\s+');
-
-void evictChapterWords(Iterable<int> chapterIndices) {
-  for (final index in chapterIndices) {
-    _chapterWordsCache.remove(index);
-  }
-}
-
-void disposeChapterWordsCache() => _chapterWordsCache.clear();
-
-@visibleForTesting
-void clearChapterWordsCache() => _chapterWordsCache.clear();
-
-@visibleForTesting
-Map<int, List<String>> get chapterWordsCacheForTest => Map.unmodifiable(_chapterWordsCache);
-
-@visibleForTesting
-void putChapterWordsForTest(int chapterIndex, List<String> words) {
-  _chapterWordsCache[chapterIndex] = words;
-}
 
 final Map<int, (int, List<_ChapterRenderItem>)> _renderItemsCache = {};
 
@@ -2403,7 +2383,10 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         loadedChapters: _chapters,
         settings: settings,
         initialChapterIndex: widget.initialPage,
+        initialParagraphIndex: widget.initialParagraph,
         customColors: widget.customColors,
+        onPageChanged: widget.onPageChanged,
+        onPositionChanged: widget.onFocusPositionChanged,
       );
     }
 
@@ -2661,27 +2644,24 @@ class _FocusModeBody extends StatefulWidget {
 }
 
 class _FocusModeBodyState extends State<_FocusModeBody> {
-  late PageController _controller;
-  late List<_FocusBlock> _blocks;
-
-  @override
-  void initState() {
-    super.initState();
-    _blocks = _buildBlocks();
-    _controller = PageController(initialPage: _initialPage());
-  }
+  late List<(int, int)> _blocks = _buildBlocks();
+  late (int, int) _place = (widget.initialChapterIndex, widget.initialParagraphIndex);
+  late int _page = _pageOf(_place);
+  late PageController _controller = PageController(initialPage: _page, keepPage: false);
 
   @override
   void didUpdateWidget(_FocusModeBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialChapterIndex != widget.initialChapterIndex ||
-        oldWidget.initialParagraphIndex != widget.initialParagraphIndex ||
-        oldWidget.loadedChapters != widget.loadedChapters ||
-        oldWidget.metadata.chapterCount != widget.metadata.chapterCount) {
-      _blocks = _buildBlocks();
-      _controller.dispose();
-      _controller = PageController(initialPage: _initialPage());
-    }
+    final place = (widget.initialChapterIndex, widget.initialParagraphIndex);
+    if (place != (oldWidget.initialChapterIndex, oldWidget.initialParagraphIndex)) _place = place;
+    if (oldWidget.loadedChapters != widget.loadedChapters) _blocks = _buildBlocks();
+    final page = _pageOf(_place);
+    if (page == _page) return;
+    // Chapters that load or go away above move the paragraph to another page.
+    _page = page;
+    final old = _controller;
+    _controller = PageController(initialPage: _page, keepPage: false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
@@ -2690,47 +2670,36 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
     super.dispose();
   }
 
-  List<_FocusBlock> _buildBlocks() {
-    final blocks = <_FocusBlock>[];
-    for (var ch = 0; ch < widget.metadata.chapterCount; ch++) {
-      final chapter = widget.loadedChapters[ch];
-      if (chapter == null) continue;
-      for (var blk = 0; blk < chapter.blocks.length; blk++) {
-        blocks.add(_FocusBlock(chapterIndex: ch, blockIndex: blk));
-      }
-    }
-    return blocks;
-  }
+  List<(int, int)> _buildBlocks() => [
+    for (var ch = 0; ch < widget.metadata.chapterCount; ch++)
+      for (var i = 0; i < (widget.loadedChapters[ch]?.blocks.length ?? 0); i++) (ch, i),
+  ];
 
-  int _initialPage() {
-    final index = _blocks.indexWhere(
-      (b) =>
-          b.chapterIndex == widget.initialChapterIndex &&
-          b.blockIndex == widget.initialParagraphIndex,
-    );
-    return index >= 0 ? index : 0;
-  }
+  int _pageOf((int, int) place) => math.max(
+    _blocks.lastIndexWhere((b) => b.$1 < place.$1 || b.$1 == place.$1 && b.$2 <= place.$2),
+    0,
+  );
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.loadedChapters.containsKey(_place.$1)) {
+      return const Center(child: CircularProgressIndicator());
+    }
     return PageView.builder(
+      key: ObjectKey(_controller),
       controller: _controller,
       scrollDirection: Axis.vertical,
       itemCount: _blocks.length,
       onPageChanged: (index) {
-        if (index < _blocks.length) {
-          final position = _blocks[index];
-          widget.onPageChanged?.call(position.chapterIndex);
-          widget.onFocusPositionChanged?.call(position.chapterIndex, position.blockIndex);
-        }
+        if (index >= _blocks.length) return;
+        _page = index;
+        _place = _blocks[index];
+        widget.onFocusPositionChanged?.call(_place.$1, _place.$2);
+        widget.onPageChanged?.call(_place.$1);
       },
       itemBuilder: (context, index) {
-        final fb = _blocks[index];
-        final chapter = widget.loadedChapters[fb.chapterIndex];
-        if (chapter == null || fb.blockIndex >= chapter.blocks.length) {
-          return const SizedBox.shrink();
-        }
-        final block = chapter.blocks[fb.blockIndex];
+        final (chapterIndex, blockIndex) = _blocks[index];
+        final block = widget.loadedChapters[chapterIndex]!.blocks[blockIndex];
         final s = widget.settings;
         final margin = s.separateMargins
             ? EdgeInsets.only(
@@ -2773,12 +2742,6 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
       },
     );
   }
-}
-
-class _FocusBlock {
-  const _FocusBlock({required this.chapterIndex, required this.blockIndex});
-  final int chapterIndex;
-  final int blockIndex;
 }
 
 int _hashListItems(List<ReaderBlock>? items) {
@@ -4301,70 +4264,91 @@ class _RsvpModeBody extends StatefulWidget {
     required this.loadedChapters,
     required this.settings,
     required this.initialChapterIndex,
+    required this.initialParagraphIndex,
     this.customColors,
+    this.onPageChanged,
+    this.onPositionChanged,
   });
 
   final NormalizedBookMetadata metadata;
   final Map<int, ReaderChapter> loadedChapters;
   final ReaderSettings settings;
   final int initialChapterIndex;
+  final int initialParagraphIndex;
   final ReaderColors? customColors;
+  final ValueChanged<int>? onPageChanged;
+  final void Function(int chapterIndex, int paragraphIndex)? onPositionChanged;
 
   @override
   State<_RsvpModeBody> createState() => _RsvpModeBodyState();
 }
 
 class _RsvpModeBodyState extends State<_RsvpModeBody> {
-  late List<String> _words;
+  List<String> _words = [];
+  // Where the words of every paragraph begin.
+  List<({int chapter, int block, int start})> _blocks = [];
   int _wordIndex = 0;
+  late (int, int) _place = (widget.initialChapterIndex, widget.initialParagraphIndex);
   bool _playing = false;
   Timer? _timer;
+
+  bool get _isReady => _words.isNotEmpty && widget.loadedChapters.containsKey(_place.$1);
 
   @override
   void initState() {
     super.initState();
-    _words = _buildWordList();
+    _buildWords();
+    _wordIndex = _firstWordAt(_place);
   }
 
   @override
   void didUpdateWidget(_RsvpModeBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.loadedChapters != widget.loadedChapters) {
-      _words = _buildWordList();
-      if (_wordIndex >= _words.length) _wordIndex = 0;
-      if (_playing) {
-        _timer?.cancel();
-        _startTimer();
+    final place = (widget.initialChapterIndex, widget.initialParagraphIndex);
+    final isJump =
+        place != (oldWidget.initialChapterIndex, oldWidget.initialParagraphIndex) &&
+        place != _place;
+    final isReloaded = oldWidget.loadedChapters != widget.loadedChapters;
+    if (!isJump && !isReloaded) return;
+    final wordInBlock = isJump ? 0 : math.max(_wordIndex - _firstWordAt(_place), 0);
+    if (isJump) _place = place;
+    if (isReloaded) _buildWords();
+    _wordIndex = math.min(_firstWordAt(_place) + wordInBlock, math.max(_words.length - 1, 0));
+  }
+
+  void _buildWords() {
+    _words = [];
+    _blocks = [];
+    for (final chapter in widget.loadedChapters.keys.toList()..sort()) {
+      for (final (block, content) in widget.loadedChapters[chapter]!.blocks.indexed) {
+        final text = content.text.trim();
+        if (text.isEmpty) continue;
+        _blocks.add((chapter: chapter, block: block, start: _words.length));
+        _words.addAll(text.split(_wordSplitRegex));
       }
     }
   }
 
-  List<String> _buildWordList() {
-    final loadedKeys = widget.loadedChapters.keys.toSet();
-    final staleKeys = _chapterWordsCache.keys.where((k) => !loadedKeys.contains(k)).toList();
-    for (final key in staleKeys) {
-      _chapterWordsCache.remove(key);
+  int _firstWordAt((int, int) place) {
+    for (final b in _blocks) {
+      if (b.chapter > place.$1 || b.chapter == place.$1 && b.block >= place.$2) return b.start;
     }
-    for (final entry in widget.loadedChapters.entries) {
-      if (!_chapterWordsCache.containsKey(entry.key)) {
-        final chapterWords = <String>[];
-        for (final block in entry.value.blocks) {
-          if (block.text.isNotEmpty) {
-            chapterWords.addAll(block.text.split(_wordSplitRegex));
-          }
-        }
-        _chapterWordsCache[entry.key] = chapterWords;
-      }
-    }
-    final words = <String>[];
-    for (final key in loadedKeys.toList()..sort()) {
-      words.addAll(_chapterWordsCache[key]!);
-    }
-    return words;
+    return math.max(_words.length - 1, 0);
+  }
+
+  void _showWord(int index) {
+    setState(() => _wordIndex = index);
+    final block = _blocks.lastWhere((b) => b.start <= index);
+    final place = (block.chapter, block.block);
+    if (place == _place) return;
+    final isNewChapter = place.$1 != _place.$1;
+    _place = place;
+    widget.onPositionChanged?.call(place.$1, place.$2);
+    if (isNewChapter) widget.onPageChanged?.call(place.$1);
   }
 
   void _togglePlay() {
-    if (_words.isEmpty) return;
+    if (!_isReady) return;
     if (_playing) {
       _timer?.cancel();
       _timer = null;
@@ -4381,7 +4365,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
     _timer = Timer.periodic(interval, (_) {
       if (!mounted) return;
       if (_wordIndex < _words.length - 1) {
-        setState(() => _wordIndex++);
+        _showWord(_wordIndex + 1);
       } else {
         _timer?.cancel();
         _timer = null;
@@ -4391,12 +4375,9 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
   }
 
   void _skip(int delta) {
-    if (_words.isEmpty) return;
-    _timer?.cancel();
-    setState(() {
-      _wordIndex = (_wordIndex + delta).clamp(0, _words.length - 1);
-      if (_playing) _startTimer();
-    });
+    if (!_isReady) return;
+    _showWord((_wordIndex + delta).clamp(0, _words.length - 1));
+    if (_playing) _startTimer();
   }
 
   @override
@@ -4411,9 +4392,13 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
     final colors =
         widget.customColors ??
         ReaderColors.forThemeWithContext(s.theme, MediaQuery.platformBrightnessOf(context));
-    final word = _words.isEmpty ? '' : _words[_wordIndex];
-    final progress = _words.isEmpty ? 0.0 : (_wordIndex + 1) / _words.length;
-    final displayedWordIndex = _words.isEmpty ? 0 : _wordIndex + 1;
+    final word = _isReady ? _words[_wordIndex] : '';
+    // Counted in the chapter: the loaded part of the book changes on the way.
+    final chapterStart = _firstWordAt((_place.$1, 0));
+    final next = _blocks.where((b) => b.chapter > _place.$1).firstOrNull;
+    final chapterWords = _isReady ? (next?.start ?? _words.length) - chapterStart : 0;
+    final displayedWordIndex = _isReady ? _wordIndex - chapterStart + 1 : 0;
+    final progress = chapterWords > 0 ? (displayedWordIndex / chapterWords).clamp(0.0, 1.0) : 0.0;
 
     return ColoredBox(
       color: colors.scaffold,
@@ -4489,7 +4474,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
             Padding(
               padding: const EdgeInsets.only(bottom: 16),
               child: Text(
-                '${s.rsvpWpm} сл/мин  ·  $displayedWordIndex/${_words.length}',
+                '${s.rsvpWpm} сл/мин  ·  $displayedWordIndex/$chapterWords',
                 style: TextStyle(
                   color: colors.text.withValues(alpha: 0.4),
                   fontSize: 12,

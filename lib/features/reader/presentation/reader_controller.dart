@@ -28,11 +28,9 @@ import '../domain/reader.dart';
 import 'reader_content.dart'
     show
         disposeChapterImagesCache,
-        disposeChapterWordsCache,
         disposeRenderItemsCache,
         evictChapterImages,
-        evictChapterRenderItems,
-        evictChapterWords;
+        evictChapterRenderItems;
 import 'reader_content_helper.dart';
 import 'reader_corner_tap.dart';
 import 'reader_link_history.dart';
@@ -298,7 +296,6 @@ final class ReaderController {
     _disposed = true;
     savePosition();
     disposeChapterImagesCache();
-    disposeChapterWordsCache();
     disposeRenderItemsCache();
     unawaited(WakelockPlus.disable());
     unawaited(_stateController.close());
@@ -722,7 +719,6 @@ final class ReaderController {
       if (!identical(windowed, _state.loadedChapters)) {
         final evictedKeys = _state.loadedChapters.keys.where((k) => !windowed.containsKey(k));
         evictChapterImages(evictedKeys);
-        evictChapterWords(evictedKeys);
         evictChapterRenderItems(evictedKeys);
         _rebuildChapterWordCounts();
         _updateState(_state.copyWith(loadedChapters: windowed, isDynamicallyLoading: false));
@@ -753,7 +749,6 @@ final class ReaderController {
     if (updated.length != _state.loadedChapters.length) {
       final evictedKeys = _state.loadedChapters.keys.where((k) => !updated.containsKey(k));
       evictChapterImages(evictedKeys);
-      evictChapterWords(evictedKeys);
       evictChapterRenderItems(evictedKeys);
       _updateState(_state.copyWith(loadedChapters: updated));
     }
@@ -1132,18 +1127,7 @@ final class ReaderController {
       newPara = newPara.clamp(0, 0);
     }
 
-    if (newCh != ch) {
-      unawaited(_ensureChaptersLoaded(newCh));
-      _evictDistantChapters(newCh);
-    }
-    _updateState(
-      _state.copyWith(
-        currentPosition: _state.currentPosition.copyWith(
-          chapterIndex: newCh,
-          paragraphIndex: newPara,
-        ),
-      ),
-    );
+    handleFocusPositionChanged(newCh, newPara);
   }
 
   void scrollToPrevious() {
