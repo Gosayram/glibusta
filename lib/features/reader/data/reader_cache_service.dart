@@ -206,6 +206,11 @@ final class ReaderCacheService {
     }
   }
 
+  Future<void> saveToCache(String bookId, NormalizedBook book) async {
+    final cacheFile = await _getLegacyCacheFile(bookId);
+    await cacheFile.writeAsString(jsonEncode(book.toJson()));
+  }
+
   Future<void> putChapter(String bookId, ReaderChapter chapter) async {
     final bookDir = await getBookDir(bookId);
     final chapterFile = _getChapterFile(bookDir, chapter.index);
@@ -287,11 +292,6 @@ final class ReaderCacheService {
       );
       return null;
     }
-  }
-
-  Future<void> saveToCache(String bookId, NormalizedBook book) async {
-    final cacheFile = await _getLegacyCacheFile(bookId);
-    await cacheFile.writeAsString(jsonEncode(book.toJson()));
   }
 
   Future<void> migrateLegacyCache(String bookId, NormalizedBook book) async {

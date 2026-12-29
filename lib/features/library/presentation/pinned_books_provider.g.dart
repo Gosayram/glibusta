@@ -32,7 +32,7 @@ final class PinnedBooksProvider extends $AsyncNotifierProvider<PinnedBooks, List
   PinnedBooks create() => PinnedBooks();
 }
 
-String _$pinnedBooksHash() => r'3cc0c328f9b05df153b2edd9ffa2b9deed3d1227';
+String _$pinnedBooksHash() => r'e7a0335114ab069226e440ddcfa99a753e5168c1';
 
 abstract class _$PinnedBooks extends $AsyncNotifier<List<String>> {
   FutureOr<List<String>> build();

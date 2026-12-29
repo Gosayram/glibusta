@@ -67,38 +67,5 @@ void main() {
       expect(deleted.length, 1);
       expect(deleted.first.id, 'b1');
     });
-
-    test('purgeDeletedBooks permanently removes soft-deleted books', () async {
-      await db.bookDao.insertBook(
-        SavedBooksCompanion.insert(id: 'b1', title: 'Book 1'),
-      );
-      await db.bookDao.insertBook(
-        SavedBooksCompanion.insert(id: 'b2', title: 'Book 2'),
-      );
-      await db.bookDao.softDeleteBook('b1');
-
-      await db.bookDao.purgeDeletedBooks();
-
-      final all = await db.bookDao.getAllBooks();
-      expect(all.length, 1);
-      expect(all.first.id, 'b2');
-
-      final book = await db.bookDao.getBookById('b1');
-      expect(book, isNull);
-    });
-
-    test('restore after purge does nothing', () async {
-      await db.bookDao.insertBook(
-        SavedBooksCompanion.insert(id: 'b1', title: 'Book 1'),
-      );
-      await db.bookDao.softDeleteBook('b1');
-      await db.bookDao.purgeDeletedBooks();
-
-      final updated = await db.bookDao.restoreBook('b1');
-      expect(updated, 0);
-
-      final book = await db.bookDao.getBookById('b1');
-      expect(book, isNull);
-    });
   });
 }

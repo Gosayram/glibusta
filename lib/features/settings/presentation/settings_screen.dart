@@ -179,12 +179,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: 'Что показывать сверху и снизу страницы',
                 onTap: () => context.push('/settings/reading-info'),
               ),
-              _SettingsTile(
-                icon: Icons.view_list,
-                title: 'Главы в TXT',
-                subtitle: 'Правила, по которым текст делится на главы',
-                onTap: () => context.push('/settings/chapter-split-rules'),
-              ),
             ],
           ),
           SettingsGroup(

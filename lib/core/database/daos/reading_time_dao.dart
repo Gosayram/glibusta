@@ -150,14 +150,6 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
     return result.read(query.sum()) ?? 0;
   }
 
-  Future<int> getDailyReadingSeconds(String bookId, DateTime date) async {
-    final day = DateTime(date.year, date.month, date.day);
-    final result = await (select(
-      readingTime,
-    )..where((t) => t.bookId.equals(bookId) & t.date.equals(day))).getSingleOrNull();
-    return result?.readingTimeSeconds ?? 0;
-  }
-
   Future<int> getTodayPages() async {
     final now = DateTime.now();
     final day = DateTime(now.year, now.month, now.day);
@@ -169,39 +161,6 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
       total += row.pagesRead;
     }
     return total;
-  }
-
-  Future<Map<DateTime, int>> getDailyPages(int days) async {
-    final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
-    final results = await (select(
-      readingTime,
-    )..where((t) => t.date.isBiggerOrEqualValue(start))).get();
-    final dailyPages = <DateTime, int>{};
-    for (final row in results) {
-      final day = DateTime(row.date.year, row.date.month, row.date.day);
-      dailyPages[day] = (dailyPages[day] ?? 0) + row.pagesRead;
-    }
-    return dailyPages;
-  }
-
-  Future<Map<DateTime, int>> getReadingTimeByDay(int days) async {
-    final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
-
-    final results =
-        await (select(readingTime)
-              ..where((t) => t.date.isBiggerOrEqualValue(start))
-              ..orderBy([(t) => OrderingTerm.asc(t.date)]))
-            .get();
-
-    final dailySeconds = <DateTime, int>{};
-    for (final row in results) {
-      final day = DateTime(row.date.year, row.date.month, row.date.day);
-      dailySeconds[day] = (dailySeconds[day] ?? 0) + row.readingTimeSeconds;
-    }
-
-    return dailySeconds;
   }
 
   Stream<List<ReadingTimeRow>> watchAll() {
@@ -295,6 +254,28 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
         totalSeconds: row.read(query.sum()) ?? 0,
       );
     }).toList();
+  }
+
+  Future<int> getDailyReadingSeconds(String bookId, DateTime date) async {
+    final day = DateTime(date.year, date.month, date.day);
+    final result = await (select(
+      readingTime,
+    )..where((t) => t.bookId.equals(bookId) & t.date.equals(day))).getSingleOrNull();
+    return result?.readingTimeSeconds ?? 0;
+  }
+
+  Future<Map<DateTime, int>> getDailyPages(int days) async {
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
+    final results = await (select(
+      readingTime,
+    )..where((t) => t.date.isBiggerOrEqualValue(start))).get();
+    final dailyPages = <DateTime, int>{};
+    for (final row in results) {
+      final day = DateTime(row.date.year, row.date.month, row.date.day);
+      dailyPages[day] = (dailyPages[day] ?? 0) + row.pagesRead;
+    }
+    return dailyPages;
   }
 }
 

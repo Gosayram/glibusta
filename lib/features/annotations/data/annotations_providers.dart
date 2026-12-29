@@ -6,8 +6,6 @@ import '../../bookmarks/data/bookmark_repository.dart';
 import '../../notes/data/note_repository.dart';
 import '../../quotes/data/quote_repository.dart';
 
-enum AnnotationType { bookmarks, notes, quotes }
-
 class AnnotationData {
   final List<Bookmark> bookmarks;
   final List<Note> notes;
@@ -56,18 +54,4 @@ final allAnnotationsProvider = StreamProvider.autoDispose.family<AnnotationData,
   await for (final _ in changes) {
     yield await load();
   }
-});
-
-final annotationCountProvider = FutureProvider.family<int, String?>((ref, bookId) async {
-  final bookmarkRepo = ref.watch(bookmarkRepoProvider);
-  final noteRepo = ref.watch(noteRepoProvider);
-  final quoteRepo = ref.watch(quoteRepoProvider);
-
-  final counts = await Future.wait([
-    bookmarkRepo.countBookmarks(bookId: bookId),
-    noteRepo.countNotes(bookId: bookId),
-    quoteRepo.countQuotes(bookId: bookId),
-  ]);
-
-  return counts[0] + counts[1] + counts[2];
 });

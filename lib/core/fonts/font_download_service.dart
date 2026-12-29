@@ -164,11 +164,6 @@ class FontDownloadService {
     return null;
   }
 
-  Future<List<String>> getDownloadedFontIds() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getStringList(_downloadedFontsKey) ?? [];
-  }
-
   Future<void> _markDownloaded(String fontId) async {
     final prefs = await SharedPreferences.getInstance();
     final ids = prefs.getStringList(_downloadedFontsKey) ?? [];

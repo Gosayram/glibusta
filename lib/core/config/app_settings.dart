@@ -92,8 +92,4 @@ class AppSettingsController extends _$AppSettingsController {
     _save((prefs) => prefs.setInt(_downloadsKey, maxConcurrentDownloads));
     state = state.copyWith(maxConcurrentDownloads: maxConcurrentDownloads);
   }
-
-  void updateEnableLogging(bool enableLogging) {
-    state = state.copyWith(enableLogging: enableLogging);
-  }
 }

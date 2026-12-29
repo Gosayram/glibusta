@@ -28,7 +28,6 @@ class HttpClient {
   final List<String> _mirrors;
   final _encodingDetector = BookEncodingDetector();
   final _logger = AppLogger();
-  Map<String, String> _sessionCookies = {};
 
   /// How long a silent site may keep the next mirror waiting.
   static const _mirrorHeadStart = Duration(seconds: 3);
@@ -41,12 +40,6 @@ class HttpClient {
 
   HttpClient(this._dio, {List<String> mirrors = const []})
     : _mirrors = mirrors.isEmpty ? [_dio.options.baseUrl] : mirrors;
-
-  void setSessionCookies(Map<String, String> cookies) {
-    _sessionCookies = Map.from(cookies);
-  }
-
-  Map<String, String> get sessionCookies => Map.from(_sessionCookies);
 
   Dio get dio => _dio;
 
@@ -128,11 +121,6 @@ class HttpClient {
         ..set(io.HttpHeaders.acceptLanguageHeader, 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7')
         ..set(io.HttpHeaders.acceptEncodingHeader, 'gzip, deflate')
         ..set(io.HttpHeaders.connectionHeader, 'keep-alive');
-
-      if (_sessionCookies.isNotEmpty) {
-        final cookieHeader = _sessionCookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
-        request.headers.set(io.HttpHeaders.cookieHeader, cookieHeader);
-      }
 
       final ua = await _getOrCreateUserAgent();
       if (ua != null) {
@@ -321,11 +309,6 @@ class HttpClient {
 
       if (startBytes > 0) {
         request.headers.set(io.HttpHeaders.rangeHeader, 'bytes=$startBytes-');
-      }
-
-      if (_sessionCookies.isNotEmpty) {
-        final cookieHeader = _sessionCookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
-        request.headers.set(io.HttpHeaders.cookieHeader, cookieHeader);
       }
 
       final ua = await _getOrCreateUserAgent();

@@ -229,43 +229,6 @@ class AppDatabase extends _$AppDatabase {
     return p.join(dbFolder.path, 'glibusta', 'glibusta.sqlite');
   }
 
-  Future<File> prepareUploadSnapshot() async {
-    final dbPath = await _databasePath;
-    final snapshotFile = File('$dbPath.upload');
-    try {
-      await customStatement('VACUUM INTO ?', [snapshotFile.path]);
-    } on Object catch (e) {
-      AppLogger().warning(
-        'VACUUM INTO failed, falling back to copy: $e',
-        name: 'Database',
-        error: e,
-      );
-      await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
-      final dbFile = File(dbPath);
-      await dbFile.copy(snapshotFile.path);
-      final walFile = File('$dbPath-wal');
-      if (await walFile.exists()) {
-        await walFile.copy('${snapshotFile.path}-wal');
-      }
-      final shmFile = File('$dbPath-shm');
-      if (await shmFile.exists()) {
-        await shmFile.copy('${snapshotFile.path}-shm');
-      }
-    }
-    return snapshotFile;
-  }
-
-  Future<void> deleteUploadSnapshot() async {
-    final dbPath = await _databasePath;
-    final snapshotPath = '$dbPath.upload';
-    for (final path in [snapshotPath, '$snapshotPath-wal', '$snapshotPath-shm']) {
-      final f = File(path);
-      if (await f.exists()) {
-        await f.delete();
-      }
-    }
-  }
-
   Future<void> checkpointWal() async {
     try {
       await customStatement('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -276,21 +239,6 @@ class AppDatabase extends _$AppDatabase {
         error: e,
       );
     }
-  }
-
-  Future<DateTime?> getLatestModTime() async {
-    final dbPath = await _databasePath;
-    DateTime? latest;
-    for (final ext in ['', '-wal']) {
-      final f = File('$dbPath$ext');
-      if (await f.exists()) {
-        final stat = await f.stat();
-        if (latest == null || stat.modified.isAfter(latest)) {
-          latest = stat.modified;
-        }
-      }
-    }
-    return latest;
   }
 }
 

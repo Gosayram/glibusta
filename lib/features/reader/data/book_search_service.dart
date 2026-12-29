@@ -119,39 +119,4 @@ class BookSearchService {
   void cancelPending() {
     _searchGeneration++;
   }
-
-  List<String> suggestions(String prefix, {int maxSuggestions = 8}) {
-    final trimmed = prefix.trim();
-    if (trimmed.isEmpty) return const [];
-    final lower = trimmed.toLowerCase();
-    final seen = <String>{};
-    final results = <String>[];
-
-    for (final chapter in _book.chapters) {
-      for (final block in chapter.blocks) {
-        final text = block.text.replaceAll('\u00AD', '');
-        if (text.isEmpty) continue;
-        final lowerText = text.toLowerCase();
-        var idx = 0;
-        while (idx < text.length && results.length < maxSuggestions) {
-          final found = lowerText.indexOf(lower, idx);
-          if (found == -1) break;
-
-          final matchEnd = found + trimmed.length;
-          final start = found > 30 ? found - 30 : 0;
-          final end = matchEnd + 30 < text.length ? matchEnd + 30 : text.length;
-          final snippet =
-              (start > 0 ? '…' : '') + text.substring(start, end) + (end < text.length ? '…' : '');
-
-          if (seen.add(snippet)) {
-            results.add(snippet);
-          }
-          idx = matchEnd;
-        }
-        if (results.length >= maxSuggestions) break;
-      }
-      if (results.length >= maxSuggestions) break;
-    }
-    return results;
-  }
 }

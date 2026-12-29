@@ -183,20 +183,4 @@ class BackgroundDownloadService {
       return null;
     }
   }
-
-  /// Extract book metadata from a background_downloader [bd.Task].
-  static Map<String, String?> extractBookMeta(bd.Task bdTask) {
-    try {
-      final dynamic metaData = bdTask.metaData;
-      final String metaStr = metaData is String ? metaData : '{}';
-      final meta = jsonDecode(metaStr) as Map<String, dynamic>;
-      return {
-        'bookId': meta['bookId'] as String?,
-        'bookTitle': meta['bookTitle'] as String?,
-        'format': meta['format'] as String?,
-      };
-    } on Object {
-      return {};
-    }
-  }
 }

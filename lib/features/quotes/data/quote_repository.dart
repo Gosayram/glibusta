@@ -29,20 +29,6 @@ class QuoteRepository {
     return query.get();
   }
 
-  Future<int> countQuotes({String? bookId}) async {
-    final countExp = _db.quotes.id.count();
-    final query = _db.selectOnly(_db.quotes)..addColumns([countExp]);
-    if (bookId != null) {
-      query.where(_db.quotes.bookId.equals(bookId));
-    }
-    final row = await query.getSingle();
-    return row.read(countExp)!;
-  }
-
-  Future<Quote?> getQuote(String id) async {
-    return (_db.select(_db.quotes)..where((q) => q.id.equals(id))).getSingleOrNull();
-  }
-
   Future<int> createQuote({
     required String bookId,
     required int chapterIndex,
@@ -80,23 +66,6 @@ class QuoteRepository {
 
   Future<int> deleteQuote(String id) async {
     return (_db.delete(_db.quotes)..where((q) => q.id.equals(id))).go();
-  }
-
-  Future<void> insertQuote(Quote quote) async {
-    await _db
-        .into(_db.quotes)
-        .insert(
-          QuotesCompanion.insert(
-            id: quote.id,
-            bookId: quote.bookId,
-            chapterIndex: quote.chapterIndex,
-            paragraphIndex: quote.paragraphIndex,
-            selectedText: quote.selectedText,
-            beforeContext: Value(quote.beforeContext),
-            afterContext: Value(quote.afterContext),
-            note: Value(quote.note),
-          ),
-        );
   }
 
   Stream<List<Quote>> watchQuotes(String bookId) {

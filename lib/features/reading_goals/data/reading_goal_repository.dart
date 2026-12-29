@@ -37,16 +37,4 @@ class ReadingGoalRepository {
     await _prefs.setInt(_dailyMinutesKey, goal.dailyMinutes);
     await _prefs.setBool(_enabledKey, goal.isEnabled);
   }
-
-  int getTodayProgress(int todayMinutes) {
-    final goal = getGoal();
-    if (!goal.isEnabled || goal.dailyMinutes == 0) return 0;
-    return ((todayMinutes / goal.dailyMinutes) * 100).clamp(0, 100).round();
-  }
-
-  bool isGoalMet(int todayMinutes) {
-    final goal = getGoal();
-    if (!goal.isEnabled) return false;
-    return todayMinutes >= goal.dailyMinutes;
-  }
 }

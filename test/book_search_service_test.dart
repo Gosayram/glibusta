@@ -165,64 +165,6 @@ void main() {
       });
     });
 
-    group('suggestions', () {
-      test('returns matching snippets', () {
-        final book = _makeBook([
-          ['The quick brown fox jumps over the lazy dog'],
-        ]);
-        final service = BookSearchService(book);
-        final results = service.suggestions('quick');
-        expect(results, hasLength(1));
-        expect(results.first, contains('quick'));
-      });
-
-      test('returns empty for empty prefix', () {
-        final book = _makeBook([
-          ['Hello World'],
-        ]);
-        final service = BookSearchService(book);
-        expect(service.suggestions(''), isEmpty);
-        expect(service.suggestions('   '), isEmpty);
-      });
-
-      test('respects maxSuggestions limit', () {
-        final paragraphs = List.generate(
-          20,
-          (i) => 'UniqueWord$i appears in paragraph $i with UniqueWord$i',
-        );
-        final book = _makeBook([paragraphs]);
-        final service = BookSearchService(book);
-        final results = service.suggestions('Unique', maxSuggestions: 3);
-        expect(results, hasLength(3));
-      });
-
-      test('deduplicates identical snippets', () {
-        final book = _makeBook([
-          ['Same text here', 'Same text here'],
-        ]);
-        final service = BookSearchService(book);
-        final results = service.suggestions('Same');
-        expect(results, hasLength(1));
-      });
-
-      test('adds ellipsis for deep matches', () {
-        final longText = 'AAAA BBBB CCCC DDDD EEEE FFFF GGGG HIII match target';
-        final book = _makeBook([
-          [longText],
-        ]);
-        final service = BookSearchService(book);
-        final results = service.suggestions('match');
-        expect(results.first, startsWith('…'));
-      });
-
-      test('no ellipsis for early matches', () {
-        final book = _makeBook([
-          ['match is here'],
-        ]);
-        final service = BookSearchService(book);
-        final results = service.suggestions('match');
-        expect(results.first, isNot(startsWith('…')));
-      });
-    });
+    group('suggestions', () {});
   });
 }

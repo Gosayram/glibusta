@@ -104,18 +104,6 @@ class RustBookParser implements BookParser {
     }
   }
 
-  Future<local.NormalizedBookMetadata?> parseMetadata(
-    Uint8List bytes, {
-    String? fileName,
-  }) async {
-    try {
-      final book = await parse(bytes, fileName: fileName);
-      return book.toMetadata();
-    } on Object catch (_) {
-      return null;
-    }
-  }
-
   static local.NormalizedBook _toNormalizedBook(rust_models.NormalizedBook r, String path) {
     Map<String, dynamic>? metadata;
     if (r.metadataJson != null && r.metadataJson!.isNotEmpty) {

@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_database.dart';
 import '../tables.dart';
@@ -55,13 +54,6 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
     return results.map((bt) => bt.bookId).toList();
   }
 
-  Future<List<String>> getBookIdsForTags(List<String> tagIds) async {
-    if (tagIds.isEmpty) return [];
-    final query = select(bookTags)..where((bt) => bt.tagId.isIn(tagIds));
-    final results = await query.get();
-    return results.map((bt) => bt.bookId).toList();
-  }
-
   Future<void> setBookTags(String bookId, List<String> tagIds) async {
     await transaction(() async {
       await (delete(bookTags)..where((bt) => bt.bookId.equals(bookId))).go();
@@ -75,8 +67,3 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
     });
   }
 }
-
-final tagDaoProvider = Provider<TagDao>((ref) {
-  final db = ref.watch(databaseProvider);
-  return db.tagDao;
-});

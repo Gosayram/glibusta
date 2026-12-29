@@ -137,29 +137,6 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<List<SavedBook>> getDeletedBooks() =>
       (select(savedBooks)..where((t) => t.deletedAt.isNotNull())).get();
 
-  Future<int> purgeDeletedBooks() async {
-    final deletedIds = await getDeletedBooks().then((books) => books.map((b) => b.id).toList());
-    if (deletedIds.isEmpty) return 0;
-    return transaction(() async {
-      await (delete(readingProgress)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(bookmarks)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(notes)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(quotes)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(textHighlights)..where((t) => t.bookId.isIn(deletedIds))).go();
-      await (delete(bookCollections)..where((t) => t.bookId.isIn(deletedIds))).go();
-      // ponytail: FTS table may not exist yet — guard with try/catch.
-      try {
-        for (final id in deletedIds) {
-          await attachedDatabase.customStatement(
-            'DELETE FROM books_fts WHERE bookId = ?',
-            [id],
-          );
-        }
-      } on Object catch (_) {}
-      return (delete(savedBooks)..where((t) => t.deletedAt.isNotNull())).go();
-    });
-  }
-
   /// Sizes of the book files by path: both the stored copy and the file it came
   /// from. Books in the trash count too.
   Future<Map<String, int>> getFileSizes() async {
@@ -255,9 +232,6 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         .write(SavedBooksCompanion(readingStatus: Value(isFinished ? 'finished' : 'reading')));
   });
 
-  Future<int> deleteReadingProgress(String bookId) =>
-      (delete(readingProgress)..where((t) => t.bookId.equals(bookId))).go();
-
   Future<List<SavedBook>> getPagedBooksWithProgress({
     required int limit,
     int offset = 0,
@@ -299,20 +273,6 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     return rows.map((row) => row.readTable(savedBooks)).toList();
   }
 
-  Stream<List<SavedBook>> watchBooksWithProgress() {
-    final query = select(savedBooks).join([
-      innerJoin(
-        readingProgress,
-        readingProgress.bookId.equalsExp(savedBooks.id),
-      ),
-    ]);
-    query.where(savedBooks.deletedAt.isNull());
-    query.orderBy([OrderingTerm.desc(readingProgress.lastRead)]);
-    return query.watch().map(
-      (rows) => rows.map((row) => row.readTable(savedBooks)).toList(),
-    );
-  }
-
   Future<int> startSession(String bookId) =>
       into(readingSessions).insert(ReadingSessionsCompanion.insert(bookId: bookId));
 
@@ -333,23 +293,6 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
             ..orderBy([(t) => OrderingTerm.desc(t.startedAt)]))
           .get();
 
-  Future<Map<DateTime, int>> getDailyReadingMinutes(int days) async {
-    final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
-
-    final sessions = await getSessionsForDateRange(start, now);
-    final dailyMinutes = <DateTime, int>{};
-
-    for (final session in sessions) {
-      final day = DateTime(
-        session.startedAt.year,
-        session.startedAt.month,
-        session.startedAt.day,
-      );
-      final minutes = session.endedAt?.difference(session.startedAt).inMinutes ?? 0;
-      dailyMinutes[day] = (dailyMinutes[day] ?? 0) + minutes;
-    }
-
-    return dailyMinutes;
-  }
+  Future<int> deleteReadingProgress(String bookId) =>
+      (delete(readingProgress)..where((t) => t.bookId.equals(bookId))).go();
 }

@@ -220,15 +220,6 @@ class AppLogger {
     _listeners.remove(listener);
   }
 
-  Future<String> exportToFile() async {
-    final dir = await getApplicationSupportDirectory();
-    final file = File('${dir.path}/logs/glibusta_${DateTime.now().millisecondsSinceEpoch}.log');
-    await file.parent.create(recursive: true);
-    final lines = _ringBuffer.toList().map((e) => e.toLine()).join('\n');
-    await file.writeAsString(lines);
-    return file.path;
-  }
-
   String exportAsText() {
     return _ringBuffer.toList().map((e) => e.toLine()).join('\n');
   }

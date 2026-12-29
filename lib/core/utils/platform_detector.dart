@@ -27,13 +27,6 @@ class PlatformDetector {
 
   static bool get isLinux => !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
 
-  static bool isPhone(BuildContext context) =>
-      MediaQuery.sizeOf(context).width < AppBreakpoints.compact;
-
-  static bool isTablet(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= AppBreakpoints.compact &&
-      MediaQuery.sizeOf(context).width < AppBreakpoints.expanded;
-
   static bool isDesktopWidth(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= AppBreakpoints.expanded;
 }

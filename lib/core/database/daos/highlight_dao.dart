@@ -68,9 +68,6 @@ class HighlightDao extends DatabaseAccessor<AppDatabase> with _$HighlightDaoMixi
   Future<int> insertHighlight(TextHighlightsCompanion highlight) =>
       into(textHighlights).insert(highlight);
 
-  Future<bool> updateHighlight(TextHighlightsCompanion highlight) =>
-      update(textHighlights).replace(highlight);
-
   Future<int> deleteHighlight(String id) =>
       (delete(textHighlights)..where((t) => t.id.equals(id))).go();
 

@@ -149,16 +149,4 @@ void main() {
       expect(results, isEmpty);
     });
   });
-
-  group('suggestions', () {
-    test('returns matching snippets', () {
-      final s = service.suggestions('cat');
-      expect(s, isNotEmpty);
-    });
-
-    test('empty prefix returns empty', () {
-      expect(service.suggestions(''), isEmpty);
-      expect(service.suggestions('   '), isEmpty);
-    });
-  });
 }

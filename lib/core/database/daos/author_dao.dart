@@ -21,12 +21,4 @@ class AuthorDao extends DatabaseAccessor<AppDatabase> with _$AuthorDaoMixin {
     final rows = await query.get();
     return {for (final row in rows) row.id: row.name};
   }
-
-  Future<List<Author>> getAuthorsForBook(String bookId) async {
-    final book = await (select(savedBooks)..where((t) => t.id.equals(bookId))).getSingleOrNull();
-    if (book == null) return [];
-    final ids = book.authorIds;
-    if (ids.isEmpty) return [];
-    return (select(authors)..where((t) => t.id.isIn(ids))).get();
-  }
 }

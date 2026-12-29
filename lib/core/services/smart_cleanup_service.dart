@@ -144,32 +144,6 @@ class SmartCleanupService {
     }
     return heavy.take(topN).toList();
   }
-
-  Future<CleanupResult> runFullCleanup({
-    required String tempDir,
-    required String cacheDir,
-    required String booksDir,
-  }) async {
-    _logger.info('Starting full cleanup...', name: 'Cleanup');
-
-    final (tempCount, tempBytes) = await cleanupTempFiles(tempDir);
-    final cacheCount = await cleanupCacheFiles(cacheDir);
-    final orphans = await findOrphanFiles(booksDir);
-    final heavy = await findHeavyBooks();
-
-    _logger.info(
-      'Cleanup complete: $tempCount temp, $cacheCount cache, ${orphans.length} orphans',
-      name: 'Cleanup',
-    );
-
-    return CleanupResult(
-      tempFilesRemoved: tempCount,
-      cacheFilesRemoved: cacheCount,
-      orphanFilesFound: orphans.length,
-      heavyBooks: heavy,
-      bytesFreed: tempBytes,
-    );
-  }
 }
 
 // --- Riverpod providers ---

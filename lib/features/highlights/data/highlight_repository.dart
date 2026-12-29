@@ -1,12 +1,9 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/highlight_dao.dart';
 import '../../../core/database/tables.dart';
 import '../../../core/utils/monotonic_id.dart';
-import '../../../src/rust/api/api/api.dart' as rust_api;
 
 class HighlightValidationException implements Exception {
   HighlightValidationException(this.message);
@@ -21,12 +18,6 @@ class HighlightRepository {
   final AppDatabase _db;
 
   HighlightDao get _dao => _db.highlightDao;
-
-  Future<String> computeChapterId(String title) async {
-    final bytes = utf8.encode(title.trim().toLowerCase());
-    final hash = await rust_api.sha256Hash(bytes: bytes);
-    return hash.substring(0, 16);
-  }
 
   static void validateHighlight({
     required String bookId,
@@ -102,17 +93,6 @@ class HighlightRepository {
     )..where((TextHighlights t) => t.id.equals(highlightId))).write(
       TextHighlightsCompanion(
         noteText: Value(noteText),
-        updatedAt: Value(DateTime.now()),
-      ),
-    );
-  }
-
-  Future<void> updateColor(String highlightId, String color) async {
-    await (_db.update(
-      _db.textHighlights,
-    )..where((TextHighlights t) => t.id.equals(highlightId))).write(
-      TextHighlightsCompanion(
-        color: Value(color),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -237,37 +217,6 @@ class HighlightRepository {
       }
     }
     return null;
-  }
-
-  Future<String> exportToMarkdown(String bookId, {String? bookTitle}) async {
-    final highlights = await getHighlightsForBook(bookId);
-    final buf = StringBuffer();
-    buf.writeln('# ${bookTitle ?? 'Книга'} — Выделения и заметки\n');
-
-    var lastChapter = -1;
-    for (final h in highlights) {
-      if (h.chapterIndex != lastChapter) {
-        lastChapter = h.chapterIndex;
-        buf.writeln('---\n## Глава ${h.chapterIndex + 1}\n');
-      }
-      buf.writeln(h.selectedText.split('\n').map((l) => '> $l').join('\n'));
-      buf.writeln();
-      if (h.noteText != null && h.noteText!.isNotEmpty) {
-        buf.writeln('*Заметка: ${h.noteText!.replaceAll('*', r'\*')}*\n');
-      }
-    }
-
-    return buf.toString();
-  }
-
-  Future<String> exportToTxt(String bookId) async {
-    final md = await exportToMarkdown(bookId);
-    return md
-        .replaceAll(RegExp(r'^#{1,2}\s', multiLine: true), '')
-        .replaceAll(RegExp(r'^>\s', multiLine: true), '')
-        .replaceAll(RegExp(r'^---$', multiLine: true), '')
-        .replaceAll(RegExp(r'\*(.+?)\*'), r'$1')
-        .trim();
   }
 }
 

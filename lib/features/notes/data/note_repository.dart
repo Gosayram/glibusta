@@ -29,20 +29,6 @@ class NoteRepository {
     return query.get();
   }
 
-  Future<int> countNotes({String? bookId}) async {
-    final countExp = _db.notes.id.count();
-    final query = _db.selectOnly(_db.notes)..addColumns([countExp]);
-    if (bookId != null) {
-      query.where(_db.notes.bookId.equals(bookId));
-    }
-    final row = await query.getSingle();
-    return row.read(countExp)!;
-  }
-
-  Future<Note?> getNote(String id) async {
-    return (_db.select(_db.notes)..where((n) => n.id.equals(id))).getSingleOrNull();
-  }
-
   Future<int> createNote({
     required String bookId,
     required int chapterIndex,
@@ -85,36 +71,10 @@ class NoteRepository {
     return (_db.delete(_db.notes)..where((n) => n.id.equals(id))).go();
   }
 
-  Future<void> insertNote(Note note) async {
-    await _db
-        .into(_db.notes)
-        .insert(
-          NotesCompanion.insert(
-            id: note.id,
-            bookId: note.bookId,
-            chapterIndex: note.chapterIndex,
-            paragraphIndex: note.paragraphIndex,
-            localOffset: Value(note.localOffset),
-            content: note.content,
-            highlightColor: Value(note.highlightColor),
-          ),
-        );
-  }
-
   Stream<List<Note>> watchNotes(String bookId) {
     return (_db.select(_db.notes)
           ..where((n) => n.bookId.equals(bookId))
           ..orderBy([(n) => OrderingTerm.desc(n.createdAt)]))
         .watch();
-  }
-
-  Future<String> exportToText(String bookId) async {
-    final notes = await getAllNotes(bookId);
-    final buf = StringBuffer();
-    for (final n in notes) {
-      buf.writeln('Глава ${n.chapterIndex + 1}: ${n.content}');
-      buf.writeln();
-    }
-    return buf.toString();
   }
 }

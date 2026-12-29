@@ -84,10 +84,6 @@ class BackgroundTaskNotifier extends Notifier<List<BackgroundTask>> {
     ];
   }
 
-  void clearCompleted() {
-    state = state.where((t) => t.status == BackgroundTaskStatus.running).toList();
-  }
-
   List<BackgroundTask> get running =>
       state.where((t) => t.status == BackgroundTaskStatus.running).toList();
 }

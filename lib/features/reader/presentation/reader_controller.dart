@@ -796,15 +796,6 @@ final class ReaderController {
     return _scrollController!;
   }
 
-  void toggleAutoScroll() {
-    if (_disposed) return;
-    if (autoScrollEnabled.value) {
-      stopAutoScroll();
-    } else {
-      startAutoScroll();
-    }
-  }
-
   void startAutoScroll() {
     if (_disposed) return;
     if (_mode != ReaderMode.continuous) return;
@@ -1225,8 +1216,6 @@ final class ReaderController {
     jumpToPosition(position);
     return true;
   }
-
-  void clearLinkBackStack() => _linkHistory.clear();
 
   void jumpToProgress(double progress) {
     final bounded = progress.clamp(0.0, 1.0);

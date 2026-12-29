@@ -45,14 +45,6 @@ class PinnedBooks extends _$PinnedBooks {
     state = AsyncData(updated);
   }
 
-  bool isPinned(String bookId) {
-    final value = switch (state) {
-      AsyncData(:final value) => value,
-      _ => null,
-    };
-    return value?.contains(bookId) ?? false;
-  }
-
   int get count => switch (state) {
     AsyncData(:final value) => value.length,
     _ => 0,
