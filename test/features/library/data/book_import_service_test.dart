@@ -476,18 +476,7 @@ void main() {
     });
   });
 
-  group('ImportBatchResult', () {
-    test('failureCount excludes needsEncodingSelection', () async {
-      final batch = ImportBatchResult(
-        directory: '/x',
-        results: [
-          ImportResult.needsEncoding('A', null),
-          ImportResult.failure('error'),
-        ],
-      );
-      expect(batch.failureCount, 1);
-    });
-  });
+  group('ImportBatchResult', () {});
 }
 
 final class _RecordingParser implements BookParser {

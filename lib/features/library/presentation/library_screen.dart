@@ -923,7 +923,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             message: 'Импорт: ${inspection.title ?? path.split('/').last}',
             task: () => service.importFromInspection(inspection),
           );
-      if (result.isSuccess || result.needsEncodingSelection) {
+      if (result.isSuccess) {
         _invalidateAndReload(ref);
       }
     } on Object catch (e) {
@@ -976,8 +976,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 ? 'Импортировано: ${importResult.title}'
                 : importResult.isDuplicate
                 ? 'Дубликат: ${importResult.title}'
-                : importResult.needsEncodingSelection
-                ? 'Нужен выбор кодировки'
                 : 'Ошибка: ${importResult.error}',
           ),
         );

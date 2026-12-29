@@ -7,7 +7,6 @@ void main() {
       final r = ImportResult.success('Test Book');
       expect(r.isSuccess, isTrue);
       expect(r.isDuplicate, isFalse);
-      expect(r.needsEncodingSelection, isFalse);
       expect(r.title, 'Test Book');
       expect(r.error, isNull);
       expect(r.hash, isNull);
@@ -26,23 +25,8 @@ void main() {
       final r = ImportResult.failure('file not found');
       expect(r.isSuccess, isFalse);
       expect(r.isDuplicate, isFalse);
-      expect(r.needsEncodingSelection, isFalse);
       expect(r.error, 'file not found');
       expect(r.title, isNull);
-    });
-
-    test('needsEncoding creates result with encoding', () {
-      final r = ImportResult.needsEncoding('Book Title', 'windows-1251');
-      expect(r.needsEncodingSelection, isTrue);
-      expect(r.isSuccess, isFalse);
-      expect(r.title, 'Book Title');
-      expect(r.suggestedEncoding, 'windows-1251');
-    });
-
-    test('needsEncoding with null encoding', () {
-      final r = ImportResult.needsEncoding('Book', null);
-      expect(r.suggestedEncoding, isNull);
-      expect(r.needsEncodingSelection, isTrue);
     });
 
     test('failure result with various messages', () {

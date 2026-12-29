@@ -85,18 +85,14 @@ class BookImportService {
     if (inspection.decision == ImportDecision.unsupported) {
       return ImportResult.failure(inspection.reason ?? 'Формат не поддерживается');
     }
-    if (inspection.decision == ImportDecision.needsEncodingSelection) {
-      return ImportResult.needsEncoding(
-        inspection.title ?? 'Неизвестная кодировка',
-        inspection.encoding,
-      );
-    }
 
     return _coalesceImport(inspection.path, () async {
       if (inspection.decision == ImportDecision.importAsDocument) {
         return _doDocumentImport(inspection);
       }
-      return _doImport(inspection.path, forcedEncoding: inspection.encoding);
+      // An uncertain guess is not forced; the reader can choose the encoding.
+      final isSure = inspection.decision != ImportDecision.needsEncodingSelection;
+      return _doImport(inspection.path, forcedEncoding: isSure ? inspection.encoding : null);
     });
   }
 
@@ -892,7 +888,7 @@ class BookImportService {
         ImportFileResult(path: entity.path, sizeBytes: size, result: result),
       );
 
-      if (!result.isSuccess && !result.isDuplicate && !result.needsEncodingSelection) {
+      if (!result.isSuccess && !result.isDuplicate) {
         _logger.warning(
           'Directory import failed for ${entity.path} (${formatBytes(size)}): ${result.error}',
           name: 'Import',
@@ -1092,22 +1088,18 @@ String _documentDescription(BookFormat format) {
 class ImportResult {
   final bool isSuccess;
   final bool isDuplicate;
-  final bool needsEncodingSelection;
   final String? title;
   final String? error;
   final String? hash;
-  final String? suggestedEncoding;
   final String? bookId;
   final String? existingBookId;
 
   ImportResult._({
     this.isSuccess = false,
     this.isDuplicate = false,
-    this.needsEncodingSelection = false,
     this.title,
     this.error,
     this.hash,
-    this.suggestedEncoding,
     this.bookId,
     this.existingBookId,
   });
@@ -1117,11 +1109,6 @@ class ImportResult {
   factory ImportResult.duplicate(String title, String hash, {String? existingBookId}) =>
       ImportResult._(isDuplicate: true, title: title, hash: hash, existingBookId: existingBookId);
   factory ImportResult.failure(String error) => ImportResult._(error: error);
-  factory ImportResult.needsEncoding(String title, String? encoding) => ImportResult._(
-    needsEncodingSelection: true,
-    title: title,
-    suggestedEncoding: encoding,
-  );
 }
 
 class ImportBatchResult {
@@ -1145,15 +1132,11 @@ class ImportBatchResult {
 
   int get successCount => results.where((r) => r.isSuccess).length;
   int get duplicateCount => results.where((r) => r.isDuplicate).length;
-  int get failureCount =>
-      results.where((r) => !r.isSuccess && !r.isDuplicate && !r.needsEncodingSelection).length;
+  int get failureCount => results.where((r) => !r.isSuccess && !r.isDuplicate).length;
 
   List<ImportFileResult> get failures => fileResults
       .where(
-        (item) =>
-            !item.result.isSuccess &&
-            !item.result.isDuplicate &&
-            !item.result.needsEncodingSelection,
+        (item) => !item.result.isSuccess && !item.result.isDuplicate,
       )
       .toList();
 }
