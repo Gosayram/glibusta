@@ -285,6 +285,10 @@ fn rtf_to_rich_blocks(body: &str, encoding_name: &str) -> Vec<ReaderBlock> {
         while !body.is_char_boundary(i) {
             i += 1;
         }
+        // The character it stopped in was the last one.
+        if i == bytes.len() {
+            break;
+        }
         if pending_high_surrogate.is_some()
             && (bytes[i] != b'\\' || bytes.get(i + 1) != Some(&b'u'))
         {
@@ -990,6 +994,19 @@ fn is_rtf_header_or_footer_destination(group: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_rtf;
+
+    #[test]
+    fn a_file_that_ends_inside_a_character_does_not_panic() {
+        for rtf in [
+            &b"\\\xe9"[..],
+            b"{\\rtf1 text}\xe9",
+            b"{\\rtf1 text \\'\xe9",
+            b"{\\rtf1 text \\bin1 \xe9",
+            b"{\\rtf1{\\fonttbl{\\f0 Ti\xe9",
+        ] {
+            let _ = parse_rtf(rtf, None);
+        }
+    }
 
     #[test]
     fn reads_a_word_document_without_garbage() {
