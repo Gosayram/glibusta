@@ -1147,7 +1147,12 @@ List<InlineSpan> _readerHighlightedSpans(
   String query, {
   Color highlightColor = const Color(0x66FFEB3B),
 }) {
-  final regex = RegExp(RegExp.escape(query), caseSensitive: false);
+  // The page text has invisible marks inside words, the query has none.
+  final pattern = query
+      .split(RegExp(r'\s+'))
+      .map((word) => word.split('').map(RegExp.escape).join('[\u00AD\u2060]*'))
+      .join(r'\s+');
+  final regex = RegExp(pattern, caseSensitive: false);
   final matches = regex.allMatches(text).toList();
   if (matches.isEmpty) return [TextSpan(text: text, style: style)];
   final spans = <InlineSpan>[];

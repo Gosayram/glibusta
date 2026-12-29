@@ -764,6 +764,43 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('a found word is marked though it has soft hyphens', (tester) async {
+      const chapter = ReaderChapter(
+        index: 0,
+        title: 'Глава 1',
+        blocks: [ReaderBlock(index: 0, text: 'Свет вол\u00ADчьей лу\u00ADны погас')],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db, chapter: chapter)),
+            readerSettingsProvider.overrideWith(
+              () => _TestReaderSettingsNotifier(const ReaderSettings()),
+            ),
+          ],
+          child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      ProviderScope.containerOf(
+        tester.element(find.byType(ReaderScreen)),
+      ).read(readerControllerProvider('book-1')).highlightSearchQuery('Волчьей луны');
+      await tester.pumpAndSettle();
+
+      final marked = <String>[];
+      for (final text in tester.widgetList<RichText>(find.byType(RichText))) {
+        text.text.visitChildren((span) {
+          if (span is TextSpan && span.style?.backgroundColor != null) marked.add(span.text ?? '');
+          return true;
+        });
+      }
+      expect(marked.map(spokenText), ['волчьей луны']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('a finished book can be opened again', (tester) async {
       await db.bookDao.upsertReadingProgress(
         ReadingProgressCompanion.insert(
