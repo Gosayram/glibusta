@@ -34,7 +34,7 @@ class ReadingStatusSelector extends ConsumerWidget {
     final statuses = ReadingStatus.values.where((s) => s != ReadingStatus.none).toList();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

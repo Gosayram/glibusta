@@ -60,20 +60,21 @@ class ReadingSummaryCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
                   children: [
                     _StatChip(
                       icon: Icons.menu_book,
                       label: totalChapters > 0
-                          ? '$readChapters / $totalChapters'
-                          : '${progress.chapterIndex + 1}',
+                          ? 'Глава $readChapters из $totalChapters'
+                          : 'Глава ${progress.chapterIndex + 1}',
                     ),
-                    const SizedBox(width: 12),
-                    _StatChip(
-                      icon: Icons.timer,
-                      label: _formatMinutes(totalMinutes),
-                    ),
-                    const SizedBox(width: 12),
+                    if (totalMinutes >= 60)
+                      _StatChip(
+                        icon: Icons.timer_outlined,
+                        label: _formatMinutes(totalMinutes),
+                      ),
                     _StatChip(
                       icon: Icons.schedule,
                       label: _formatRelativeDate(progress.lastRead),
@@ -91,7 +92,6 @@ class ReadingSummaryCard extends ConsumerWidget {
   }
 
   static String _formatMinutes(int totalSeconds) {
-    if (totalSeconds <= 0) return '0 мин';
     final minutes = totalSeconds ~/ 60;
     if (minutes < 60) return '$minutes мин';
     final hours = minutes ~/ 60;

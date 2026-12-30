@@ -17,7 +17,6 @@ import '../data/book_comments_service.dart';
 import 'book_details_providers.dart';
 import 'widgets/book_header.dart';
 import 'widgets/bottom_action_bar.dart';
-import 'widgets/reading_progress_indicator.dart';
 import 'widgets/reading_status_selector.dart';
 import 'widgets/reading_summary_card.dart';
 import 'widgets/series_info_section.dart';
@@ -124,7 +123,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
   Widget build(BuildContext context) {
     final book = widget.details.book;
     final theme = Theme.of(context);
-    final progressAsync = ref.watch(bookReadingProgressProvider(widget.bookId));
 
     final chaptersAsync = ref.watch(chaptersForBookProvider(widget.bookId));
     final bookmarksAsync = ref.watch(bookmarksForBookProvider(widget.bookId));
@@ -193,7 +191,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
             controller,
             tabs,
             tabViews,
-            progressAsync,
           );
         }
         return _buildNarrowLayout(
@@ -203,7 +200,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
           controller,
           tabs,
           tabViews,
-          progressAsync,
         );
       },
     );
@@ -216,7 +212,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
     TabController controller,
     List<Widget> tabs,
     List<Widget> tabViews,
-    AsyncValue<ReadingProgressData?> progressAsync,
   ) {
     return Column(
       children: [
@@ -233,12 +228,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverToBoxAdapter(
                   child: ReadingSummaryCard(bookId: widget.bookId),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverToBoxAdapter(
-                  child: _buildReadingProgress(progressAsync),
                 ),
               ),
               SliverPadding(
@@ -282,7 +271,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
     TabController controller,
     List<Widget> tabs,
     List<Widget> tabViews,
-    AsyncValue<ReadingProgressData?> progressAsync,
   ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,12 +289,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 sliver: SliverToBoxAdapter(
                   child: ReadingSummaryCard(bookId: widget.bookId),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                sliver: SliverToBoxAdapter(
-                  child: _buildReadingProgress(progressAsync),
                 ),
               ),
               SliverPadding(
@@ -352,13 +334,6 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
         ),
       ],
     );
-  }
-
-  Widget? _buildReadingProgress(AsyncValue<ReadingProgressData?> progressAsync) {
-    if (progressAsync.isLoading || progressAsync.hasError) return null;
-    final progress = progressAsync.value;
-    if (progress == null) return null;
-    return ReadingProgressIndicator(progress: progress);
   }
 }
 
