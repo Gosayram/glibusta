@@ -232,7 +232,9 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
                 ),
                 child: AnnotatedRegion(
                   value: SystemUiOverlayStyle(
-                    systemNavigationBarColor: Colors.transparent,
+                    // The colour of the tab bar above it, not the white strip of the system.
+                    systemNavigationBarColor: scheme.surfaceContainer.withValues(alpha: 0.94),
+                    systemNavigationBarContrastEnforced: false,
                     systemNavigationBarIconBrightness: scheme.brightness == Brightness.light
                         ? Brightness.dark
                         : Brightness.light,

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/shared/models/book.dart';
 import 'package:glibusta/shared/widgets/book_cover_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,21 +33,46 @@ void main() {
   });
 
   group('BookCoverImage placeholder', () {
-    testWidgets('shows first letter of title when no cover', (tester) async {
-      // BookCoverImage requires a ProviderScope, but we can test the
-      // deterministicCoverColor function directly and verify placeholder text
-      // rendering indirectly by checking the widget tree when coverUrl is null.
-      //
-      // A full widget test would need mocked providers; the pure-function
-      // tests above cover the core logic. This test verifies the placeholder
-      // rendering by constructing a minimal widget.
-      final color = deterministicCoverColor('Мастер и Маргарита');
-      expect(color, isNotNull);
+    Future<void> pumpCover(WidgetTester tester, String title, double width) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: width,
+            height: width * 1.5,
+            child: BookCoverImage(
+              book: Book(
+                id: '1',
+                title: title,
+                authorIds: const [],
+                authorNames: const ['Стиг Ларссон'],
+                genreIds: const [],
+                description: null,
+                coverUrl: null,
+                publishDate: null,
+                availableFormats: const [],
+                source: const BookSourceInfo(sourceId: '', sourceUrl: ''),
+              ),
+              useHero: false,
+            ),
+          ),
+        ),
+      ),
+    );
 
-      // Verify the letter extraction logic used in _buildPlaceholder.
-      const title = 'Мастер и Маргарита';
-      final letter = title.isNotEmpty ? title[0].toUpperCase() : '?';
-      expect(letter, equals('М'));
+    testWidgets('shows only the first letter on a small cover', (tester) async {
+      await pumpCover(tester, 'мастер', 60);
+
+      expect(find.text('М'), findsOneWidget);
+    });
+
+    testWidgets('a long title fits, the note in brackets is left out', (tester) async {
+      const title = 'Девушка с татуировкой дракона и другие очень длинные слова названия';
+      await pumpCover(tester, '$title [с иллюстрациями]', 120);
+
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('Стиг Ларссон'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }

@@ -124,6 +124,13 @@ class BookCoverImage extends StatelessWidget {
       width: width,
       height: height,
       color: deterministicCoverColor(book.title),
+      // The light falls from the left, a fold runs along the spine.
+      foregroundDecoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0x33000000), Color(0x1FFFFFFF), Color(0x00FFFFFF), Color(0x26000000)],
+          stops: [0.035, 0.05, 0.12, 1],
+        ),
+      ),
       // The card around the cover already reads the title out.
       child: ExcludeSemantics(
         child: LayoutBuilder(
@@ -144,7 +151,10 @@ class BookCoverImage extends StatelessWidget {
             final baseSize = (coverWidth * 0.115).clamp(12.0, 22.0);
             // The longest word has to fit, or it is broken in the middle; so is a
             // line held together by non-breaking spaces.
-            final title = book.title.replaceAll('\u00A0', ' ');
+            final fullTitle = book.title.replaceAll('\u00A0', ' ');
+            // "Книга [с иллюстрациями]": the note is under the cover, not on it.
+            final shortTitle = fullTitle.replaceAll(RegExp(r'\s*\[[^\]]*\]'), '').trim();
+            final title = shortTitle.isEmpty ? fullTitle : shortTitle;
             final words = TextPainter(
               text: TextSpan(
                 text: title.split(' ').join('\n'),
@@ -162,12 +172,25 @@ class BookCoverImage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(
-                      title.isNotEmpty ? title : 'Без названия',
-                      maxLines: 5,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: TextScaler.noScaling,
-                      style: style.copyWith(fontSize: titleSize),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title.isNotEmpty ? title : 'Без названия',
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            textScaler: TextScaler.noScaling,
+                            style: style.copyWith(fontSize: titleSize),
+                          ),
+                        ),
+                        Container(
+                          width: coverWidth * 0.18,
+                          height: 2,
+                          margin: EdgeInsets.symmetric(vertical: coverWidth * 0.06),
+                          color: Colors.white54,
+                        ),
+                      ],
                     ),
                   ),
                   if (book.displayAuthor.isNotEmpty)

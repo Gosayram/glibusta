@@ -113,6 +113,7 @@ class DownloadTile extends ConsumerWidget {
     final failed = task.status == DownloadStatus.failed;
 
     return ListTile(
+      titleAlignment: ListTileTitleAlignment.top,
       onTap: task.status == DownloadStatus.completed && task.bookId.isNotEmpty
           ? () => context.push('/reader/${task.bookId}')
           : null,

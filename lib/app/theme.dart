@@ -89,6 +89,8 @@ class AppTheme {
       );
     }
     final body = highContrast ? FontWeight.w500 : null;
+    // The default spacing is made for Roboto, Inter is wide by itself.
+    final spacing = highContrast ? null : 0.0;
     final base = ThemeData(colorScheme: scheme, fontFamily: 'Inter');
     final text = base.textTheme;
 
@@ -98,9 +100,11 @@ class AppTheme {
         titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w600),
         titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         titleSmall: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-        bodyLarge: text.bodyLarge?.copyWith(fontWeight: body),
-        bodyMedium: text.bodyMedium?.copyWith(fontWeight: body),
-        bodySmall: text.bodySmall?.copyWith(fontWeight: body),
+        bodyLarge: text.bodyLarge?.copyWith(fontWeight: body, letterSpacing: spacing),
+        bodyMedium: text.bodyMedium?.copyWith(fontWeight: body, letterSpacing: spacing),
+        bodySmall: text.bodySmall?.copyWith(fontWeight: body, letterSpacing: spacing),
+        labelMedium: text.labelMedium?.copyWith(letterSpacing: spacing),
+        labelSmall: text.labelSmall?.copyWith(letterSpacing: spacing),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,

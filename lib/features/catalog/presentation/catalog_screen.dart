@@ -141,7 +141,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 spacing: 8,
                 children: [
                   _QuickAccessTile(
-                    icon: Icons.new_releases_outlined,
+                    icon: Icons.auto_stories_outlined,
                     label: 'Новинки',
                     onTap: () => context.push('/recent'),
                   ),
@@ -166,7 +166,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    for (final category in categories.take(12))
+                    for (final category in categories.take(8))
                       ActionChip(
                         label: Text(category.name),
                         onPressed: () => context.push('/genre/${category.id}'),
@@ -175,7 +175,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 ),
               ),
               loading: () => Skeletonizer.zone(
-                child: Padding(
+                child: Container(
+                  alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   child: Wrap(
                     spacing: 8,
