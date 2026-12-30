@@ -768,7 +768,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   Text(
                     readerState.loadingMessage!,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: _pageColors(effectiveSettings).text,
                       fontSize: 14,
                     ),
                   ),
@@ -824,9 +824,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               children: [
                 const Icon(Icons.menu_book_outlined, size: 64, color: Colors.grey),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Книга не содержит глав',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w500,
+                    color: _pageColors(effectiveSettings).text,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
@@ -1545,9 +1549,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           context,
           readerState,
           settings,
-          content: Padding(
-            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-            child: _buildGestureWrappedContent(context, readerState, settings),
+          // Only the page takes its colour: dialogs opened from it lie on the app's surface.
+          content: DefaultTextStyle.merge(
+            style: TextStyle(color: _pageColors(settings).text),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              child: _buildGestureWrappedContent(context, readerState, settings),
+            ),
           ),
         ),
       ),
@@ -1593,7 +1601,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final pageColors = _pageColors(settings);
     return base.copyWith(
       scaffoldBackgroundColor: pageColors.scaffold,
-      textTheme: base.textTheme.apply(bodyColor: pageColors.text),
     );
   }
 
