@@ -26,7 +26,7 @@ memmap2 = "0.9"
 nom = { version = "8.0.0", features = ["std"] }
 quick-xml = { version = "0.41", features = ["serialize", "escape-html"] }
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-perl", "unicode-case"] }
-scraper = "0.27"
+scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
