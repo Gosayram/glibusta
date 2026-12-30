@@ -955,8 +955,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
           child: content,
         ),
-        _buildWarmthOverlay(settings),
-        _buildBrightnessOverlay(settings),
         _buildEdgeFadeOverlay(settings),
         _buildVerticalGestureFeedback(settings),
         if (_shouldShowProgressBar(settings, readerState))
@@ -992,6 +990,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             settings,
             position: _ReadingInfoPosition.footer,
           ),
+        _buildWarmthOverlay(settings),
+        _buildBrightnessOverlay(settings),
         if (settings.showTopToolbar)
           Positioned(
             top: 0,
@@ -1953,8 +1953,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (settings.warmth <= 0) return const SizedBox.shrink();
     return Positioned.fill(
       child: IgnorePointer(
-        child: Container(
-          color: Color.fromRGBO(255, 140, 0, settings.warmth * 0.25),
+        // Takes the blue out of the page: laid over it, the colour would light up a dark one.
+        child: DecoratedBox(
+          key: const ValueKey('reader-warmth'),
+          decoration: BoxDecoration(
+            color: Color.lerp(Colors.white, const Color(0xFFFF8C00), settings.warmth * 0.25),
+            backgroundBlendMode: BlendMode.multiply,
+          ),
         ),
       ),
     );
