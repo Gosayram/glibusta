@@ -27,7 +27,12 @@ static CHAPTER_SPLIT_RE: LazyLock<Regex> = LazyLock::new(|| {
 static NUMBERED_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(?:\d+|[IVXLCDM]+)\.\s|^\d+\.\d+\s").unwrap());
 
+/// Left by converters where a picture was, the text file does not have it.
+static PICTURE_MARK_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)[ \t]*\[Картинка:[^\]\n]*\]").unwrap());
+
 const MAX_HEADING_CHARS: usize = 120;
+const MAX_TITLE_LENGTH: usize = 200;
 
 pub fn parse_txt(bytes: &[u8], forced_encoding: Option<&str>) -> Result<NormalizedBook> {
     let raw_bytes = crate::book::archive::unpack_book(bytes, &["txt"])?;
@@ -46,7 +51,8 @@ pub fn parse_txt(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
     // encoding marker, not book content, so never expose it in the title or
     // first reader block.
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    let paragraphs = split_paragraphs(text);
+    let text = PICTURE_MARK_RE.replace_all(text, "");
+    let paragraphs = split_paragraphs(&text);
 
     let mut blocks: Vec<ReaderBlock> = Vec::new();
     for (i, paragraph) in paragraphs.into_iter().enumerate() {
@@ -86,7 +92,8 @@ pub fn parse_txt(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normaliz
 
     let id = crate::book::sha256_hex(bytes);
 
-    let title = extract_title_from_first_line(&blocks);
+    let title =
+        title_of_indented_lines(&text).unwrap_or_else(|| extract_title_from_first_line(&blocks));
 
     let chapters = split_into_chapters(blocks, &title);
     let toc: Vec<TocEntry> = chapters
@@ -145,6 +152,7 @@ impl LineLayout {
 
     fn of(text: &str) -> Self {
         let (mut filled, mut blank, mut indented, mut longest) = (0, 0, 0, 0);
+        let mut long = 0;
         for line in text.trim_end().split('\n') {
             if line.trim().is_empty() {
                 blank += 1;
@@ -152,9 +160,17 @@ impl LineLayout {
             }
             filled += 1;
             indented += usize::from(is_indented(line));
-            longest = longest.max(line.chars().count());
+            let length = line.chars().count();
+            longest = longest.max(length);
+            long += usize::from(length > Self::MAX_WRAPPED_LENGTH);
         }
-        if filled < Self::MIN_LINES || blank * 20 >= filled {
+        // Short lines that all begin with spaces have a margin, not indents.
+        let has_margin = indented * 10 >= filled * 9 && long * 10 < filled;
+        if filled < Self::MIN_LINES {
+            Self::BlankLines
+        } else if indented > blank * 2 && indented * 50 >= filled && !has_margin {
+            Self::Indents
+        } else if blank * 20 >= filled {
             Self::BlankLines
         } else if indented * 50 >= filled {
             Self::Indents
@@ -244,8 +260,23 @@ fn decode_text(bytes: &[u8], encoding_name: &str) -> Result<String> {
     }
 }
 
+/// The author and the name of the book on indented lines of their own.
+fn title_of_indented_lines(text: &str) -> Option<String> {
+    let lines: Vec<&str> = text
+        .lines()
+        .skip_while(|line| line.trim().is_empty())
+        .take_while(|line| !line.trim().is_empty())
+        .take(4)
+        .collect();
+    let fits = (2..=3).contains(&lines.len())
+        && lines
+            .iter()
+            .all(|line| is_indented(line) && !CHAPTER_HEADING_RE.is_match(line.trim()));
+    let title = normalize_txt_whitespace(&lines.join("\n"));
+    (fits && title.chars().count() <= MAX_TITLE_LENGTH).then_some(title)
+}
+
 fn extract_title_from_first_line(blocks: &[ReaderBlock]) -> String {
-    const MAX_TITLE_LENGTH: usize = 200;
     let title = first_meaningful_line(blocks);
     // The text starts at once: the name of the file is a better title.
     if title.chars().count() > MAX_TITLE_LENGTH {
@@ -283,7 +314,7 @@ fn is_chapter_heading(text: &str, re: &Regex) -> bool {
     re.is_match(text)
 }
 
-fn split_into_chapters(blocks: Vec<ReaderBlock>, book_title: &str) -> Vec<ReaderChapter> {
+fn split_into_chapters(mut blocks: Vec<ReaderBlock>, book_title: &str) -> Vec<ReaderChapter> {
     if blocks.is_empty() {
         return vec![];
     }
@@ -308,6 +339,13 @@ fn split_into_chapters(blocks: Vec<ReaderBlock>, book_title: &str) -> Vec<Reader
         }
     }
 
+    // A heading, or the reader shows the name of the chapter twice.
+    let book_heading = (blocks[0].text == book_title).then_some(0);
+    for &i in chapter_indices.iter().chain(&book_heading) {
+        blocks[i].block_type = BlockType::Heading;
+        blocks[i].heading_level = Some(2);
+    }
+
     if chapter_indices.is_empty() {
         return vec![ReaderChapter {
             index: 0,
@@ -329,7 +367,7 @@ fn split_into_chapters(blocks: Vec<ReaderBlock>, book_title: &str) -> Vec<Reader
                 image_url: None,
                 note_ref: None,
                 rich_spans: None,
-                heading_level: None,
+                heading_level: b.heading_level,
                 ordered: None,
                 list_items: None,
                 table_rows: None,
@@ -368,7 +406,7 @@ fn split_into_chapters(blocks: Vec<ReaderBlock>, book_title: &str) -> Vec<Reader
                 image_url: None,
                 note_ref: None,
                 rich_spans: None,
-                heading_level: None,
+                heading_level: b.heading_level,
                 ordered: None,
                 list_items: None,
                 table_rows: None,
@@ -418,6 +456,9 @@ mod tests {
 
         assert_eq!(book.chapters.len(), 2);
         assert_eq!(book.chapters[1].title, "Chapter 1");
+        assert_eq!(book.chapters[0].blocks[0].block_type, BlockType::Heading);
+        assert_eq!(book.chapters[1].blocks[0].block_type, BlockType::Heading);
+        assert_eq!(book.chapters[1].blocks[1].block_type, BlockType::Paragraph);
     }
 
     #[test]
@@ -689,6 +730,36 @@ mod tests {
 
         let wrapped = format!("{}\n{}\nконец.\n", "а".repeat(70), "б".repeat(68)).repeat(10);
         assert_eq!(paragraphs(&wrapped).len(), 10);
+    }
+
+    #[test]
+    fn indents_start_paragraphs_in_a_text_with_some_blank_lines() {
+        let scene = "   Первая реплика.\n   Вторая реплика.\n   Третья реплика.\n   \
+                     Четвёртая реплика, она длиннее и\nпродолжается на второй строке.\n\n";
+        let text = format!(
+            "   ЛЕВ АВТОР\n   НАЗВАНИЕ КНИГИ [Картинка: i_001.png]\n\n{}",
+            scene.repeat(6)
+        );
+        let book = parse_txt(text.as_bytes(), Some("utf-8")).expect("parse TXT");
+        let blocks = &book.chapters[0].blocks;
+
+        assert_eq!(book.title, "ЛЕВ АВТОР НАЗВАНИЕ КНИГИ");
+        assert_eq!(blocks[1].text, "НАЗВАНИЕ КНИГИ");
+        assert_eq!(blocks.len(), 2 + 4 * 6);
+        assert_eq!(
+            blocks[5].text,
+            "Четвёртая реплика, она длиннее и продолжается на второй строке."
+        );
+    }
+
+    #[test]
+    fn a_margin_does_not_split_wrapped_paragraphs() {
+        let paragraph = "    one line of a wrapped paragraph\n    and the rest of it here\n    \
+                         and the last one\n    really the last\n\n";
+        let text = paragraph.repeat(8);
+        let book = parse_txt(text.as_bytes(), Some("utf-8")).expect("parse TXT");
+
+        assert_eq!(book.chapters[0].blocks.len(), 8);
     }
 
     #[test]
