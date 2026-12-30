@@ -59,7 +59,10 @@ impl<'a> ZipFile<'a> {
                 entry_names.push(String::new());
                 continue;
             };
-            let name = file.name().to_string();
+            let name = match file.name() {
+                Ok(name) => name.into_owned(),
+                Err(_) => String::from_utf8_lossy(file.name_raw()).into_owned(),
+            };
             let size = file.size();
             let compressed_size = file.compressed_size();
             if size > 0
@@ -330,7 +333,10 @@ mod tests {
             .read_file_limited("chapter.xhtml", 1)
             .expect_err("extracted bytes must respect the caller limit");
 
-        assert!(error.to_string().contains("after extraction"));
+        assert!(
+            format!("{error:#}").contains("larger than its declared uncompressed size"),
+            "{error:#}"
+        );
     }
 
     #[test]
