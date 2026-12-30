@@ -804,8 +804,14 @@ bool _needsChapterTitle(ReaderChapter chapter) {
   return first == null || first.type != BlockType.heading || plain(first.text) != title;
 }
 
-/// Builds a chapter title in a visually distinct block with subtle background
-/// and accent border, matching the Lithium-style "separate block" presentation.
+/// A name longer than a line or two is set smaller, or it fills the page.
+TextStyle _chapterTitleStyle(TextStyle base, String title) => base.copyWith(
+  fontSize: (base.fontSize ?? 14.0) * (title.length > 60 ? 1.15 : 1.4),
+  height: 1.3,
+  fontWeight: FontWeight.bold,
+);
+
+/// A chapter title set apart by space, with a short rule below.
 Widget _buildChapterTitle(
   ReaderCtx ctx,
   String title,
@@ -818,23 +824,21 @@ Widget _buildChapterTitle(
   return Container(
     width: double.infinity,
     margin: EdgeInsets.only(bottom: paragraphSpacing * 2),
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    decoration: BoxDecoration(
-      color: ink.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(8),
-      border: Border(bottom: BorderSide(color: ink.withValues(alpha: 0.12))),
-    ),
-    child: Semantics(
-      header: true,
-      child: _readerHighlightedText(
-        ctx,
-        title,
-        baseStyle.copyWith(
-          fontSize: (baseStyle.fontSize ?? 14.0) * 1.4,
-          fontWeight: FontWeight.bold,
+    padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+    child: Column(
+      children: [
+        Semantics(
+          header: true,
+          child: _readerHighlightedText(
+            ctx,
+            title,
+            _chapterTitleStyle(baseStyle, title),
+            TextAlign.center,
+          ),
         ),
-        TextAlign.center,
-      ),
+        const SizedBox(height: 16),
+        SizedBox(width: 48, height: 2, child: ColoredBox(color: ink.withValues(alpha: 0.3))),
+      ],
     ),
   );
 }
@@ -3332,19 +3336,12 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       widget.loadedChapters.containsKey(_shownChapter);
 
   double _measureTitleHeight(String title, ReaderSettings s, double width, TextScaler textScaler) {
-    final style = _getReaderStyle(s);
     _reusablePainter
-      ..text = TextSpan(
-        text: title,
-        style: style.copyWith(
-          fontSize: (style.fontSize ?? 14.0) * 1.4,
-          fontWeight: FontWeight.bold,
-        ),
-      )
+      ..text = TextSpan(text: title, style: _chapterTitleStyle(_getReaderStyle(s), title))
       ..textScaler = textScaler
       ..layout(maxWidth: (width - 32).clamp(1.0, double.infinity));
-    // The padding, border and margin of _buildChapterTitle.
-    return _reusablePainter.height + 17 + s.paragraphSpacing * 2;
+    // The padding, rule and margin of _buildChapterTitle.
+    return _reusablePainter.height + 42 + s.paragraphSpacing * 2;
   }
 
   bool _hasPlainLines(ReaderBlock block) => block.type == BlockType.paragraph && !block.hasDropCap;
