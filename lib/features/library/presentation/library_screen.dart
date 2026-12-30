@@ -1033,7 +1033,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
-  Future<void> _importFolder(BuildContext context, WidgetRef ref) async {
+  /// The books of a folder that the user picks, or of [path].
+  Future<void> _importFolder(BuildContext context, WidgetRef ref, {String? path}) async {
     if (_folderImport != null) {
       unawaited(SmartDialog.showToast('Импорт папки уже идёт'));
       return;
@@ -1044,8 +1045,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         unawaited(SmartDialog.showToast('Без доступа к файлам папку не прочитать'));
         return;
       }
-      final picker = BookFilePicker();
-      final dirPath = await picker.pickDirectory();
+      final dirPath = path ?? await BookFilePicker().pickDirectory();
       if (dirPath == null) return;
 
       final service = ref.read(bookImportServiceProvider);
@@ -1086,6 +1086,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         icon: Icon(
           hasErrors ? Icons.info_outline : Icons.check_circle_outline,
           color: hasErrors
@@ -1314,13 +1315,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          shrinkWrap: true,
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Text(
                 'Добавить книги',
+                textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
               ),
             ),
@@ -1342,6 +1344,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 unawaited(_importFolder(context, ref));
               },
             ),
+            // The system picker refuses this folder, though most books land there.
+            if (Platform.isAndroid)
+              ListTile(
+                leading: const Icon(Icons.download),
+                title: const Text('Загрузки телефона'),
+                subtitle: const Text('Все книги из папки Download'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  unawaited(_importFolder(context, ref, path: '/storage/emulated/0/Download'));
+                },
+              ),
             const SizedBox(height: 8),
           ],
         ),
