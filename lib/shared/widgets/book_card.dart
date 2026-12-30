@@ -151,8 +151,9 @@ class _BookCardState extends State<BookCard> {
                             ),
                             if (widget.book.readingStatus != ReadingStatus.none)
                               Positioned(
-                                top: 8,
-                                left: 8,
+                                // The drawn cover has its title at the top.
+                                bottom: 8,
+                                right: 8,
                                 child: _CoverBadge(
                                   icon: _statusIcon(widget.book.readingStatus),
                                   label: widget.book.readingStatus.label,

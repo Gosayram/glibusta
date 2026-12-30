@@ -591,12 +591,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final selectedTag = tags.where((tag) => tag.id == _selectedTagId).firstOrNull;
 
     final chips = <Widget>[
-      if (_hasFilters)
-        ActionChip(
-          avatar: const Icon(Icons.close),
-          label: const Text('Сбросить'),
-          onPressed: _clearFilters,
-        ),
       for (final (status, label) in statuses)
         FilterChip(
           label: Text(label),
@@ -650,13 +644,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
     ];
 
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        child: Row(spacing: 8, children: chips),
-      ),
+    return Row(
+      children: [
+        // Outside the scrolled row: the chosen filter may be out of sight there.
+        if (_hasFilters)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8, bottom: 4),
+            child: IconButton.filledTonal(
+              icon: const Icon(Icons.filter_alt_off_outlined),
+              tooltip: 'Сбросить фильтры',
+              onPressed: _clearFilters,
+            ),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.fromLTRB(_hasFilters ? 8 : 16, 4, 16, 8),
+            child: Row(spacing: 8, children: chips),
+          ),
+        ),
+      ],
     );
   }
 
