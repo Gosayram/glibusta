@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -503,6 +504,27 @@ void main() {
         return saved;
       });
       expect(row?.chapterIndex, 1);
+    });
+
+    testWidgets('an outdated saved percent is counted anew from the place', (tester) async {
+      final ctrl = await createController(
+        tester,
+        'long-book',
+        bookOpenService: _LongBookOpenService(db),
+      );
+      await tester.runAsync(() async {
+        await db.bookDao.upsertReadingProgress(
+          ReadingProgressCompanion.insert(
+            bookId: 'long-book',
+            chapterIndex: const Value(50),
+            progressPercent: const Value(0.9),
+            updatedAt: Value(DateTime(2026)),
+          ),
+        );
+        await ctrl.loadBook();
+      });
+      expect(ctrl.state.currentPosition.chapterIndex, 50);
+      expect(ctrl.state.scrollProgress, 0.5);
     });
 
     testWidgets('onBottomSheetOpen/close toggles isBottomSheetOpen', (tester) async {

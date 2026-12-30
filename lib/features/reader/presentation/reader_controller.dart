@@ -501,6 +501,10 @@ final class ReaderController {
       }
       _updateState(_state.copyWith(clearLoadingStage: true, clearError: true));
 
+      if (settings.restoreLastPosition && savedPosition.progressPercent > 0) {
+        _restoreSavedPosition(savedPosition);
+      }
+
       final loadedWords = _content.computeTotalWords(_state.loadedChapters);
       _sessionWordsRead = loadedWords;
       final loadedCount = _state.loadedChapters.length;
@@ -524,9 +528,6 @@ final class ReaderController {
         ),
       );
 
-      if (settings.restoreLastPosition && savedPosition.progressPercent > 0) {
-        _restoreSavedPosition(savedPosition);
-      }
       if (!settings.eink) _checkAutoTheme();
       _minuteTimer = Timer.periodic(AppDuration.autoThemeCheck, (_) {
         _saveReadingTime();
@@ -972,8 +973,15 @@ final class ReaderController {
 
   void _restoreSavedPosition(ReaderPosition position) {
     reopenedAtEnd = position.progressPercent >= 0.99;
+    // The saved number may come from an older way of counting: the place is what counts.
+    final progress = reopenedAtEnd
+        ? position.progressPercent
+        : _progressAt(position.chapterIndex, position.paragraphIndex);
     _updateState(
-      _state.copyWith(currentPosition: position, scrollProgress: position.progressPercent),
+      _state.copyWith(
+        currentPosition: position.copyWith(progressPercent: progress),
+        scrollProgress: progress,
+      ),
     );
   }
 
