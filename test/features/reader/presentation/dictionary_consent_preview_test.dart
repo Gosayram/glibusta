@@ -30,7 +30,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Онлайн-словарь'), findsOneWidget);
-    expect(find.textContaining('en.wiktionary.org'), findsOneWidget);
+    expect(find.textContaining('ru.wiktionary.org'), findsOneWidget);
     expect(find.textContaining('«$selectedText»'), findsOneWidget);
   });
 }

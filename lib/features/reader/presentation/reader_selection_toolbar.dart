@@ -19,6 +19,7 @@ import '../data/dictionary_lookup_history.dart';
 import '../data/dictionary_lookup_preview.dart';
 import '../data/dictionary_lookup_source.dart';
 import '../data/highlight_decoration.dart';
+import '../data/wiktionary.dart';
 import 'reader_content_helper.dart';
 import 'reader_controller.dart';
 
@@ -625,7 +626,7 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
     final source = sourceStore.load();
     if (!context.mounted) return;
 
-    final host = source?.resolve(query).host ?? 'en.wiktionary.org';
+    final host = source?.resolve(query).host ?? Wiktionary.host(query);
     final shouldContinue = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -679,36 +680,34 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
 
   // The built-in source remains useful for concise in-reader definitions.
   Future<void> _showWiktionaryPopup(BuildContext context, String query) async {
-    final client = HttpClient();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
-      final uri = Uri.https(
-        'en.wiktionary.org',
-        '/api/rest_v1/page/summary/${Uri.encodeComponent(query)}',
-      );
-      final request = await client.getUrl(uri);
-      request.headers.set('Accept', 'application/json');
-      final response = await request.close();
+      final word = query.trim();
+      ({String title, String text})? article;
+      // Titles know the case: a word from the start of a sentence is there in lower case.
+      for (final title in {word, word.toLowerCase()}) {
+        final request = await client.getUrl(Wiktionary.articleUri(title));
+        final response = await request.close().timeout(const Duration(seconds: 15));
+        if (response.statusCode != 200) {
+          throw HttpException('Dictionary answered ${response.statusCode}');
+        }
+        article = Wiktionary.parse(jsonDecode(await response.transform(utf8.decoder).join()));
+        if (article != null) break;
+      }
 
       if (!context.mounted) return;
-
-      if (response.statusCode != 200) {
+      if (article == null) {
         unawaited(SmartDialog.showToast('Ничего не найдено'));
         return;
       }
-
-      final body = await response.transform(utf8.decoder).join();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-      final title = data['title'] as String? ?? query;
-      final extract = data['extract'] as String? ?? '';
-
-      if (!context.mounted) return;
+      final (:title, :text) = article;
 
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(
-            child: Text(extract.isNotEmpty ? extract : 'Нет определения'),
+            child: Text(text),
           ),
           actions: [
             TextButton(
@@ -719,8 +718,9 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
         ),
       );
     } on Object catch (e) {
+      debugPrint('Dictionary error: $e');
       if (context.mounted) {
-        unawaited(SmartDialog.showToast('Ошибка словаря: $e'));
+        unawaited(SmartDialog.showToast('Словарь не отвечает, попробуйте позже'));
       }
     } finally {
       client.close();
