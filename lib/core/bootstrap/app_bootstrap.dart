@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show ExternalLibrary;
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,7 +14,7 @@ class AppBootstrap {
   AppBootstrap._();
 
   static Future<void> init() async {
-    await RustLib.init();
+    await RustLib.init(externalLibrary: _bundledRustCore());
     await dotenv.load();
     if (!dotenv.isEveryDefined(['BASE_URL'])) {
       throw StateError(
@@ -23,6 +25,15 @@ class AppBootstrap {
     Intl.defaultLocale = 'ru';
     _configureErrorHandlers();
     _configureImageCache();
+  }
+
+  /// The macOS app carries the core in its Frameworks folder, where the bridge does
+  /// not look by itself.
+  static ExternalLibrary? _bundledRustCore() {
+    if (!Platform.isMacOS) return null;
+    final contents = File(Platform.resolvedExecutable).parent.parent;
+    final library = File('${contents.path}/Frameworks/libglibusta_core.dylib');
+    return library.existsSync() ? ExternalLibrary.open(library.path) : null;
   }
 
   static void _configureErrorHandlers() {
