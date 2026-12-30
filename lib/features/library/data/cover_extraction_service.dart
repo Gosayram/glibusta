@@ -46,6 +46,7 @@ class CoverExtractionService {
   }
 
   static const int _maxCoverPixels = 40 * 1000 * 1000;
+  static const int _minCoverSide = 64;
 
   /// Unpacking the book and decoding the picture take hundreds of milliseconds,
   /// so they run outside the UI isolate. Static: the closure must not capture
@@ -66,6 +67,8 @@ class CoverExtractionService {
         final decoder = img.findDecoderForData(bytes);
         final size = decoder?.startDecode(bytes);
         if (size == null || size.width * size.height > _maxCoverPixels) return null;
+        // An icon blown up to a cover is a blur, the drawn cover is better.
+        if (size.width < _minCoverSide || size.height < _minCoverSide) return null;
         final decoded = decoder!.decode(bytes);
         if (decoded == null) return null;
         return img.encodeJpg(

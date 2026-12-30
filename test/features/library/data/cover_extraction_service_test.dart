@@ -84,7 +84,7 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('cover_test_');
     storage = _FakeAppFileStorage(tempDir.path);
     service = CoverExtractionService(storage);
-    final red = img.Image(width: 10, height: 10);
+    final red = img.Image(width: 100, height: 100);
     img.fill(red, color: img.ColorRgb8(255, 0, 0));
     validJpegBytes = Uint8List.fromList(img.encodeJpg(red, quality: 85));
   });
@@ -121,6 +121,17 @@ void main() {
         filePath: '${tempDir.path}/dummy.epub',
         format: 'epub',
         coverBytes: img.encodePng(huge),
+      );
+
+      expect(result, isNull);
+    });
+
+    test('an icon is not a cover', () async {
+      final result = await service.extractAndSaveCover(
+        bookId: 'icon',
+        filePath: '${tempDir.path}/dummy.epub',
+        format: 'epub',
+        coverBytes: img.encodePng(img.Image(width: 16, height: 16)),
       );
 
       expect(result, isNull);
