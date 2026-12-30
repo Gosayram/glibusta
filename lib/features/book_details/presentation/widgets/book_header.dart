@@ -51,9 +51,10 @@ class BookHeader extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 book.title,
-                style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
+                // No cut here: this is the only place that shows the whole title.
+                style: book.title.length > 50
+                    ? theme.textTheme.titleMedium
+                    : theme.textTheme.headlineSmall,
               ),
               if (book.displayAuthor.isNotEmpty) ...[
                 const SizedBox(height: 8),

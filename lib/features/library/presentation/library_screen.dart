@@ -1491,12 +1491,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                spacing: 12,
-                children: [
-                  for (final item in continueBooks)
-                    _ContinueReadingCard(item: item, onTap: () => _openBook(item.book.id)),
-                ],
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 12,
+                  children: [
+                    for (final item in continueBooks)
+                      _ContinueReadingCard(item: item, onTap: () => _openBook(item.book.id)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -2264,6 +2267,7 @@ class _ContinueReadingCard extends StatelessWidget {
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
