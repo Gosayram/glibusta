@@ -1,3 +1,4 @@
+import 'package:glibusta/core/utils/format_utils.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/database/app_database.dart';
@@ -49,27 +50,9 @@ class ReadingStats {
   double get avgSessionMinutes =>
       totalSessions > 0 ? (totalMinutes / totalSessions).roundToDouble() : 0;
 
-  String get todayText {
-    if (todayMinutes == 0) return 'Сегодня не читали';
-    if (todayMinutes < 60) return '$todayMinutes мин сегодня';
-    final h = todayMinutes ~/ 60;
-    final m = todayMinutes % 60;
-    return m > 0 ? '$h ч $m мин сегодня' : '$h ч сегодня';
-  }
-
   String get streakText {
     if (currentStreak == 0) return 'Нет серии';
-    if (currentStreak == 1) return '1 день подряд';
-    if (currentStreak < 5) return '$currentStreak дня подряд';
-    return '$currentStreak дней подряд';
-  }
-
-  String get monthText {
-    if (thisMonthMinutes == 0) return 'В этом месяце не читали';
-    final h = thisMonthMinutes ~/ 60;
-    final m = thisMonthMinutes % 60;
-    if (h == 0) return '$thisMonthMinutes мин за месяц';
-    return m > 0 ? '$h ч $m мин за месяц' : '$h ч за месяц';
+    return '$currentStreak ${pluralRu(currentStreak, 'день', 'дня', 'дней')} подряд';
   }
 }
 
@@ -138,7 +121,8 @@ Future<ReadingStats> readingStats(Ref ref) async {
     thisWeekMinutes: weekMinutes,
     thisMonthMinutes: monthMinutes,
     totalMinutes: totalMinutes,
-    totalSessions: allSessions.length,
+    // A book opened for a moment is not a reading session.
+    totalSessions: allSessions.where((s) => _sessionMinutes(s) > 0).length,
     todayPages: todayPages,
     heatmapData: heatmapData,
     averageWpm: averageWpm,

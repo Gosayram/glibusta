@@ -53,7 +53,7 @@ List<ReadingMilestone> buildLocalReadingMilestones({
     ReadingMilestone(
       metric: ReadingMilestoneMetric.totalMinutes,
       title: 'Первый час с книгой',
-      description: '60 минут локального времени чтения',
+      description: '60 минут чтения',
       currentValue: safeMinutes,
       targetValue: 60,
       unit: 'мин',
@@ -77,7 +77,7 @@ List<ReadingMilestone> buildLocalReadingMilestones({
     ReadingMilestone(
       metric: ReadingMilestoneMetric.totalMinutes,
       title: 'Десять часов чтения',
-      description: '600 минут локального времени чтения',
+      description: '600 минут чтения',
       currentValue: safeMinutes,
       targetValue: 600,
       unit: 'мин',

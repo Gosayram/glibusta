@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:glibusta/core/utils/format_utils.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -342,15 +343,7 @@ class _UserCollectionTile extends StatelessWidget {
     );
   }
 
-  static String _pluralizeBooks(int n) {
-    if (n % 10 == 1 && n % 100 != 11) {
-      return 'книга';
-    }
-    if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) {
-      return 'книги';
-    }
-    return 'книг';
-  }
+  static String _pluralizeBooks(int n) => pluralRu(n, 'книга', 'книги', 'книг');
 }
 
 class _SmartCollectionSection extends StatelessWidget {

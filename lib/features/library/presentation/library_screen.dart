@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:glibusta/core/utils/format_utils.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -411,6 +412,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   PreferredSizeWidget _buildNormalAppBar(WidgetRef ref) {
     return AppBar(
+      scrolledUnderElevation: 0, // one surface with the filters below
       title: _showTrash
           ? const Text('Корзина')
           : _isSearchOpen
@@ -465,6 +467,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   AppBar _buildSelectionAppBar(WidgetRef ref) {
     return AppBar(
+      scrolledUnderElevation: 0,
       leading: IconButton(
         icon: const Icon(Icons.close),
         tooltip: 'Отмена',
@@ -719,7 +722,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(count == 1 ? 'Удалить книгу?' : 'Удалить $count ${_pluralBooks(count)}?'),
+        title: Text(
+          count == 1
+              ? 'Удалить книгу?'
+              : 'Удалить $count ${pluralRu(count, 'книгу', 'книги', 'книг')}?',
+        ),
         content: Text(count == 1 ? 'Она переместится в корзину' : 'Они переместятся в корзину'),
         actions: [
           TextButton(
@@ -935,13 +942,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     _exitSelectionMode();
   }
 
-  String _pluralBooks(int count) {
-    if (count % 10 == 1 && count % 100 != 11) return 'книга';
-    if (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20)) {
-      return 'книги';
-    }
-    return 'книг';
-  }
+  String _pluralBooks(int count) => pluralRu(count, 'книга', 'книги', 'книг');
 
   void _handleBooksDropped(WidgetRef ref, List<String> paths) {
     try {

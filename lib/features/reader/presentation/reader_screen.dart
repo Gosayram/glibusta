@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:glibusta/core/utils/format_utils.dart';
 import 'package:go_router/go_router.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1681,7 +1682,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         InfoSlotMode.wpm => '${readerState.wpm} сл/мин',
         InfoSlotMode.sessionTime => _ctrl.sessionTimeLabel,
         InfoSlotMode.streak =>
-          (stats?.currentStreak ?? 0) > 0 ? '${stats!.currentStreak} дней' : '',
+          (stats?.currentStreak ?? 0) > 0
+              ? '${stats!.currentStreak} ${pluralRu(stats.currentStreak, 'день', 'дня', 'дней')}'
+              : '',
         InfoSlotMode.todayTime =>
           (stats?.todayMinutes ?? 0) > 0 ? '${stats!.todayMinutes} мин' : '',
       };

@@ -380,7 +380,7 @@ class _PaceCard extends ConsumerWidget {
           tile(
             Icons.timeline,
             'Средняя сессия',
-            _formatMinutes(stats.avgSessionMinutes.round()),
+            stats.totalSessions == 0 ? '—' : _formatMinutes(stats.avgSessionMinutes.round()),
           ),
           if (sessionStart != null)
             tile(
@@ -450,7 +450,7 @@ class _LocalMilestonesCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Локальные достижения',
+          'Достижения',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.bold,
           ),

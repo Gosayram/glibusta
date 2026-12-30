@@ -1,5 +1,6 @@
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:glibusta/core/utils/format_utils.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -156,13 +157,5 @@ class SeriesDetailScreen extends ConsumerWidget {
     );
   }
 
-  String _bookCountText(int count) {
-    if (count % 10 == 1 && count % 100 != 11) {
-      return 'книга';
-    }
-    if (count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14)) {
-      return 'книги';
-    }
-    return 'книг';
-  }
+  String _bookCountText(int count) => pluralRu(count, 'книга', 'книги', 'книг');
 }
