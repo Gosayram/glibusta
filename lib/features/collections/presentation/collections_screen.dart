@@ -32,6 +32,7 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
         title: Text('Коллекции'),
       ),
       floatingActionButton: FloatingActionButton(
+        tooltip: 'Новая коллекция',
         onPressed: () => _showCreateDialog(),
         child: const Icon(Icons.add),
       ),

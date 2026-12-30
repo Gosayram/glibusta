@@ -1,49 +1,80 @@
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:glibusta/shared/models/book.dart';
+import 'package:glibusta/core/database/app_database.dart';
+import 'package:glibusta/features/library/presentation/library_screen.dart';
+import 'package:glibusta/features/settings/presentation/tag_management_screen.dart';
+import 'package:glibusta/shared/widgets/book_card.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  group('collection filter logic', () {
-    final allBooks = List.generate(
-      10,
-      (i) => Book(
-        id: '$i',
-        title: 'Book $i',
-        authorIds: const [],
-        genreIds: const [],
-        description: null,
-        coverUrl: null,
-        publishDate: null,
-        availableFormats: const [BookFormat.epub],
-        source: const BookSourceInfo(sourceId: 'test', sourceUrl: ''),
+  late AppDatabase db;
+
+  Future<void> open(WidgetTester tester, Widget screen) async {
+    SharedPreferences.setMockInitialValues({});
+    db = AppDatabase.forTesting(NativeDatabase.memory());
+    for (final id in ['1', '2', '3']) {
+      await db.bookDao.insertBook(SavedBooksCompanion.insert(id: id, title: 'Книга $id'));
+    }
+    await db.tagDao.insertTag(TagsCompanion.insert(id: 't', name: 'Отпуск'));
+    await db.tagDao.setBookTags('2', ['t']);
+    await db.collectionDao.insertCollection(CollectionsCompanion.insert(id: 'c', name: 'Любимое'));
+    await db.collectionDao.addBookToCollection('1', 'c');
+    await db.collectionDao.addBookToCollection('2', 'c');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(home: screen),
       ),
     );
+    await tester.pumpAndSettle();
+  }
 
-    test('collection filter returns only books in collection', () {
-      final collectionBookIds = {'1', '3', '5'};
-      final filtered = allBooks.where((b) => collectionBookIds.contains(b.id)).toList();
-      expect(filtered.length, 3);
-      expect(filtered.map((b) => b.id).toList(), ['1', '3', '5']);
-    });
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await db.close();
+  }
 
-    test('empty collection returns empty list', () {
-      final filtered = allBooks.where((b) => <String>{}.contains(b.id)).toList();
-      expect(filtered, isEmpty);
-    });
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
 
-    test('null collection returns all books', () {
-      // When collectionId is null, no filtering.
-      expect(allBooks.length, 10);
-    });
+  testWidgets('a tag and a collection filter the books and follow their changes', (tester) async {
+    List<String> shown() => [
+      for (final card in tester.widgetList<BookCard>(find.byType(BookCard))) card.book.title,
+    ]..sort();
 
-    test('pagination within filtered collection', () {
-      final collectionBookIds = {'1', '3', '5', '7', '9'};
-      final filtered = allBooks.where((b) => collectionBookIds.contains(b.id)).toList();
-      final page1 = filtered.skip(0).take(2).toList();
-      final page2 = filtered.skip(2).take(2).toList();
-      expect(page1.length, 2);
-      expect(page2.length, 2);
-      expect(page1.first.id, '1');
-      expect(page2.first.id, '5');
-    });
+    await open(tester, const LibraryScreen());
+    expect(shown(), ['Книга 1', 'Книга 2', 'Книга 3']);
+
+    await tap(tester, find.widgetWithText(FilterChip, 'Коллекция'));
+    await tap(tester, find.text('Любимое'));
+    expect(shown(), ['Книга 1', 'Книга 2']);
+
+    await tap(tester, find.widgetWithText(FilterChip, 'Тег'));
+    await tap(tester, find.widgetWithText(MenuItemButton, 'Отпуск'));
+    expect(shown(), ['Книга 2']);
+
+    await db.collectionDao.removeBookFromCollection('2', 'c');
+    await tester.pumpAndSettle();
+    expect(shown(), isEmpty);
+    await close(tester);
+  });
+
+  testWidgets('a tag keeps the new name when its colour changes too', (tester) async {
+    await open(tester, const TagManagementScreen());
+    await tap(tester, find.byTooltip('Переименовать тег'));
+    await tester.enterText(find.byType(TextField), 'Море');
+    await tap(tester, find.byTooltip('Зелёный'));
+    await tap(tester, find.text('Сохранить'));
+
+    final tag = (await db.tagDao.getAllTags()).single;
+    expect((tag.name, tag.color), ('Море', '#4CAF50'));
+    await close(tester);
   });
 }

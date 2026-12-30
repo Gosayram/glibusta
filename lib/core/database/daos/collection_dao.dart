@@ -43,6 +43,12 @@ class CollectionDao extends DatabaseAccessor<AppDatabase> with _$CollectionDaoMi
     });
   }
 
+  Stream<Set<String>> watchBookIds(String collectionId) =>
+      (select(bookCollections)..where((t) => t.collectionId.equals(collectionId)))
+          .map((row) => row.bookId)
+          .watch()
+          .map((ids) => ids.toSet());
+
   Future<List<BookCollection>> getBookCollectionsForBook(String bookId) async =>
       (select(bookCollections)..where((t) => t.bookId.equals(bookId))).get();
 

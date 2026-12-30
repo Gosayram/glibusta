@@ -90,7 +90,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String? _selectedCollectionId;
   String? _selectedCollectionName;
   String? _selectedFormat;
-  Set<String> _collectionBookIds = {};
+  String? _selectedTagId;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
   final Set<String> _selectedBookIds = {};
@@ -218,8 +218,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   /// Loaded books that pass the filters the database query does not apply.
   List<Book> get _visibleBooks {
     var books = _loadedBooks;
-    if (_selectedCollectionId != null) {
-      books = books.where((b) => _collectionBookIds.contains(b.id)).toList();
+    for (final ids in [
+      if (_selectedCollectionId case final id?) ref.read(collectionBookIdsProvider(id)).value,
+      if (_selectedTagId case final id?) ref.read(bookIdsWithTagProvider(id)).value,
+    ]) {
+      books = books.where((b) => ids?.contains(b.id) ?? false).toList();
     }
     if (_statusFilter != null) {
       books = books.where((b) => b.readingStatus == _statusFilter).toList();
@@ -229,6 +232,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   bool get _hasFilters =>
       _selectedCollectionId != null ||
+      _selectedTagId != null ||
       _statusFilter != null ||
       _selectedFormat != null ||
       _searchQuery.trim().isNotEmpty;
@@ -244,7 +248,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _clearFilters() => _reload(() {
     _selectedCollectionId = null;
     _selectedCollectionName = null;
-    _collectionBookIds = {};
+    _selectedTagId = null;
     _statusFilter = null;
     _selectedFormat = null;
     _isSearchOpen = false;
@@ -276,6 +280,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ..invalidate(pinnedBooksListProvider);
       unawaited(_refresh());
     });
+    // Keeps the books of the chosen filters at hand for [_visibleBooks].
+    if (_selectedCollectionId case final id?) ref.watch(collectionBookIdsProvider(id));
+    if (_selectedTagId case final id?) ref.watch(bookIdsWithTagProvider(id));
     final hasRunningTasks = ref.watch(
       backgroundTaskProvider.select(
         (tasks) => tasks.any((t) => t.status == BackgroundTaskStatus.running),
@@ -580,6 +587,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       (ReadingStatus.finished, 'Прочитано'),
     ];
     const formats = ['epub', 'fb2', 'pdf', 'mobi', 'txt', 'djvu', 'docx', 'cbz'];
+    final tags = ref.watch(allTagsProvider).value ?? const <Tag>[];
+    final selectedTag = tags.where((tag) => tag.id == _selectedTagId).firstOrNull;
 
     final chips = <Widget>[
       if (_hasFilters)
@@ -620,6 +629,25 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         selected: _selectedCollectionId != null,
         onSelected: (_) => _showCollectionFilterSheet(context, ref),
       ),
+      if (tags.isNotEmpty)
+        MenuAnchor(
+          builder: (_, menu, _) => FilterChip(
+            label: Text(selectedTag?.name ?? 'Тег'),
+            deleteIcon: const Icon(Icons.arrow_drop_down),
+            deleteButtonTooltipMessage: 'Выбрать тег',
+            onDeleted: () => menu.isOpen ? menu.close() : menu.open(),
+            selected: selectedTag != null,
+            onSelected: (_) => menu.isOpen ? menu.close() : menu.open(),
+          ),
+          menuChildren: [
+            for (final tag in [null, ...tags])
+              MenuItemButton(
+                leadingIcon: Icon(tag?.id == _selectedTagId ? Icons.check : null),
+                onPressed: () => _reload(() => _selectedTagId = tag?.id),
+                child: Text(tag?.name ?? 'Любой'),
+              ),
+          ],
+        ),
     ];
 
     return Align(
@@ -664,25 +692,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   void _exitSelectionMode() {
     setState(() => _selectedBookIds.clear());
-  }
-
-  Future<void> _selectCollection(String? collectionId, String? collectionName) async {
-    if (collectionId == null) {
-      _reload(() {
-        _selectedCollectionId = null;
-        _selectedCollectionName = null;
-        _collectionBookIds = {};
-      });
-      return;
-    }
-    final db = ref.read(databaseProvider);
-    final books = await db.collectionDao.getBooksInCollection(collectionId);
-    if (!mounted) return;
-    _reload(() {
-      _selectedCollectionId = collectionId;
-      _selectedCollectionName = collectionName;
-      _collectionBookIds = books.map((b) => b.id).toSet();
-    });
   }
 
   Future<void> _selectAllBooks() async {
@@ -1340,7 +1349,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         selectedCollectionId: _selectedCollectionId,
         onSelect: (id, name) {
           Navigator.pop(ctx);
-          unawaited(_selectCollection(id, name));
+          _reload(() {
+            _selectedCollectionId = id;
+            _selectedCollectionName = name;
+          });
         },
       ),
     );
@@ -1363,16 +1375,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _showEditMetadata(BuildContext context, WidgetRef ref, Book book) {
-    unawaited(
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        builder: (ctx) => EditMetadataSheet(book: book),
-      ).then((_) {
-        if (mounted) {
-          setState(() => _resetPagination());
-        }
-      }),
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => EditMetadataSheet(book: book),
     );
   }
 

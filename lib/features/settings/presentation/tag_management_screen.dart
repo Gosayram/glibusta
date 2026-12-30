@@ -95,6 +95,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
           title: const Text('Новый тег'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -144,6 +145,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
+          scrollable: true,
           title: const Text('Редактировать тег'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -165,13 +167,16 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
             FilledButton(
               onPressed: () {
-                final service = ref.read(tagServiceProvider);
-                if (nameController.text.trim().isNotEmpty) {
-                  unawaited(service.renameTag(tag.id, nameController.text.trim()));
-                }
-                if (selectedColor != tag.color) {
-                  unawaited(service.changeTagColor(tag.id, selectedColor));
-                }
+                final name = nameController.text.trim();
+                unawaited(
+                  ref
+                      .read(tagServiceProvider)
+                      .updateTag(
+                        tag.id,
+                        name: name.isEmpty ? tag.name : name,
+                        color: selectedColor,
+                      ),
+                );
                 Navigator.pop(ctx);
               },
               child: const Text('Сохранить'),
@@ -218,50 +223,64 @@ class _ColorPicker extends StatelessWidget {
   final String selectedColor;
   final ValueChanged<String> onColorSelected;
 
-  static const _colors = [
-    '#F44336',
-    '#E91E63',
-    '#9C27B0',
-    '#673AB7',
-    '#3F51B5',
-    '#2196F3',
-    '#03A9F4',
-    '#00BCD4',
-    '#009688',
-    '#4CAF50',
-    '#8BC34A',
-    '#CDDC39',
-    '#FFC107',
-    '#FF9800',
-    '#FF5722',
-    '#795548',
-  ];
+  static const _colors = {
+    '#F44336': 'Красный',
+    '#E91E63': 'Розовый',
+    '#9C27B0': 'Пурпурный',
+    '#673AB7': 'Фиолетовый',
+    '#3F51B5': 'Индиго',
+    '#2196F3': 'Синий',
+    '#03A9F4': 'Голубой',
+    '#00BCD4': 'Бирюзовый',
+    '#009688': 'Сине-зелёный',
+    '#4CAF50': 'Зелёный',
+    '#8BC34A': 'Салатовый',
+    '#CDDC39': 'Лаймовый',
+    '#FFC107': 'Янтарный',
+    '#FF9800': 'Оранжевый',
+    '#FF5722': 'Тёмно-оранжевый',
+    '#795548': 'Коричневый',
+  };
 
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: _colors.map((hex) {
-        final clean = hex.startsWith('#') ? hex.substring(1) : hex;
-        final color = Color(int.parse('FF$clean', radix: 16));
-        final isSelected = hex == selectedColor;
-        return GestureDetector(
-          onTap: () => onColorSelected(hex),
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: isSelected
-                  ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 3)
-                  : null,
+      children: [
+        for (final MapEntry(key: hex, value: name) in _colors.entries)
+          Semantics(
+            button: true,
+            selected: hex == selectedColor,
+            child: IconButton(
+              tooltip: name,
+              onPressed: () => onColorSelected(hex),
+              icon: _circle(context, Color(int.parse('FF${hex.substring(1)}', radix: 16)), hex),
             ),
-            child: isSelected ? const Icon(Icons.check, size: 16, color: Colors.white) : null,
           ),
-        );
-      }).toList(),
+      ],
+    );
+  }
+
+  Widget _circle(BuildContext context, Color color, String hex) {
+    final isSelected = hex == selectedColor;
+    return Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: isSelected
+            ? Border.all(color: Theme.of(context).colorScheme.onSurface, width: 3)
+            : null,
+      ),
+      child: isSelected
+          ? Icon(
+              Icons.check,
+              size: 16,
+              color: ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+                  ? Colors.white
+                  : Colors.black,
+            )
+          : null,
     );
   }
 }

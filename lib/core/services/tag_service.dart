@@ -20,29 +20,8 @@ class TagService {
 
   Future<void> deleteTag(String id) => _db.tagDao.deleteTag(id);
 
-  Future<void> renameTag(String id, String newName) async {
-    final existing = await _db.tagDao.getTagById(id);
-    if (existing == null) return;
-    await _db.tagDao.insertTag(
-      TagsCompanion(
-        id: Value(id),
-        name: Value(newName),
-        color: Value(existing.color),
-      ),
-    );
-  }
-
-  Future<void> changeTagColor(String id, String newColor) async {
-    final existing = await _db.tagDao.getTagById(id);
-    if (existing == null) return;
-    await _db.tagDao.insertTag(
-      TagsCompanion(
-        id: Value(id),
-        name: Value(existing.name),
-        color: Value(newColor),
-      ),
-    );
-  }
+  Future<void> updateTag(String id, {required String name, required String color}) =>
+      _db.tagDao.updateTag(id, name: name, color: color);
 
   Future<List<Tag>> getAllTags() => _db.tagDao.getAllTags();
 
@@ -59,8 +38,6 @@ class TagService {
 
   Future<void> removeBookFromTag(String bookId, String tagId) =>
       _db.tagDao.removeBookFromTag(bookId, tagId);
-
-  Future<List<String>> getBookIdsWithTag(String tagId) => _db.tagDao.getBookIdsWithTag(tagId);
 }
 
 final tagServiceProvider = Provider<TagService>((ref) {
@@ -72,3 +49,7 @@ final allTagsProvider = StreamProvider<List<Tag>>((ref) {
   final service = ref.watch(tagServiceProvider);
   return service.watchAllTags();
 });
+
+final bookIdsWithTagProvider = StreamProvider.autoDispose.family<Set<String>, String>(
+  (ref, tagId) => ref.watch(databaseProvider).tagDao.watchBookIdsWithTag(tagId),
+);

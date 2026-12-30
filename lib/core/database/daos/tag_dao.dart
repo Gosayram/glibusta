@@ -48,11 +48,16 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
     return query.watch().map((rows) => rows.map((row) => row.readTable(tags)).toList());
   }
 
-  Future<List<String>> getBookIdsWithTag(String tagId) async {
-    final query = select(bookTags)..where((bt) => bt.tagId.equals(tagId));
-    final results = await query.get();
-    return results.map((bt) => bt.bookId).toList();
-  }
+  Stream<Set<String>> watchBookIdsWithTag(String tagId) =>
+      (select(bookTags)..where((bt) => bt.tagId.equals(tagId)))
+          .map((bt) => bt.bookId)
+          .watch()
+          .map((ids) => ids.toSet());
+
+  Future<void> updateTag(String id, {required String name, required String color}) =>
+      (update(tags)..where((t) => t.id.equals(id))).write(
+        TagsCompanion(name: Value(name), color: Value(color)),
+      );
 
   Future<void> setBookTags(String bookId, List<String> tagIds) async {
     await transaction(() async {
