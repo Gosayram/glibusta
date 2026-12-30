@@ -417,171 +417,163 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
 
   Future<void> _addNote(BuildContext context) async {
     final textController = TextEditingController(text: _selectedText);
-    try {
-      final result = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Заметка'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_selectedText != null && _selectedText!.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _selectedText!,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              TextField(
-                controller: textController,
-                autofocus: true,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  hintText: 'Введите заметку...',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(textController.text),
-              child: const Text('Сохранить'),
-            ),
-          ],
-        ),
-      );
-
-      if (result != null && context.mounted) {
-        final db = ref.read(databaseProvider);
-        try {
-          await db
-              .into(db.notes)
-              .insert(
-                NotesCompanion.insert(
-                  id: '${widget.bookId}-${newMonotonicId()}',
-                  bookId: widget.bookId,
-                  chapterIndex: widget.chapterIndex,
-                  paragraphIndex: widget.paragraphIndex,
-                  content: result,
-                ),
-              );
-          if (context.mounted) {
-            unawaited(SmartDialog.showToast('Заметка сохранена'));
-          }
-        } on Object catch (e) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Ошибка: $e')),
-            );
-          }
-        }
-      }
-      if (mounted) widget.onDismiss();
-    } finally {
-      textController.dispose();
-    }
-  }
-
-  Future<void> _addQuote(BuildContext context) async {
-    if (_selectedText == null || _selectedText!.isEmpty) return;
-    final noteController = TextEditingController();
-    try {
-      final result = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Цитата'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Заметка'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_selectedText != null && _selectedText!.isNotEmpty)
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(8),
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(
-                      color: Theme.of(context).colorScheme.primary,
-                      width: 3,
-                    ),
-                  ),
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   _selectedText!,
                   style: Theme.of(
                     context,
-                  ).textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic),
+                  ).textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              TextField(
-                controller: noteController,
-                autofocus: true,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  hintText: 'Комментарий (необязательно)...',
-                ),
+            TextField(
+              controller: textController,
+              autofocus: true,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Введите заметку...',
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Отмена'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(noteController.text),
-              child: const Text('Сохранить'),
             ),
           ],
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(textController.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
 
-      if (result != null && context.mounted) {
-        final db = ref.read(databaseProvider);
-        try {
-          await db
-              .into(db.quotes)
-              .insert(
-                QuotesCompanion.insert(
-                  id: '${widget.bookId}-${newMonotonicId()}',
-                  bookId: widget.bookId,
-                  chapterIndex: widget.chapterIndex,
-                  paragraphIndex: widget.paragraphIndex,
-                  selectedText: _selectedText!,
-                  note: result.isNotEmpty ? Value(result) : const Value.absent(),
-                ),
-              );
-          if (context.mounted) {
-            unawaited(SmartDialog.showToast('Цитата сохранена'));
-          }
-        } on Object catch (e) {
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Ошибка: $e')),
+    if (result != null && context.mounted) {
+      final db = ref.read(databaseProvider);
+      try {
+        await db
+            .into(db.notes)
+            .insert(
+              NotesCompanion.insert(
+                id: '${widget.bookId}-${newMonotonicId()}',
+                bookId: widget.bookId,
+                chapterIndex: widget.chapterIndex,
+                paragraphIndex: widget.paragraphIndex,
+                content: result,
+              ),
             );
-          }
+        if (context.mounted) {
+          unawaited(SmartDialog.showToast('Заметка сохранена'));
+        }
+      } on Object catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Ошибка: $e')),
+          );
         }
       }
-      if (mounted) widget.onDismiss();
-    } finally {
-      noteController.dispose();
     }
+    if (mounted) widget.onDismiss();
+  }
+
+  Future<void> _addQuote(BuildContext context) async {
+    if (_selectedText == null || _selectedText!.isEmpty) return;
+    final noteController = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Цитата'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 3,
+                  ),
+                ),
+              ),
+              child: Text(
+                _selectedText!,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic),
+              ),
+            ),
+            TextField(
+              controller: noteController,
+              autofocus: true,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                hintText: 'Комментарий (необязательно)...',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(noteController.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != null && context.mounted) {
+      final db = ref.read(databaseProvider);
+      try {
+        await db
+            .into(db.quotes)
+            .insert(
+              QuotesCompanion.insert(
+                id: '${widget.bookId}-${newMonotonicId()}',
+                bookId: widget.bookId,
+                chapterIndex: widget.chapterIndex,
+                paragraphIndex: widget.paragraphIndex,
+                selectedText: _selectedText!,
+                note: result.isNotEmpty ? Value(result) : const Value.absent(),
+              ),
+            );
+        if (context.mounted) {
+          unawaited(SmartDialog.showToast('Цитата сохранена'));
+        }
+      } on Object catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Ошибка: $e')),
+          );
+        }
+      }
+    }
+    if (mounted) widget.onDismiss();
   }
 
   Future<void> _pickHighlightColor(BuildContext context) async {
@@ -753,98 +745,94 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
     var language = currentSource?.language ?? 'en';
     String? validationError;
 
-    try {
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Источник словаря'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Пустое поле использует встроенный Wiktionary. '
-                    'Запрос передаётся выбранному источнику только после подтверждения.',
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: templateController,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    decoration: InputDecoration(
-                      labelText: 'URL-шаблон',
-                      hintText: 'https://example.org/lookup/{word}?lang={lang}',
-                      errorText: validationError,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: language,
-                    decoration: const InputDecoration(labelText: 'Язык словаря'),
-                    items: [
-                      for (final item in DictionaryLookupSource.supportedLanguages.toList()..sort())
-                        DropdownMenuItem(value: item, child: Text(item.toUpperCase())),
-                    ],
-                    onChanged: (value) {
-                      if (value == null) return;
-                      setDialogState(() => language = value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Допускаются HTTPS и локальный HTTP (localhost, 127.0.0.1, ::1). '
-                    'Шаблон обязан содержать {word}; {lang} необязателен.',
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              if (currentSource != null)
-                TextButton(
-                  onPressed: () async {
-                    await sourceStore.clear();
-                    if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                  },
-                  child: const Text('Сбросить'),
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Источник словаря'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Пустое поле использует встроенный Wiktionary. '
+                  'Запрос передаётся выбранному источнику только после подтверждения.',
                 ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: templateController,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    labelText: 'URL-шаблон',
+                    hintText: 'https://example.org/lookup/{word}?lang={lang}',
+                    errorText: validationError,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: language,
+                  decoration: const InputDecoration(labelText: 'Язык словаря'),
+                  items: [
+                    for (final item in DictionaryLookupSource.supportedLanguages.toList()..sort())
+                      DropdownMenuItem(value: item, child: Text(item.toUpperCase())),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setDialogState(() => language = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Допускаются HTTPS и локальный HTTP (localhost, 127.0.0.1, ::1). '
+                  'Шаблон обязан содержать {word}; {lang} необязателен.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            if (currentSource != null)
               TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Отмена'),
-              ),
-              FilledButton(
                 onPressed: () async {
-                  final template = templateController.text.trim();
-                  if (template.isEmpty) {
-                    await sourceStore.clear();
-                    if (dialogContext.mounted) Navigator.of(dialogContext).pop();
-                    return;
-                  }
-
-                  final source = DictionaryLookupSource(
-                    template: template,
-                    language: language,
-                  );
-                  final error = source.validationError();
-                  if (error != null) {
-                    setDialogState(() => validationError = error);
-                    return;
-                  }
-
-                  await sourceStore.save(source);
+                  await sourceStore.clear();
                   if (dialogContext.mounted) Navigator.of(dialogContext).pop();
                 },
-                child: const Text('Сохранить'),
+                child: const Text('Сбросить'),
               ),
-            ],
-          ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final template = templateController.text.trim();
+                if (template.isEmpty) {
+                  await sourceStore.clear();
+                  if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                  return;
+                }
+
+                final source = DictionaryLookupSource(
+                  template: template,
+                  language: language,
+                );
+                final error = source.validationError();
+                if (error != null) {
+                  setDialogState(() => validationError = error);
+                  return;
+                }
+
+                await sourceStore.save(source);
+                if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Сохранить'),
+            ),
+          ],
         ),
-      );
-    } finally {
-      templateController.dispose();
-    }
+      ),
+    );
   }
 
   Future<void> _showDictionaryHistory(BuildContext context) async {

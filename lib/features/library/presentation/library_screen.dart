@@ -2197,7 +2197,6 @@ class _CollectionPickerSheetState extends ConsumerState<_CollectionPickerSheet> 
       ),
     );
 
-    controller.dispose();
     if (result != null && result.isNotEmpty && mounted) {
       final db = ref.read(databaseProvider);
       final id = const Uuid().v4();
