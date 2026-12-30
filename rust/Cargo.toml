@@ -33,7 +33,7 @@ sha2 = "0.10"
 smallvec = { version = "1", features = ["serde"] }
 unicode-segmentation = "1"
 unrar-ng = "0.7"
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 insta = "1"
