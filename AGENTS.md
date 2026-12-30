@@ -80,9 +80,10 @@ make rust-build-release  # Build with optimized release profile
 | `make pdfium`                  | Download + verify PDFium 152.0.7934.0 with Sigstore attestation |
 | `make build-android-aab`       | Signed AAB (Play Store)                                         |
 | `make build-android-apk-split` | Signed per-ABI APKs                                             |
-| `make build-macos`             | Signed macOS zip                                                |
-| `make clean-build`             | Full clean including `rust/target/`                             |
-| `make clean-all`               | Clean everything                                                |
+| `make build-macos`             | Signed macOS DMG                                                |
+| `make clean-intermediate`      | Remove `build/` and Android Rust output (runs after each build) |
+| `make clean-build`             | Full clean including `rust/target/`, keeps `dist/`              |
+| `make clean-all`               | Clean everything, `dist/` too                                   |
 | `make release`                 | Full pipeline: check → test → bump → build                      |
 
 ### Version
@@ -97,12 +98,15 @@ make rust-build-release  # Build with optimized release profile
 
 For Android builds the sequence is:
 
-1. `clean-build` (removes `build/`, `rust/target/`, `.dart_tool/`)
-2. `bump-build` + `rust-sync-version`
-3. `flutter build` → FRB compiles Rust automatically
-4. Copy artifacts → `dist/releases/`
+1. `clean-artifacts` + `bump-build` + `rust-sync-version`
+2. `rust-build-android` → `jniLibs/`
+3. `flutter build` → artifacts and symbols go to `dist/releases/`
+4. `clean-intermediate`, also when a step fails
 
-**Important**: `--obfuscate --split-debug-info` are set in Makefile. Debug symbols go to `build/symbols/`.
+There is no Docker build on purpose: Flutter ships no Android compiler for ARM Linux, so on
+Apple Silicon it would need x86 emulation and a second copy of the Android SDK.
+
+**Important**: `--obfuscate --split-debug-info` are set in Makefile. Debug symbols are archived next to the artifacts as `*-symbols.tar.gz`.
 
 ## Rust Release Profile
 

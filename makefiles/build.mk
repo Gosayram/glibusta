@@ -148,54 +148,30 @@ bump-build: require-python ## Bump build number only: 0.1.5+3 → 0.1.5+4
 	@$(MAKE) rust-sync-version
 
 .PHONY: subset-fonts
-subset-fonts: ## Subset font files to reduce APK size (Cyrillic + Latin + punctuation only)
+subset-fonts: ## Subset newly added fonts before committing them (Cyrillic + Latin + punctuation only)
 	@$(PRINT_STEP) "Subsetting fonts (fonttools)"
 	@$(PYTHON_TOOLS_VENV)/bin/python $(SCRIPTS_DIR)/subset_fonts.py
-
-.PHONY: restore-fonts
-restore-fonts: ## Restore original fonts from git
-	@$(PRINT_STEP) "Restoring original fonts"
-	@git checkout assets/fonts/
 
 .PHONY: clean-artifacts
 clean-artifacts: ## Remove generated release artifacts
 	@$(PRINT_STEP) "Cleaning release artifacts"
 	rm -rf "$(DIST_DIR)"
 
+.PHONY: clean-intermediate
+clean-intermediate: ## Remove what a release build leaves behind, keep dist/ and the desktop Rust library
+	@$(PRINT_STEP) "Removing intermediate build files"
+	rm -rf "$(BUILD_DIR)" android/.gradle android/build android/app/build
+	rm -rf .dart_tool/flutter_build .dart_tool/hooks_runner
+	rm -rf rust/target/aarch64-linux-android rust/target/armv7-linux-androideabi
+
 .PHONY: clean-build
-clean-build: ## Remove all build artifacts, caches and release artifacts for a fresh build
-	@$(PRINT_STEP) "Cleaning build artifacts and caches"
-	rm -rf "$(BUILD_DIR)"
-	rm -rf "$(DIST_DIR)"
-	rm -rf "$(MACOS_DMG_STAGING)"
-	rm -rf .dart_tool
-	rm -rf .flutter-plugins
-	rm -rf .flutter-plugins-dependencies
-	rm -rf .packages
-	rm -rf android/.gradle
-	rm -rf android/build
-	rm -rf android/app/build
-	rm -rf ios/Pods
-	rm -rf ios/.symlinks
-	rm -rf ios/Flutter/Flutter.framework
-	rm -rf ios/Flutter/Flutter.podspec
-	rm -rf ios/Flutter/Generated.xcconfig
-	rm -rf ios/Flutter/app.framework
-	rm -rf ios/Flutter/flutter_export_environment.sh
-	rm -rf ios/ServiceDefinitions.json
-	rm -rf ios/Runner.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
-	rm -rf macos/Pods
-	rm -rf macos/Flutter/ephemeral
-	rm -rf macos/Flutter/GeneratedPluginRegistrant.swift
-	rm -rf macos/Flutter/ephemeral/
-	rm -rf linux/flutter/ephemeral
-	rm -rf windows/flutter/ephemeral
-	rm -rf web/favicon.png
-	rm -rf rust/target
+clean-build: clean-intermediate ## Remove all build files and caches of the project, keep dist/
+	rm -rf rust/target coverage .dart_tool .flutter-plugins-dependencies
+	rm -rf macos/Pods macos/Flutter/ephemeral
 	$(FLUTTER) pub get
 
 .PHONY: clean-all
-clean-all: clean-build clean-artifacts ## Remove everything: build + artifacts + caches
+clean-all: clean-build clean-artifacts ## Remove everything: build files, caches and dist/
 	@$(PRINT_OK) "All cleaned"
 
 .PHONY: prepare-artifacts
@@ -210,68 +186,68 @@ android-available: ## Verify Android platform files exist
 macos-available: ## Verify macOS platform files exist
 	@test -d macos || { $(PRINT_ERROR) "macOS platform directory is missing"; exit 1; }
 
+# Runs the given steps, then removes the intermediate files, also when a step fails:
+# only dist/ stays on the disk.
+define RELEASE_BUILD
+	@status=0; \
+	for step in $(1); do $(MAKE) $$step || { status=$$?; break; }; done; \
+	$(MAKE) clean-intermediate || status=$$?; \
+	[ $$status -ne 0 ] || $(MAKE) artifacts; \
+	exit $$status
+endef
+
 .PHONY: build-android-apk
-build-android-apk: clean-build rust-build-android subset-fonts bump-build require-flutter android-available sign-android prepare-artifacts ## Build signed Android release APK
-	@$(PRINT_STEP) "Building signed Android APK $(APP_ARTIFACT_VERSION)"
-	$(FLUTTER_BUILD_APK)
-	@test -f "$(ANDROID_APK_SOURCE)" || { $(PRINT_ERROR) "APK not found: $(ANDROID_APK_SOURCE)"; exit 1; }
-	cp "$(ANDROID_APK_SOURCE)" "$(ANDROID_APK_ARTIFACT)"
-	$(ANDROID_16K_CHECK) --scan-page-size-assumptions rust/src "$(ANDROID_APK_ARTIFACT)"
-	@$(PRINT_OK) "APK: $(ANDROID_APK_ARTIFACT)"
-	@$(MAKE) restore-fonts
+build-android-apk: ## Build one signed APK for all processors
+	$(call RELEASE_BUILD,_release-prepare _android-prepare _android-apk)
 
 .PHONY: build-android-apk-split
-build-android-apk-split: clean-build rust-build-android subset-fonts bump-build require-flutter android-available sign-android macos-available prepare-artifacts ## Build split APKs + signed macOS DMG + checksums + release notes
-	@$(call REQUIRE_TOOL,hdiutil)
-	@$(call REQUIRE_TOOL,$(CODESIGN))
-	@$(PRINT_STEP) "Building split Android APKs $(APP_ARTIFACT_VERSION)"
-	$(FLUTTER_BUILD_APK_SPLIT) || true
-	@for abi in arm64-v8a armeabi-v7a; do \
-		src="$(ANDROID_APK_SPLIT_DIR)/app-$$abi-release.apk"; \
-		dst="$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-$$abi.apk"; \
-		if [ -f "$$src" ]; then cp "$$src" "$$dst"; fi; \
-	done
-	@[ -f "$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-arm64-v8a.apk" ] || { $(PRINT_ERROR) "No APKs produced"; exit 1; }
-	$(ANDROID_16K_CHECK) --scan-page-size-assumptions rust/src "$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-arm64-v8a.apk"
-	@$(PRINT_OK) "Split APKs done"
-	@$(PRINT_STEP) "Building macOS release $(APP_ARTIFACT_VERSION)"
-	$(FLUTTER_BUILD_MACOS)
-	@$(PRINT_STEP) "Signing macOS app with identity '$(MACOS_CODESIGN_IDENTITY)'"
-	$(CODESIGN) --force --deep --timestamp --options runtime \
-		--entitlements "$(MACOS_ENTITLEMENTS)" \
-		--sign "$(MACOS_CODESIGN_IDENTITY)" "$(MACOS_APP_SOURCE)"
-	@$(PRINT_STEP) "Verifying macOS app signature"
-	$(CODESIGN) --verify --deep --strict --verbose=2 "$(MACOS_APP_SOURCE)"
-	@$(PRINT_STEP) "Creating DMG with Applications symlink"
-	rm -rf "$(MACOS_DMG_STAGING)"
-	mkdir -p "$(MACOS_DMG_STAGING)"
-	cp -R "$(MACOS_APP_SOURCE)" "$(MACOS_DMG_STAGING)/"
-	ln -s /Applications "$(MACOS_DMG_STAGING)/Applications"
-	hdiutil create -volname "$(PROJECT_NAME)" \
-		-srcfolder "$(MACOS_DMG_STAGING)" \
-		-ov -format UDZO "$(MACOS_DMG_ARTIFACT)"
-	rm -rf "$(MACOS_DMG_STAGING)"
-	$(CODESIGN) --force --sign "$(MACOS_CODESIGN_IDENTITY)" "$(MACOS_DMG_ARTIFACT)"
-	@$(PRINT_OK) "macOS DMG: $(MACOS_DMG_ARTIFACT)"
-	$(MAKE) checksums
-	$(MAKE) release-notes
-	@$(MAKE) restore-fonts
-	@$(PRINT_OK) "All release artifacts in $(DIST_DIR)"
-	@ls -lh "$(DIST_DIR)"/ 2>/dev/null || true
+build-android-apk-split: ## Build signed APKs, one per processor (smaller)
+	$(call RELEASE_BUILD,_release-prepare _android-prepare _android-apk-split)
 
 .PHONY: build-android-aab
-build-android-aab: clean-build rust-build-android subset-fonts bump-build require-flutter android-available sign-android prepare-artifacts ## Build signed Android release App Bundle
-	@$(PRINT_STEP) "Building signed Android App Bundle $(APP_ARTIFACT_VERSION)"
-	$(FLUTTER_BUILD_AAB)
-	@test -f "$(ANDROID_AAB_SOURCE)" || { $(PRINT_ERROR) "AAB not found: $(ANDROID_AAB_SOURCE)"; exit 1; }
-	cp "$(ANDROID_AAB_SOURCE)" "$(ANDROID_AAB_ARTIFACT)"
-	$(ANDROID_16K_CHECK) --scan-page-size-assumptions rust/src "$(ANDROID_AAB_ARTIFACT)"
-	@$(PRINT_OK) "AAB: $(ANDROID_AAB_ARTIFACT)"
-	@$(MAKE) restore-fonts
+build-android-aab: ## Build signed Android release App Bundle
+	$(call RELEASE_BUILD,_release-prepare _android-prepare _android-aab)
 
 .PHONY: build-android
-build-android: build-android-apk build-android-apk-split build-android-aab ## Build all signed Android artifacts
-	@$(PRINT_OK) "Android artifacts completed"
+build-android: ## Build all signed Android artifacts
+	$(call RELEASE_BUILD,_release-prepare _android-prepare _android-apk _android-apk-split _android-aab)
+
+.PHONY: _release-prepare
+_release-prepare: require-flutter clean-artifacts prepare-artifacts bump-build
+
+.PHONY: _android-prepare
+_android-prepare: android-available sign-android rust-build-android
+
+# Without the symbols a crash report of an obfuscated build cannot be read.
+.PHONY: _android-symbols
+_android-symbols:
+	tar -czf "$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-android-symbols.tar.gz" -C "$(DEBUG_INFO_ANDROID)" .
+
+.PHONY: _android-apk
+_android-apk:
+	@$(PRINT_STEP) "Building signed Android APK $(APP_ARTIFACT_VERSION)"
+	$(FLUTTER_BUILD_APK)
+	cp "$(ANDROID_APK_SOURCE)" "$(ANDROID_APK_ARTIFACT)"
+	$(ANDROID_16K_CHECK) --scan-page-size-assumptions rust/src "$(ANDROID_APK_ARTIFACT)"
+	@$(MAKE) _android-symbols
+
+.PHONY: _android-apk-split
+_android-apk-split:
+	@$(PRINT_STEP) "Building split Android APKs $(APP_ARTIFACT_VERSION)"
+	$(FLUTTER_BUILD_APK_SPLIT)
+	@set -e; for abi in arm64-v8a armeabi-v7a; do \
+		cp "$(ANDROID_APK_SPLIT_DIR)/app-$$abi-release.apk" "$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-$$abi.apk"; \
+	done
+	$(ANDROID_16K_CHECK) --scan-page-size-assumptions rust/src "$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-arm64-v8a.apk"
+	@$(MAKE) _android-symbols
+
+.PHONY: _android-aab
+_android-aab:
+	@$(PRINT_STEP) "Building signed Android App Bundle $(APP_ARTIFACT_VERSION)"
+	$(FLUTTER_BUILD_AAB)
+	cp "$(ANDROID_AAB_SOURCE)" "$(ANDROID_AAB_ARTIFACT)"
+	$(ANDROID_16K_CHECK) --scan-page-size-assumptions rust/src "$(ANDROID_AAB_ARTIFACT)"
+	@$(MAKE) _android-symbols
 
 .PHONY: sign-macos
 sign-macos: macos-available ## Sign macOS app bundle with MACOS_CODESIGN_IDENTITY + entitlements
@@ -296,7 +272,11 @@ verify-macos: macos-available ## Verify macOS app signature
 	@$(PRINT_OK) "macOS signature verified"
 
 .PHONY: build-macos
-build-macos: clean-build subset-fonts bump-build require-flutter macos-available prepare-artifacts ## Build signed macOS DMG
+build-macos: ## Build signed macOS DMG
+	$(call RELEASE_BUILD,_release-prepare _macos-dmg checksums release-notes)
+
+.PHONY: _macos-dmg
+_macos-dmg: macos-available
 	@$(call REQUIRE_TOOL,hdiutil)
 	@$(PRINT_STEP) "Building macOS release $(APP_ARTIFACT_VERSION)"
 	$(FLUTTER_BUILD_MACOS)
@@ -310,12 +290,8 @@ build-macos: clean-build subset-fonts bump-build require-flutter macos-available
 	hdiutil create -volname "$(PROJECT_NAME)" \
 		-srcfolder "$(MACOS_DMG_STAGING)" \
 		-ov -format UDZO "$(MACOS_DMG_ARTIFACT)"
-	rm -rf "$(MACOS_DMG_STAGING)"
 	$(CODESIGN) --force --sign "$(MACOS_CODESIGN_IDENTITY)" "$(MACOS_DMG_ARTIFACT)"
-	@$(PRINT_OK) "macOS DMG: $(MACOS_DMG_ARTIFACT)"
-	$(MAKE) checksums
-	$(MAKE) release-notes
-	@$(MAKE) restore-fonts
+	tar -czf "$(DIST_DIR)/$(APP_NAME)-$(APP_ARTIFACT_VERSION)-macos-symbols.tar.gz" -C "$(DEBUG_INFO_MACOS)" .
 
 .PHONY: checksums
 checksums: ## Generate per-file .sha256/.sha384/.sha512 + unified checksums.txt for all dist/releases artifacts
@@ -345,11 +321,11 @@ release-notes: ## Generate RELEASE_NOTES from git log between version changes in
 	@$(PRINT_OK) "Release notes: $(DIST_DIR)/RELEASE_NOTES_$(APP_ARTIFACT_VERSION).md"
 
 .PHONY: build-all
-build-all: build-android-apk-split build-android-aab ## Build all release artifacts (split APKs + AAB + macOS DMG + checksums + notes)
-	@$(PRINT_OK) "Release artifacts are in $(DIST_DIR)"
+build-all: ## Build all release artifacts (split APKs + AAB + macOS DMG + checksums + notes)
+	$(call RELEASE_BUILD,_release-prepare _android-prepare _android-apk-split _android-aab _macos-dmg checksums release-notes)
 
 .PHONY: release
-release: check test bump build-all artifacts ## Full release pipeline: lint + test + bump + build all artifacts
+release: check test bump build-all ## Full release pipeline: lint + test + bump + build all artifacts
 	@$(PRINT_HEADER) "Release $(APP_ARTIFACT_VERSION) ready"
 	@$(PRINT_OK) "Artifacts in $(DIST_DIR)"
 

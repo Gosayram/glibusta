@@ -2,7 +2,7 @@
 """Subset app fonts to Cyrillic + Latin + common punctuation.
 
 In-place subsetting of assets/fonts/*.ttf using fonttools pyftsubset.
-Run during release builds to reduce APK size by ~65%.
+Run once for a newly added font and commit the result: the APK gets ~65% smaller fonts.
 
 Restore originals: git checkout assets/fonts/
 """

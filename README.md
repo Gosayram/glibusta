@@ -142,14 +142,15 @@ and `flutter test`.
 ## Build Artifacts
 
 Release artifacts are copied into `dist/releases/` with names based on the version in
-`pubspec.yaml`.
+`pubspec.yaml`. Each build replaces the previous artifacts and then removes its intermediate
+files, also when it fails. `*-symbols.tar.gz` is needed to read crash reports of that build.
 
 | Command                        | Output                                                |
 | ------------------------------ | ----------------------------------------------------- |
-| `make build-android-apk-split` | Per-ABI APKs (arm64, armv7, x86_64, universal)        |
+| `make build-android-apk-split` | Per-ABI APKs (arm64, armv7)                           |
 | `make build-android-apk`       | Universal APK                                         |
 | `make build-android-aab`       | Android App Bundle                                    |
-| `make build-macos`             | macOS release zip                                     |
+| `make build-macos`             | macOS release DMG                                     |
 | `make build-all`               | All platform artifacts                                |
 | `make release`                 | Full pipeline: lint → test → bump → build → artifacts |
 
