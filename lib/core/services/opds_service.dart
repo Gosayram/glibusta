@@ -214,6 +214,8 @@ const _postMarker = '#post:';
 /// `?book_id=&format=fb2`: the catalogue has lost the number of the book.
 final _emptyId = RegExp(r'[?&][^=&]*id=(&|$)', caseSensitive: false);
 
+final _downloadCount = RegExp(r'\s+[-–—]\s+\d+\s+(скачивани\S*|downloads?)$', caseSensitive: false);
+
 /// Null for a book that has only broken links.
 OpdsEntry? _parseEntry(XmlElement entry, String feedUrl) {
   String? cover;
@@ -263,7 +265,8 @@ OpdsEntry? _parseEntry(XmlElement entry, String feedUrl) {
   final year = RegExp(r'\b\d{4}\b').stringMatch(named('issued') ?? '');
 
   return OpdsEntry(
-    title: text(entry, 'title') ?? 'Без названия',
+    // Some catalogues add their download count to the title.
+    title: text(entry, 'title')?.replaceFirst(_downloadCount, '') ?? 'Без названия',
     author: text(entry.getElement('author'), 'name'),
     coverUrl: thumbnail ?? cover,
     sectionUrl: downloads.isEmpty ? sectionUrl : null,
