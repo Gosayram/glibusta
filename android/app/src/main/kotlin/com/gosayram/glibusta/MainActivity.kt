@@ -46,6 +46,13 @@ class MainActivity : FlutterFragmentActivity() {
             pendingPermResult = null
         }
 
+    /** The settings screen returns no answer of its own: the permission is read again. */
+    private val storageSettingsLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            pendingPermResult?.success(hasStoragePermission())
+            pendingPermResult = null
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A recreated activity, or one from the recents, has the old intent again.
@@ -136,17 +143,20 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(true)
                 } else {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        if (pendingPermResult != null) {
+                            result.error("PERMISSION_REQUEST_IN_PROGRESS", "A permission request is already open", null)
+                            return
+                        }
                         try {
                             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
                             intent.data = Uri.parse("package:$packageName")
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(intent)
+                            storageSettingsLauncher.launch(intent)
                         } catch (e: Exception) {
-                            val intent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(intent)
+                            storageSettingsLauncher.launch(
+                                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+                            )
                         }
-                        result.success(false)
+                        pendingPermResult = result
                     } else {
                         requestRuntimePermission(android.Manifest.permission.READ_EXTERNAL_STORAGE, result)
                     }

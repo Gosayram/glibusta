@@ -1041,7 +1041,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     try {
       if (!await StorageBridgeImpl().requestFolderAccess()) {
         // Without it a folder looks empty.
-        unawaited(SmartDialog.showToast('Разрешите доступ к файлам и выберите папку ещё раз'));
+        unawaited(SmartDialog.showToast('Без доступа к файлам папку не прочитать'));
         return;
       }
       final picker = BookFilePicker();

@@ -20,7 +20,7 @@ class StorageBridgeImpl {
   }
 
   /// Whether folders of the user can be read. Asks for it when they cannot; since
-  /// Android 11 that opens the system settings, so the answer is no until then.
+  /// Android 11 that opens the system settings and waits for the return from them.
   Future<bool> requestFolderAccess() async {
     if (!Platform.isAndroid) return true;
     if (await _channel.invokeMethod<bool>('checkStoragePermission') ?? false) return true;
