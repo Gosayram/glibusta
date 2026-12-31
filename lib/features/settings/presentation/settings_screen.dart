@@ -15,6 +15,7 @@ import '../../../core/config/app_settings.dart';
 import '../../../core/connectivity/offline_mode.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/platform/app_platform.dart';
 import '../../../core/platform/file_picker_service.dart';
 import '../../../core/services/backup_service.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -228,22 +229,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _showShortcuts(BuildContext context) {
+    final modifier = hasNativeMenuBar ? '⌘' : 'Ctrl';
     showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: const Text('Горячие клавиши'),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _ShortcutRow(shortcut: '⌘ + K', action: 'Все команды'),
-            _ShortcutRow(shortcut: '⌘ + F', action: 'Поиск'),
-            _ShortcutRow(shortcut: '⌘ + L', action: 'Из книги в библиотеку'),
-            _ShortcutRow(shortcut: '⌘ + ,', action: 'Оформление книги'),
-            _ShortcutRow(shortcut: '→', action: 'Следующая страница'),
-            _ShortcutRow(shortcut: '←', action: 'Предыдущая страница'),
-            _ShortcutRow(shortcut: '+', action: 'Увеличить шрифт'),
-            _ShortcutRow(shortcut: '-', action: 'Уменьшить шрифт'),
+            _ShortcutRow(shortcut: '$modifier + K', action: 'Все команды'),
+            _ShortcutRow(shortcut: '$modifier + F', action: 'Поиск'),
+            _ShortcutRow(shortcut: '$modifier + L', action: 'Из книги в библиотеку'),
+            _ShortcutRow(shortcut: '$modifier + ,', action: 'Оформление книги'),
+            const _ShortcutRow(shortcut: '→', action: 'Следующая страница'),
+            const _ShortcutRow(shortcut: '←', action: 'Предыдущая страница'),
+            const _ShortcutRow(shortcut: '+', action: 'Увеличить шрифт'),
+            const _ShortcutRow(shortcut: '-', action: 'Уменьшить шрифт'),
           ],
         ),
         actions: [
