@@ -19,6 +19,38 @@ void main() {
       );
     });
 
+    test('books of every kind of list have their authors', () {
+      Map<String, String> books(String html) => {
+        for (final book in FlibustaHtmlSource.parseBookItems(parse('<div id="main">$html</div>')))
+          book.name: book.authors.map((author) => author.name).join(', '),
+      };
+
+      expect(
+        books(
+          '<div class="g-sf"><a href="/b/1">Новая</a> <a href="/b/1/fb2">(fb2)</a> -'
+          ' <a href="/a/1">Анна</a>, <a href="/a/2">Борис</a><br></div> '
+          '<div class="g-sf"><a href="/b/2">Другая</a> - <a href="/a/3">Вера</a></div>',
+        ),
+        {'Новая': 'Анна, Борис', 'Другая': 'Вера'},
+      );
+      expect(
+        books(
+          '<ul><li><a href="/a/1">Анна</a> - <a href="/b/1">Частая</a> '
+          '<li><a href="/a/2">Борис</a> - <a href="/b/2">Вторая</a></ul>',
+        ),
+        {'Частая': 'Анна', 'Вторая': 'Борис'},
+      );
+      expect(
+        books(
+          '<ol><h5><a href="/a/1">Анна</a></h5><a href="/b/1">Раз</a><br><a href="/b/2">Два</a><br> '
+          '<h5><a href="/a/2">Борис</a></h5><a href="/b/3">Три</a><br></ol>',
+        ),
+        {'Раз': 'Анна', 'Два': 'Анна', 'Три': 'Борис'},
+      );
+      expect(books('<a href="/b/1">Без автора</a>'), {'Без автора': ''});
+      expect(books('<a href="/b/1">Привітайте своїх</a>'), isEmpty);
+    });
+
     test('authors of found books are not found authors', () {
       final source = FlibustaHtmlSource(
         HttpClient(Dio(BaseOptions(baseUrl: 'https://lib.example'))),

@@ -140,7 +140,6 @@ class _AuthorDetailContentState extends State<_AuthorDetailContent> {
             itemBuilder: (context, index) {
               final book = detail.books[index];
               return ListTile(
-                leading: CircleAvatar(child: Text('${index + 1}')),
                 title: Text(book.name, maxLines: 2, overflow: TextOverflow.ellipsis),
                 onTap: () => context.push('/book/${book.id}', extra: book.name),
               );
@@ -366,7 +365,7 @@ class _AuthorBookTile extends StatelessWidget {
       subtitle: _buildSubtitle(theme),
       trailing: _buildRatingBadge(theme),
       onTap: () => context.push('/book/${book.id}', extra: book.name),
-    ).animate().authorListItemFadeIn(delay: (index * 30).ms);
+    ).animate().authorListItemFadeIn();
   }
 
   Widget? _buildSubtitle(ThemeData theme) {

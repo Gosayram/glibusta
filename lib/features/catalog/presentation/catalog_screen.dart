@@ -60,25 +60,7 @@ Future<List<Book>> popularBooks(Ref ref) async {
     final result = await apiClient.getPopularBooks();
     final rawBase = apiClient.dio.options.baseUrl;
     final base = rawBase.endsWith('/') ? rawBase.substring(0, rawBase.length - 1) : rawBase;
-    final books = result.books
-        .map(
-          (item) => Book(
-            id: item.id,
-            title: item.name,
-            authorIds: item.authors.map((a) => a.id).toList(),
-            authorNames: item.authors.map((a) => a.name).toList(),
-            genreIds: const [],
-            description: null,
-            coverUrl: null,
-            publishDate: null,
-            availableFormats: const [],
-            source: BookSourceInfo(
-              sourceId: 'flibusta-api',
-              sourceUrl: '$base/b/${item.id}',
-            ),
-          ),
-        )
-        .toList();
+    final books = [for (final item in result.books) item.toBook(sourceUrl: '$base/b/${item.id}')];
     _booksCache['popular'] = CacheEntry(books);
     return books;
   } on Object catch (e) {
@@ -98,13 +80,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   Future<Map<String, bool>>? _downloadStatusFuture;
   List<Book> _lastBooks = const [];
   String? _lastLoggedError;
-  final _searchBarFocus = FocusNode(canRequestFocus: false);
-
-  @override
-  void dispose() {
-    _searchBarFocus.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +106,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   child: Icon(Icons.search),
                 ),
                 // The field itself lives on the search screen.
-                focusNode: _searchBarFocus,
+                readOnly: true,
                 onTap: () => context.go('/search'),
               ),
             ),

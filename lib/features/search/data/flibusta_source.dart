@@ -132,20 +132,7 @@ class FlibustaHtmlSource extends BookSource {
       }
     }
 
-    final books = <SearchBookItem>[];
-    final seen = <String>{};
-    final main = doc.querySelector('#main') ?? doc;
-
-    for (final a in main.querySelectorAll('a[href^="/b/"]')) {
-      final href = a.attributes['href'] ?? '';
-      final id = _extractId(href, '/b/');
-      final bookName = a.text.trim();
-      if (id != null && bookName.isNotEmpty && seen.add(id)) {
-        books.add(SearchBookItem(id: id, name: bookName));
-      }
-    }
-
-    return GenreBooksResponse(id: genreId, name: name, books: books);
+    return GenreBooksResponse(id: genreId, name: name, books: parseBookItems(doc));
   }
 
   // ── Popular Books ─────────────────────────────────────────────────────────
@@ -153,20 +140,7 @@ class FlibustaHtmlSource extends BookSource {
   Future<OpdsBooksResponse> getPopularBooks({CancelToken? cancelToken}) async {
     final html = await client.getWithMirror('stat/b', cancelToken: cancelToken);
     final doc = parse(html);
-    final books = <SearchBookItem>[];
-    final seen = <String>{};
-    final main = doc.querySelector('#main') ?? doc;
-
-    for (final a in main.querySelectorAll('a[href^="/b/"]')) {
-      final href = a.attributes['href'] ?? '';
-      final id = _extractId(href, '/b/');
-      final name = a.text.trim();
-      if (id != null && name.isNotEmpty && seen.add(id)) {
-        books.add(SearchBookItem(id: id, name: name));
-      }
-    }
-
-    return OpdsBooksResponse(books: books);
+    return OpdsBooksResponse(books: parseBookItems(doc));
   }
 
   // ── Recent Books ──────────────────────────────────────────────────────────
@@ -184,22 +158,51 @@ class FlibustaHtmlSource extends BookSource {
     return _parseRecentBooksResponse(html);
   }
 
-  RecentBooksResponse _parseRecentBooksResponse(String html) {
-    final doc = parse(html);
+  RecentBooksResponse _parseRecentBooksResponse(String html) =>
+      RecentBooksResponse(books: parseBookItems(parse(html)));
+
+  // ── Lists of books ────────────────────────────────────────────────────────
+
+  /// The app is for Russian and English books; these letters are in neither. The
+  /// letter і is left out: books in the old Russian spelling have it.
+  static final _otherLanguage = RegExp('[їєґў]', caseSensitive: false);
+
+  @visibleForTesting
+  static List<SearchBookItem> parseBookItems(Document doc) {
     final books = <SearchBookItem>[];
     final seen = <String>{};
-    final main = doc.querySelector('#main') ?? doc;
+    final main = doc.querySelector('#main') ?? doc.documentElement;
 
-    for (final a in main.querySelectorAll('a[href^="/b/"]')) {
-      final href = a.attributes['href'] ?? '';
-      final id = _extractId(href, '/b/');
+    for (final a in main?.querySelectorAll('a[href^="/b/"]') ?? const <Element>[]) {
+      final id = _extractId(a.attributes['href'] ?? '', '/b/');
       final name = a.text.trim();
+      if (_otherLanguage.hasMatch(name)) continue;
       if (id != null && name.isNotEmpty && seen.add(id)) {
-        books.add(SearchBookItem(id: id, name: name));
+        books.add(SearchBookItem(id: id, name: name, authors: _authorsOf(a)));
       }
     }
+    return books;
+  }
 
-    return RecentBooksResponse(books: books);
+  /// The authors stand in the row of the book ("new", "popular") or in the heading
+  /// above the books of one author (a genre).
+  static List<SearchAuthorItem> _authorsOf(Element bookLink) {
+    final row = bookLink.parent;
+    Element? place;
+    if (row != null && (row.localName == 'li' || row.className.startsWith('g-'))) {
+      place = row;
+    } else {
+      place = bookLink.previousElementSibling;
+      while (place != null && place.localName != 'h5') {
+        place = place.previousElementSibling;
+      }
+    }
+    return [
+      for (final a in place?.querySelectorAll('a[href^="/a/"]') ?? const <Element>[])
+        if (_extractId(a.attributes['href'] ?? '', '/a/') case final id?)
+          if (a.text.trim() case final name when name.isNotEmpty)
+            SearchAuthorItem(id: id, name: name),
+    ];
   }
 
   // ── Author Detail ─────────────────────────────────────────────────────────
@@ -720,7 +723,7 @@ class FlibustaHtmlSource extends BookSource {
 
   // ── Common Helpers ────────────────────────────────────────────────────────
 
-  String? _extractId(String href, String prefix) {
+  static String? _extractId(String href, String prefix) {
     if (!href.startsWith(prefix)) return null;
     final remainder = href.substring(prefix.length);
     final match = RegExp(r'^(\d+)').firstMatch(remainder);

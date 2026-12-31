@@ -7,6 +7,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/app_animations.dart';
 import '../../../shared/widgets/book_card_skeleton.dart';
+import '../../../shared/widgets/book_list_item.dart';
 import '../../search/data/flibusta_models.dart';
 import '../data/genre_providers.dart';
 
@@ -58,22 +59,15 @@ class GenreBooksScreen extends ConsumerWidget {
                 ),
               ),
               Expanded(
-                child: ListView.separated(
+                child: ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   itemCount: response.books.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 4),
                   itemBuilder: (context, index) {
                     final book = response.books[index];
-                    return ListTile(
-                      leading: CircleAvatar(child: Text('${index + 1}')),
-                      title: Text(
-                        book.name,
-                        style: const TextStyle(fontSize: 14),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    return BookListItem(
+                      book: book.toBook(),
                       onTap: () => context.push('/book/${book.id}', extra: book.name),
-                    ).animate().bookCardTransition(delay: (index * 40).ms);
+                    ).animate().bookCardTransition();
                   },
                 ),
               ),

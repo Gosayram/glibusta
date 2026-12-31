@@ -1,3 +1,5 @@
+import '../../../shared/models/book.dart';
+
 // ── Response models ───────────────────────────────────────────────────────────
 
 class SearchAuthorItem {
@@ -13,6 +15,19 @@ class SearchBookItem {
   final List<SearchAuthorItem> authors;
 
   const SearchBookItem({required this.id, required this.name, this.authors = const []});
+
+  Book toBook({String sourceUrl = ''}) => Book(
+    id: id,
+    title: name,
+    authorIds: [for (final author in authors) author.id],
+    authorNames: [for (final author in authors) author.name],
+    genreIds: const [],
+    description: null,
+    coverUrl: null,
+    publishDate: null,
+    availableFormats: const [],
+    source: BookSourceInfo(sourceId: 'flibusta-api', sourceUrl: sourceUrl),
+  );
 }
 
 class SearchGenreItem {
