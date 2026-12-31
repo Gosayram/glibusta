@@ -93,14 +93,9 @@ void main() {
       expect(stored.existsSync(), isTrue);
       final book = (await db.bookDao.getBookById(id))!;
       expect(book.readingStatus, 'finished');
-      expect(
-        (book.title, book.authorIds, book.description),
-        (
-          'Моё название',
-          ['author_mine'],
-          'Моё описание',
-        ),
-      );
+      expect(book.title, 'Моё название');
+      expect(book.authorIds, ['author_mine']);
+      expect(book.description, 'Моё описание');
       expect(book.userForcedEncoding, 'windows-1251');
     });
 
