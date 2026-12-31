@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/app_file_storage.dart';
 import '../../../core/services/smart_cleanup_service.dart';
 import '../../../core/storage/storage_info_model.dart';
@@ -74,35 +75,35 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
                   icon: Icons.cleaning_services,
                   title: l10n.storageCleanTemp,
                   subtitle: l10n.storageCleanTempSub,
-                  onTap: _cleanTemp,
+                  onTap: () => _run(_cleanTemp),
                   enabled: !_isCleaning,
                 ),
                 _ActionTile(
                   icon: Icons.delete_sweep,
                   title: l10n.storageCleanCache,
                   subtitle: l10n.storageCleanCacheSub,
-                  onTap: _cleanCache,
+                  onTap: () => _run(_cleanCache),
                   enabled: !_isCleaning,
                 ),
                 _ActionTile(
                   icon: Icons.find_in_page,
                   title: l10n.storageFindOrphans,
                   subtitle: l10n.storageFindOrphansSub,
-                  onTap: _findOrphans,
+                  onTap: () => _run(_findOrphans),
                   enabled: !_isCleaning,
                 ),
                 _ActionTile(
                   icon: Icons.fitness_center,
                   title: l10n.storageFindHeavy,
                   subtitle: l10n.storageFindHeavySub,
-                  onTap: _findHeavyBooks,
+                  onTap: () => _run(_findHeavyBooks),
                   enabled: !_isCleaning,
                 ),
                 _ActionTile(
                   icon: Icons.image_not_supported,
                   title: l10n.storageCleanCatalogCovers,
                   subtitle: l10n.storageCleanCatalogCoversSub,
-                  onTap: _cleanCatalogCovers,
+                  onTap: () => _run(_cleanCatalogCovers),
                   enabled: !_isCleaning,
                 ),
               ],
@@ -137,127 +138,114 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
     }
   }
 
-  Future<void> _cleanTemp() async {
+  Future<void> _run(Future<void> Function() action) async {
     setState(() => _isCleaning = true);
     try {
-      final cleanup = ref.read(smartCleanupServiceProvider);
-      final (count, bytes) = await cleanup.cleanupTempFiles();
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      unawaited(SmartDialog.showToast(l10n.storageTempCleaned(count, formatBytes(bytes))));
-      ref.invalidate(storageInfoProvider);
+      await action();
+    } on Object catch (e) {
+      AppLogger().warning('Storage action failed: $e', name: 'Storage', error: e);
+      unawaited(SmartDialog.showToast('Не получилось: $e'));
     } finally {
       if (mounted) setState(() => _isCleaning = false);
     }
+  }
+
+  Future<void> _cleanTemp() async {
+    final cleanup = ref.read(smartCleanupServiceProvider);
+    final (count, bytes) = await cleanup.cleanupTempFiles();
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    unawaited(SmartDialog.showToast(l10n.storageTempCleaned(count, formatBytes(bytes))));
+    ref.invalidate(storageInfoProvider);
   }
 
   Future<void> _cleanCache() async {
-    setState(() => _isCleaning = true);
-    try {
-      final storage = AppFileStorageImpl();
-      final cacheDir = (await storage.cacheDir()).path;
-      final cleanup = ref.read(smartCleanupServiceProvider);
-      final count = await cleanup.cleanupCacheFiles(cacheDir);
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      unawaited(SmartDialog.showToast(l10n.storageCacheCleaned(count)));
-      ref.invalidate(storageInfoProvider);
-    } finally {
-      if (mounted) setState(() => _isCleaning = false);
-    }
+    final storage = AppFileStorageImpl();
+    final cacheDir = (await storage.cacheDir()).path;
+    final cleanup = ref.read(smartCleanupServiceProvider);
+    final count = await cleanup.cleanupCacheFiles(cacheDir);
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    unawaited(SmartDialog.showToast(l10n.storageCacheCleaned(count)));
+    ref.invalidate(storageInfoProvider);
   }
 
   Future<void> _findOrphans() async {
-    setState(() => _isCleaning = true);
-    try {
-      final storage = AppFileStorageImpl();
-      final booksDir = (await storage.booksDir()).path;
-      final cleanup = ref.read(smartCleanupServiceProvider);
-      final orphans = await cleanup.findOrphanFiles(booksDir);
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      if (orphans.isEmpty) {
-        unawaited(SmartDialog.showToast(l10n.storageNoOrphans));
-      } else {
-        await showDialog<void>(
-          context: context,
-          builder: (BuildContext ctx) => AlertDialog(
-            title: Text('Лишние файлы (${orphans.length})'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: orphans.length,
-                itemBuilder: (_, int i) => ListTile(
-                  dense: true,
-                  title: Text(
-                    orphans[i].split('/').last,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(orphans[i], maxLines: 1, overflow: TextOverflow.ellipsis),
+    final storage = AppFileStorageImpl();
+    final booksDir = (await storage.booksDir()).path;
+    final cleanup = ref.read(smartCleanupServiceProvider);
+    final orphans = await cleanup.findOrphanFiles(booksDir);
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    if (orphans.isEmpty) {
+      unawaited(SmartDialog.showToast(l10n.storageNoOrphans));
+    } else {
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text('Лишние файлы (${orphans.length})'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: orphans.length,
+              itemBuilder: (_, int i) => ListTile(
+                dense: true,
+                title: Text(
+                  orphans[i].split('/').last,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
+                subtitle: Text(orphans[i], maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
-            ],
           ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isCleaning = false);
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
+          ],
+        ),
+      );
     }
   }
 
   Future<void> _findHeavyBooks() async {
-    setState(() => _isCleaning = true);
-    try {
-      final cleanup = ref.read(smartCleanupServiceProvider);
-      final heavy = await cleanup.findHeavyBooks();
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      if (heavy.isEmpty) {
-        unawaited(SmartDialog.showToast(l10n.storageNoHeavy));
-      } else {
-        await showDialog<void>(
-          context: context,
-          builder: (BuildContext ctx) => AlertDialog(
-            title: Text('Тяжёлые книги (${heavy.length})'),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: heavy.length,
-                itemBuilder: (_, int i) => ListTile(
-                  dense: true,
-                  title: Text(heavy[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(heavy[i].sizeHuman),
-                ),
+    final cleanup = ref.read(smartCleanupServiceProvider);
+    final heavy = await cleanup.findHeavyBooks();
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    if (heavy.isEmpty) {
+      unawaited(SmartDialog.showToast(l10n.storageNoHeavy));
+    } else {
+      await showDialog<void>(
+        context: context,
+        builder: (BuildContext ctx) => AlertDialog(
+          title: Text('Тяжёлые книги (${heavy.length})'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: heavy.length,
+              itemBuilder: (_, int i) => ListTile(
+                dense: true,
+                title: Text(heavy[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: Text(heavy[i].sizeHuman),
               ),
             ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
-            ],
           ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isCleaning = false);
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
+          ],
+        ),
+      );
     }
   }
 
   Future<void> _cleanCatalogCovers() async {
-    setState(() => _isCleaning = true);
-    try {
-      await DefaultCacheManager().emptyCache();
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      unawaited(SmartDialog.showToast(l10n.storageCatalogCoversCleaned));
-      ref.invalidate(storageInfoProvider);
-    } finally {
-      if (mounted) setState(() => _isCleaning = false);
-    }
+    await DefaultCacheManager().emptyCache();
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    unawaited(SmartDialog.showToast(l10n.storageCatalogCoversCleaned));
+    ref.invalidate(storageInfoProvider);
   }
 }
 

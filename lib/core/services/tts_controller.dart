@@ -61,10 +61,16 @@ class TtsController {
     _lastRate = _defaultNativeRate;
     // ponytail: reset state on natural completion — otherwise
     // isPlaying stays true and pause/stop buttons show wrong state.
-    _tts.setCompletionHandler(() {
-      _isPlaying = false;
-      _isPaused = false;
-    });
+    _tts
+      ..setCompletionHandler(() {
+        _isPlaying = false;
+        _isPaused = false;
+      })
+      ..setErrorHandler((message) {
+        debugPrint('TTS failed: $message');
+        _isPlaying = false;
+        _isPaused = false;
+      });
     _isTtsInitialized = true;
   }
 

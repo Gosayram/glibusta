@@ -222,6 +222,7 @@ class ReadingStatsScreen extends ConsumerWidget {
                     child: Column(
                       children: bookStats.take(10).map((bs) {
                         final bookId = bs.bookId;
+                        final title = ref.watch(bookTitlesProvider).value?[bookId];
                         final minutes = bs.totalTime.inMinutes;
                         final hours = minutes ~/ 60;
                         final mins = minutes % 60;
@@ -231,7 +232,7 @@ class ReadingStatsScreen extends ConsumerWidget {
 
                         return ListTile(
                           title: Text(
-                            ref.watch(bookTitlesProvider).value?[bookId] ?? 'Удалённая книга',
+                            title ?? 'Удалённая книга',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -240,7 +241,7 @@ class ReadingStatsScreen extends ConsumerWidget {
                             'Сессий: ${bs.sessionsCount}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          onTap: () => context.push('/reader/$bookId'),
+                          onTap: title == null ? null : () => context.push('/reader/$bookId'),
                         );
                       }).toList(),
                     ),
