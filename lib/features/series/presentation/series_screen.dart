@@ -54,7 +54,7 @@ class SeriesScreen extends ConsumerWidget {
               final series = seriesList[index];
               return _SeriesTile(
                 series: series,
-              ).animate().listTileTransition(delay: (index * 50).ms);
+              ).animate().listTileTransition();
             },
           );
         },

@@ -11,25 +11,22 @@ import 'package:material_ui/material_ui.dart';
 /// ```
 extension AppAnimationsExt on Animate {
   /// Book card appearing in a horizontal or vertical list.
-  Animate bookCardTransition({Duration? delay}) =>
-      fadeIn(delay: delay, duration: 300.ms).slideX(begin: 0.05, delay: delay, duration: 300.ms);
+  Animate bookCardTransition() => fadeIn(duration: 300.ms).slideX(begin: 0.05, duration: 300.ms);
 
   /// List tile (bookmark, note, quote, series) appearing.
-  Animate listTileTransition({Duration? delay}) =>
-      fadeIn(delay: delay, duration: 300.ms).slideX(begin: 0.03, delay: delay, duration: 300.ms);
+  Animate listTileTransition() => fadeIn(duration: 300.ms).slideX(begin: 0.03, duration: 300.ms);
 
   /// Book card in a series detail grid.
-  Animate seriesBookCardTransition({Duration? delay}) => fadeIn(
-    delay: delay,
+  Animate seriesBookCardTransition() => fadeIn(
     duration: 400.ms,
-  ).scale(begin: const Offset(0.95, 0.95), delay: delay, duration: 400.ms);
+  ).scale(begin: const Offset(0.95, 0.95), duration: 400.ms);
 
   /// Entire content block fading in (book details page).
-  Animate contentFadeIn({Duration? delay}) => fadeIn(delay: delay, duration: 400.ms);
+  Animate contentFadeIn() => fadeIn(duration: 400.ms);
 
   /// Genre grid card — fast fade for dense grids.
-  Animate genreCardFadeIn({Duration? delay}) => fadeIn(delay: delay, duration: 200.ms);
+  Animate genreCardFadeIn() => fadeIn(duration: 200.ms);
 
   /// Author list item — compact fade.
-  Animate authorListItemFadeIn({Duration? delay}) => fadeIn(delay: delay, duration: 250.ms);
+  Animate authorListItemFadeIn() => fadeIn(duration: 250.ms);
 }

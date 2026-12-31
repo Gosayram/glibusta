@@ -125,7 +125,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
                     ),
                   ),
                 ),
-              ).animate().genreCardFadeIn(delay: (index * 10).ms);
+              ).animate().genreCardFadeIn();
             },
           );
         },
