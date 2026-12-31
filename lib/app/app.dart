@@ -83,6 +83,11 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
     if (_notificationTapSub == null) {
       final notifService = ref.read(downloadNotificationServiceProvider);
       _notificationTapSub = notifService.onTapBookId.listen(_openBook);
+      unawaited(() async {
+        final bookId = await notifService.bookThatStartedApp();
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted && bookId != null) _openBook(bookId);
+      }());
     }
     if (!_libraryScanned) {
       _libraryScanned = true;

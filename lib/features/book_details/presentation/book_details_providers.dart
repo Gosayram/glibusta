@@ -32,14 +32,8 @@ final savedBookProvider = StreamProvider.autoDispose.family<SavedBook?, String>(
   return db.bookDao.watchBookById(bookId);
 });
 
-final bookReadingProgressProvider = FutureProvider.autoDispose.family<ReadingProgressData?, String>(
-  (
-    ref,
-    bookId,
-  ) async {
-    final db = ref.watch(databaseProvider);
-    return db.bookDao.getReadingProgress(bookId);
-  },
+final bookReadingProgressProvider = StreamProvider.autoDispose.family<ReadingProgressData?, String>(
+  (ref, bookId) => ref.watch(databaseProvider).bookDao.watchReadingProgress(bookId),
 );
 
 final seriesForBookProvider = FutureProvider.autoDispose.family<List<Sery>, String>((

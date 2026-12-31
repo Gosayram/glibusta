@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -228,8 +229,8 @@ class _BookCardState extends State<BookCard> {
       showAdaptivePanel<void>(
         context: context,
         child: SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: ListView(
+            shrinkWrap: true,
             children: [
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -343,7 +344,10 @@ class _BookCardState extends State<BookCard> {
       db.bookDao
           .updateReadingStatus(widget.book.id, status.name)
           .then(
-            (_) {
+            (updated) {
+              if (updated == 0) {
+                unawaited(SmartDialog.showToast('Сначала добавьте книгу в библиотеку'));
+              }
               container.invalidate(libraryBooksProvider);
             },
             onError: (_) {

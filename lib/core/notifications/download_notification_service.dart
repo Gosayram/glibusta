@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -46,6 +47,22 @@ class DownloadNotificationService {
           onDidReceiveNotificationResponse: _onNotificationResponse,
         )
         .then((_) {});
+  }
+
+  /// The book of the notification that started the app; also makes the taps of
+  /// old notifications arrive. Not on Apple: there it would ask for permission.
+  Future<String?> bookThatStartedApp() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      await _ensureInitialized();
+      final details = await _plugin.getNotificationAppLaunchDetails();
+      return details?.didNotificationLaunchApp ?? false
+          ? details!.notificationResponse?.payload
+          : null;
+    } on Object catch (e) {
+      _logger.warning('Notification launch check failed: $e', name: 'Notification', error: e);
+      return null;
+    }
   }
 
   void _onNotificationResponse(NotificationResponse response) {

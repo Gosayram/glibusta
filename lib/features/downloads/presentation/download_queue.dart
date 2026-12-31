@@ -252,10 +252,11 @@ class DownloadQueue {
     final task = _tasks[taskId];
     if (task == null || task.status != DownloadStatus.paused) return;
 
-    await _bgDownload.resume(taskId);
+    // Before the start: the news of a quick download would be overwritten.
     await _repository.updateStatus(taskId, DownloadStatus.queued);
     _tasks[taskId] = task.copyWith(status: DownloadStatus.queued);
     _emitUpdate();
+    await _bgDownload.resume(taskId);
   }
 
   Future<void> cancel(String taskId) async {

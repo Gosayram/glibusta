@@ -3521,6 +3521,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       block.hasDropCap,
       settings.fontSize,
       settings.lineHeight,
+      settings.noteFontSize,
       settings.font,
       settings.fontWeightDelta,
       settings.letterSpacing,

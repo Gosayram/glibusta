@@ -200,6 +200,9 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     return (update(savedBooks)..where((t) => t.id.equals(bookId))).write(companion);
   }
 
+  Stream<ReadingProgressData?> watchReadingProgress(String bookId) =>
+      (select(readingProgress)..where((t) => t.bookId.equals(bookId))).watchSingleOrNull();
+
   Future<ReadingProgressData?> getReadingProgress(String bookId) async =>
       (select(readingProgress)..where((t) => t.bookId.equals(bookId))).getSingleOrNull();
 

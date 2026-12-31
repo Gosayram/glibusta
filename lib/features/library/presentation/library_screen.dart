@@ -76,6 +76,10 @@ Object libraryBooks(Ref ref) {
   return Object();
 }
 
+final _trashBooksProvider = FutureProvider.autoDispose<List<SavedBook>>(
+  (ref) => ref.watch(bookDeleteServiceProvider).getTrashBooks(),
+);
+
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
@@ -1187,84 +1191,86 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   Widget _buildTrashView(BuildContext context, WidgetRef ref) {
     final service = ref.read(bookDeleteServiceProvider);
-    return FutureBuilder<List<SavedBook>>(
-      future: service.getTrashBooks(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final books = snapshot.data ?? [];
-        if (books.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.delete_outline,
-                  size: 64,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Корзина пуста',
-                  style: TextStyle(
-                    fontSize: 18,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: books.length,
-          itemBuilder: (_, index) {
-            final book = books[index];
-            return ListTile(
-              leading: const Icon(Icons.book_outlined),
-              title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.restore),
-                    tooltip: 'Восстановить',
-                    onPressed: () async {
-                      await service.restoreFromTrash(book.id);
-                      if (context.mounted) {
-                        setState(() {});
-                        _invalidateAndReload(ref);
-                      }
-                    },
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_forever,
-                      color: Theme.of(context).colorScheme.error,
+    return ref
+        .watch(_trashBooksProvider)
+        .when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => ErrorStateWidget(
+            message: 'Не удалось открыть корзину',
+            onRetry: () => ref.invalidate(_trashBooksProvider),
+          ),
+          data: (books) {
+            if (books.isEmpty) {
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.delete_outline,
+                      size: 64,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
-                    tooltip: 'Удалить навсегда',
-                    onPressed: () async {
-                      final confirmed = await _confirmPurge(
-                        context,
-                        title: 'Удалить навсегда?',
-                        text: 'Книга «${book.title}», её закладки и заметки будут удалены',
-                        action: 'Удалить',
-                      );
-                      if (!confirmed) return;
-                      await service.deleteBookCompletely(book.id);
-                      if (context.mounted) {
-                        setState(() {});
-                      }
-                    },
+                    const SizedBox(height: 16),
+                    Text(
+                      'Корзина пуста',
+                      style: TextStyle(
+                        fontSize: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+            return ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: books.length,
+              itemBuilder: (_, index) {
+                final book = books[index];
+                return ListTile(
+                  leading: const Icon(Icons.book_outlined),
+                  title: Text(book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.restore),
+                        tooltip: 'Восстановить',
+                        onPressed: () async {
+                          await service.restoreFromTrash(book.id);
+                          if (context.mounted) {
+                            ref.invalidate(_trashBooksProvider);
+                            _invalidateAndReload(ref);
+                          }
+                        },
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.delete_forever,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                        tooltip: 'Удалить навсегда',
+                        onPressed: () async {
+                          final confirmed = await _confirmPurge(
+                            context,
+                            title: 'Удалить навсегда?',
+                            text: 'Книга «${book.title}», её закладки и заметки будут удалены',
+                            action: 'Удалить',
+                          );
+                          if (!confirmed) return;
+                          await service.deleteBookCompletely(book.id);
+                          if (context.mounted) {
+                            ref.invalidate(_trashBooksProvider);
+                          }
+                        },
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             );
           },
         );
-      },
-    );
   }
 
   Future<bool> _confirmPurge(
@@ -1307,7 +1313,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final service = ref.read(bookDeleteServiceProvider);
     await service.purgeTrash();
     if (context.mounted) {
-      setState(() {});
+      ref.invalidate(_trashBooksProvider);
       unawaited(SmartDialog.showToast('Корзина очищена'));
     }
   }

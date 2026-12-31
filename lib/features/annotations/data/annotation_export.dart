@@ -50,7 +50,9 @@ class AnnotationExportFormatter {
   }
 
   static String _markdown(AnnotationData annotations, String title) {
-    final safeTitle = title.replaceAll(RegExp(r'[#*\[\]_~`>-]'), r'\\$&').replaceAll('\n', ' ');
+    final safeTitle = title
+        .replaceAllMapped(RegExp(r'[#*\[\]_~`>-]'), (match) => '\\${match[0]}')
+        .replaceAll('\n', ' ');
     final buffer = StringBuffer('# Аннотации — $safeTitle\n\n');
     _writeMarkdownBookmarks(buffer, annotations.bookmarks);
     _writeMarkdownNotes(buffer, annotations.notes);

@@ -75,6 +75,8 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
     });
 
     final service = ref.read(fontDownloadServiceProvider);
+    // The download may end after the screen is closed.
+    final container = ProviderScope.containerOf(context, listen: false);
     try {
       final file = await service.downloadFont(
         font,
@@ -95,7 +97,7 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
           _progress.remove(font.id);
         });
       }
-      ref.invalidate(fontListProvider);
+      container.invalidate(fontListProvider);
     }
   }
 

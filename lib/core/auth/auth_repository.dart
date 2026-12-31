@@ -225,6 +225,8 @@ final flutterSecureStorageProvider = Provider<FlutterSecureStorage>(
     iOptions: IOSOptions(
       accessibility: KeychainAccessibility.first_unlock_this_device,
     ),
+    // The other keychain needs an entitlement that a build without a team has not.
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
   ),
 );
 
