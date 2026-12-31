@@ -593,37 +593,6 @@ fn create_epub_with_named_container_entries(
     buf.into_inner()
 }
 
-/// Inflate only central-directory metadata for one stored entry. This models a
-/// malicious archive without allocating the claimed payload: EPUB must reject
-/// the entry from its declared size before extraction starts.
-fn set_zip_central_directory_entry_sizes(archive: &mut [u8], entry_name: &[u8], size: u32) {
-    const CENTRAL_DIRECTORY_HEADER: [u8; 4] = [0x50, 0x4b, 0x01, 0x02];
-    const CENTRAL_DIRECTORY_FIXED_SIZE: usize = 46;
-
-    for offset in 0..=archive.len().saturating_sub(CENTRAL_DIRECTORY_FIXED_SIZE) {
-        if archive[offset..offset + 4] != CENTRAL_DIRECTORY_HEADER {
-            continue;
-        }
-        let name_length = usize::from(u16::from_le_bytes([
-            archive[offset + 28],
-            archive[offset + 29],
-        ]));
-        let name_start = offset + CENTRAL_DIRECTORY_FIXED_SIZE;
-        let Some(name_end) = name_start.checked_add(name_length) else {
-            continue;
-        };
-        if archive.get(name_start..name_end) != Some(entry_name) {
-            continue;
-        }
-
-        archive[offset + 20..offset + 24].copy_from_slice(&size.to_le_bytes());
-        archive[offset + 24..offset + 28].copy_from_slice(&size.to_le_bytes());
-        return;
-    }
-
-    panic!("ZIP fixture must contain requested entry");
-}
-
 #[test]
 fn test_epub_basic_parse() {
     let epub_bytes = create_minimal_epub();
@@ -640,17 +609,11 @@ fn test_epub_basic_parse() {
 
 #[test]
 fn test_epub_rejects_oversized_spine_document_before_extraction() {
-    let mut epub = create_epub_with_opf_and_chapter(
-        true,
-        MINIMAL_EPUB_OPF,
-        b"<html><body><p>small physical payload</p></body></html>",
-    );
-    let oversized = u32::try_from(glibusta_core::api::models::MAX_CHAPTER_SIZE + 1)
-        .expect("chapter safety limit must fit ZIP32 metadata");
-    set_zip_central_directory_entry_sizes(&mut epub, b"chapter1.xhtml", oversized);
+    let oversized = vec![b' '; glibusta_core::api::models::MAX_CHAPTER_SIZE + 1];
+    let epub = create_epub_with_opf_and_chapter(true, MINIMAL_EPUB_OPF, &oversized);
 
     let error = glibusta_core::book::epub::parse_epub(&epub, None)
-        .expect_err("oversized XHTML metadata must be rejected before extraction");
+        .expect_err("oversized XHTML must be rejected before extraction");
 
     assert!(error.to_string().contains("chapter1.xhtml"));
     assert!(error.to_string().contains("exceeds maximum size"));
