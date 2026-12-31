@@ -178,36 +178,39 @@ class _BookCardState extends State<BookCard> {
                     ),
                     const SizedBox(height: 8),
                     // Room for three lines, so covers in one row have the same height.
-                    SizedBox(
-                      height:
-                          MediaQuery.textScalerOf(context).scale(1) * (14 * 1.25 * 2 + 12 * 1.34),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.book.title.isNotEmpty ? widget.book.title : 'Без названия',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontSize: 14,
-                              height: 1.25,
-                            ),
-                          ),
-                          Flexible(
-                            child: Text(
-                              [
-                                ?widget.sourceName,
-                                if (author.isNotEmpty) author,
-                                ?format,
-                              ].join(' · '),
-                              maxLines: 1,
+                    // The label of the card already says the same words.
+                    ExcludeSemantics(
+                      child: SizedBox(
+                        height:
+                            MediaQuery.textScalerOf(context).scale(1) * (14 * 1.25 * 2 + 12 * 1.34),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.book.title.isNotEmpty ? widget.book.title : 'Без названия',
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 14,
+                                height: 1.25,
                               ),
                             ),
-                          ),
-                        ],
+                            Flexible(
+                              child: Text(
+                                [
+                                  ?widget.sourceName,
+                                  if (author.isNotEmpty) author,
+                                  ?format,
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
