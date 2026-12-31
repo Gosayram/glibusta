@@ -373,18 +373,18 @@ packages:
     dependency: "direct main"
     description:
       name: dio
-      sha256: "852ec3b48cc431ac04fff978413c541502b67ffc3e26921e74e3d994694192c1"
+      sha256: "3db13cc43fac8a1c83bab6e6a66772115f9c764395e83bf034df5f84913deecd"
       url: "https://pub.dev"
     source: hosted
-    version: "5.11.1"
+    version: "5.12.0"
   dio_web_adapter:
     dependency: transitive
     description:
       name: dio_web_adapter
-      sha256: "3a1b2cd7be71086f38504956e3ebcd2837288d231ff454bafa78021244102bfc"
+      sha256: "979202d0c1d83c52cbe46fbde2b170152836fc25a7cfc52f74535e7a2c1f71dc"
       url: "https://pub.dev"
     source: hosted
-    version: "2.2.2"
+    version: "2.2.3"
   dispose_scope:
     dependency: transitive
     description:
@@ -1064,10 +1064,10 @@ packages:
     dependency: "direct main"
     description:
       name: native_dio_adapter
-      sha256: "7ca3d04c76095a02c3b0d2e6f3c90e7781373671f7aacad34b81f31074a7369b"
+      sha256: fad6bb0d73ab1048800cd517ad1faaa052dde15bc9437265d0fc77f6275f88e6
       url: "https://pub.dev"
     source: hosted
-    version: "1.8.0"
+    version: "1.8.1"
   native_toolchain_c:
     dependency: transitive
     description:
@@ -1216,34 +1216,34 @@ packages:
     dependency: transitive
     description:
       name: pdfium_dart
-      sha256: "1f9eeb39e3106d6fdf3de2b90dffde59865f020a405289030bde0442fa5c7210"
+      sha256: a25d18fcdca0afd2dc23b52d3f6e9901e0cca1aba0fac8d3a14f978f1ebad015
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.5"
+    version: "0.4.6"
   pdfium_flutter:
     dependency: transitive
     description:
       name: pdfium_flutter
-      sha256: "58a7a43d562c29a4f214a35f5c87b3dcb75ebb4b2ea689113a4dc367b08a1842"
+      sha256: "1b5ad0d773e06cf31ad2f87a2182d4c20b0af5e0b2816a906e43a98bc3b118a7"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.4"
+    version: "0.4.5"
   pdfrx:
     dependency: "direct main"
     description:
       name: pdfrx
-      sha256: "490368b7b798902b0c977561d6cbf7c1a9a407dfa71b644f4566e9ebb94ada34"
+      sha256: "42fdcab01012b4adefc397afcc00897a92ec61fcf15fe5b3afaec4a069c23e30"
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.1"
+    version: "3.9.2"
   pdfrx_engine:
     dependency: transitive
     description:
       name: pdfrx_engine
-      sha256: "090fa03f1cc0c20c55e3026c587c92662d1587b85cd8da2e73dffa21dd1c6dfb"
+      sha256: "7f26ff3bc46c5989111e7d5003d383d7c69fa88fc0430ac3c45abdb6d0e8d86b"
       url: "https://pub.dev"
     source: hosted
-    version: "0.11.1"
+    version: "0.11.2"
   petitparser:
     dependency: transitive
     description:
@@ -1549,10 +1549,10 @@ packages:
     dependency: "direct main"
     description:
       name: sqlite3
-      sha256: "6739b101e64a0e7c882e64aae4bbba985a655a59cbb0fac7d67765e29ae35e24"
+      sha256: ee2510857ac90734df2daed5cf662f75214f5261fb7d18bdc78239e8ec6578d3
       url: "https://pub.dev"
     source: hosted
-    version: "3.9.4"
+    version: "3.9.5"
   sqlite3_flutter_libs:
     dependency: transitive
     description:
@@ -1677,10 +1677,10 @@ packages:
     dependency: transitive
     description:
       name: url_launcher_android
-      sha256: b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb
+      sha256: "354293f20fde990bcab1781d316f25d9b288abe9d0f05eefc544cda9e9a383cc"
       url: "https://pub.dev"
     source: hosted
-    version: "6.3.35"
+    version: "6.3.36"
   url_launcher_ios:
     dependency: transitive
     description:
