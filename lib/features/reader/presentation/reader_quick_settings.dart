@@ -141,6 +141,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     childrenPadding: const EdgeInsets.only(bottom: 16),
     children: [
       Column(
+        // Without a key of its own a list inside reads "unfolded" as its scroll offset.
+        key: PageStorageKey('$title: content'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: children,
@@ -878,7 +880,11 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                     child: Text(
                       'Aa',
                       style: TextStyle(
-                        color: settings.theme.isDark ? Colors.white70 : Colors.black54,
+                        color: switch (style) {
+                          BackgroundStyle.solid => Theme.of(context).colorScheme.onSurfaceVariant,
+                          BackgroundStyle.darkPaper => Colors.white70,
+                          _ => Colors.black54,
+                        },
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),

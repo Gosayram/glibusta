@@ -429,6 +429,24 @@ void main() {
       expect(find.byType(DropdownButton<int>), findsNothing);
     });
 
+    for (final (page, title) in [
+      ('Вид', 'Свои цвета и фон'),
+      ('Текст', 'Кодировка и стили книги'),
+    ]) {
+      testWidgets('the group "$title" opens again after it was scrolled away', (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await tester.pumpWidget(wrapInApp(const ReaderQuickSettingsSheet()));
+        await tester.pumpAndSettle();
+        await openSettingsPage(tester, page);
+        await openSettingsGroup(tester, title);
+        await openSettingsPage(tester, 'Жесты');
+        await openSettingsPage(tester, page);
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ErrorWidget), findsNothing);
+      });
+    }
+
     testWidgets('margins keep their size when the unit is changed', (tester) async {
       await tester.pumpWidget(
         wrapInApp(
