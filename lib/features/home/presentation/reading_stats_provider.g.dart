@@ -41,4 +41,4 @@ final class ReadingStatsProvider
   }
 }
 
-String _$readingStatsHash() => r'db1dd4c004c7de59b3fcaad4a58ff8f62ca3f07c';
+String _$readingStatsHash() => r'744598a2b43a547c65134cb54ae0f02a5f4a8791';

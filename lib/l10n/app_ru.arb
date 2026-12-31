@@ -61,7 +61,7 @@
   "settingsParallelDownloads": "Параллельные загрузки",
   "settingsMobileDownloads": "Скачивать через мобильную сеть",
   "settingsMobileDownloadsSub": "По умолчанию только Wi-Fi",
-  "settingsAutoResume": "Авто-продолжение при Wi-Fi",
+  "settingsAutoResume": "Автопродолжение при Wi-Fi",
   "settingsAutoResumeSub": "Возобновлять загрузки при появлении сети",
   "settingsStorageMode": "Хранилище",
   "settingsStorageModeDownloads": "Downloads/Glibusta",

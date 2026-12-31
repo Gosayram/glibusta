@@ -85,6 +85,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: l10n.settingsFontsSub,
                 onTap: () => context.push('/settings/fonts'),
               ),
+              _SettingsTile(
+                icon: Icons.info_outline,
+                title: 'Строки информации',
+                subtitle: 'Что показывать сверху и снизу страницы',
+                onTap: () => context.push('/settings/reading-info'),
+              ),
             ],
           ),
           SettingsGroup(
@@ -172,12 +178,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 title: l10n.settingsRefreshLibrary,
                 subtitle: l10n.settingsRefreshLibrarySub,
                 onTap: () => _rescanLibrary(context, ref),
-              ),
-              _SettingsTile(
-                icon: Icons.info_outline,
-                title: 'Строки информации',
-                subtitle: 'Что показывать сверху и снизу страницы',
-                onTap: () => context.push('/settings/reading-info'),
               ),
             ],
           ),

@@ -23,8 +23,9 @@ String _formatSessionDuration(int minutes) {
   if (minutes < 1) return '< 1 мин';
   final h = minutes ~/ 60;
   final m = minutes % 60;
-  if (h == 0) return '$m мин';
-  return m > 0 ? '$h ч $m мин' : '$h ч';
+  // No-break spaces keep a number beside its unit.
+  if (h == 0) return '$m\u00A0мин';
+  return m > 0 ? '$h\u00A0ч $m\u00A0мин' : '$h\u00A0ч';
 }
 
 /// Explains the next useful step for an enabled daily reading goal.
@@ -397,8 +398,9 @@ class _PaceCard extends ConsumerWidget {
 String _formatMinutes(int minutes) {
   final h = minutes ~/ 60;
   final m = minutes % 60;
-  if (h == 0) return '$m мин';
-  return m > 0 ? '$h ч $m мин' : '$h ч';
+  // No-break spaces keep a number beside its unit.
+  if (h == 0) return '$m\u00A0мин';
+  return m > 0 ? '$h\u00A0ч $m\u00A0мин' : '$h\u00A0ч';
 }
 
 class _StatCard extends StatelessWidget {

@@ -226,7 +226,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsMobileDownloadsSub => 'По умолчанию только Wi-Fi';
 
   @override
-  String get settingsAutoResume => 'Авто-продолжение при Wi-Fi';
+  String get settingsAutoResume => 'Автопродолжение при Wi-Fi';
 
   @override
   String get settingsAutoResumeSub => 'Возобновлять загрузки при появлении сети';
