@@ -710,54 +710,58 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               settings.font == p.font &&
               settings.fontSize.round() == p.fontSize &&
               settings.lineHeight == p.lineHeight;
-          return GestureDetector(
-            onTap: () => notifier.applyTypographyPreset(
-              font: p.font,
-              fontSize: p.fontSize,
-              lineHeight: p.lineHeight,
-              margin: p.margin,
-              paragraphSpacing: p.paragraphSpacing,
-              paragraphFirstLineIndent: p.paragraphFirstLineIndent,
-              textAlign: p.textAlign,
-              theme: p.theme,
-            ),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: textScaler.scale(100),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isEink
-                    ? (active ? Colors.black : Colors.white)
-                    : (active ? scheme.secondaryContainer : scheme.surfaceContainerHigh),
-                borderRadius: BorderRadius.circular(isEink ? 0 : 12),
-                border: isEink ? Border.all() : null,
+          return Semantics(
+            button: true,
+            selected: active,
+            child: GestureDetector(
+              onTap: () => notifier.applyTypographyPreset(
+                font: p.font,
+                fontSize: p.fontSize,
+                lineHeight: p.lineHeight,
+                margin: p.margin,
+                paragraphSpacing: p.paragraphSpacing,
+                paragraphFirstLineIndent: p.paragraphFirstLineIndent,
+                textAlign: p.textAlign,
+                theme: p.theme,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    p.name,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: isEink
-                          ? (active ? Colors.white : Colors.black)
-                          : (active ? scheme.onSecondaryContainer : scheme.onSurface),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: textScaler.scale(100),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isEink
+                      ? (active ? Colors.black : Colors.white)
+                      : (active ? scheme.secondaryContainer : scheme.surfaceContainerHigh),
+                  borderRadius: BorderRadius.circular(isEink ? 0 : 12),
+                  border: isEink ? Border.all() : null,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      p.name,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isEink
+                            ? (active ? Colors.white : Colors.black)
+                            : (active ? scheme.onSecondaryContainer : scheme.onSurface),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Aa ${p.fontSize}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontFamily: p.font.fontFamily,
-                      color: isEink
-                          ? (active ? Colors.white70 : Colors.black54)
-                          : (active ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Aa ${p.fontSize}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontFamily: p.font.fontFamily,
+                        color: isEink
+                            ? (active ? Colors.white70 : Colors.black54)
+                            : (active ? scheme.onSecondaryContainer : scheme.onSurfaceVariant),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );
@@ -926,26 +930,12 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              isSynced ? Icons.link : Icons.link_off,
-              size: 16,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 6),
-            GestureDetector(
-              onTap: () => notifier.updateUiTheme(isSynced ? settings.theme : null),
-              child: Text(
-                isSynced ? 'Синхронизировано с контентом' : 'Настроить отдельно',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
+        _buildToggleRow(
+          'Как у страницы',
+          Icons.link,
+          isSynced,
+          (synced) => notifier.updateUiTheme(synced ? null : settings.theme),
+          isEink: isEink,
         ),
         const SizedBox(height: 8),
         Opacity(
@@ -1092,20 +1082,18 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
           const SizedBox(height: 4),
           Row(
             children: [
-              GestureDetector(
-                onTap: () => _showColorPresetEditor(context, ref, null, notifier),
-                child: Icon(
-                  Icons.add_circle_outline,
-                  size: 20,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+              TextButton.icon(
+                icon: const Icon(Icons.add_circle_outline, size: 20),
+                label: const Text('Добавить'),
+                onPressed: () => _showColorPresetEditor(context, ref, null, notifier),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Добавить / Долгое нажатие — редактировать',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+              Expanded(
+                child: Text(
+                  'Долгое нажатие на набор — изменить',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -1326,10 +1314,12 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
       if (file == null || file.path == null) return;
       final familyName = file.name.replaceAll(RegExp(r'\.[^.]+$'), '');
       final ok = await CustomFontHelper.pickAndLoad(file.path!, familyName);
-      if (!ok && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Не удалось загрузить шрифт')),
-        );
+      if (!ok) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Не удалось загрузить шрифт')),
+          );
+        }
         return;
       }
       notifier.updateFont(ReaderFont.custom);
@@ -1350,7 +1340,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
       children: [
         IconButton(
           icon: const Icon(Icons.remove, size: 20),
-          onPressed: settings.fontSize > 10
+          tooltip: 'Уменьшить шрифт',
+          onPressed: settings.fontSize > minReaderFontSize
               ? () => notifier.updateFontSize(settings.fontSize - 1)
               : null,
         ),
@@ -1359,7 +1350,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             value: settings.fontSize,
             min: minReaderFontSize,
             max: maxReaderFontSize,
-            divisions: 30,
+            divisions: (maxReaderFontSize - minReaderFontSize).round(),
             label: '${settings.fontSize.round()}px',
             semanticFormatterCallback: (value) =>
                 'Размер шрифта ${value.round()} пунктов, от ${minReaderFontSize.round()} до ${maxReaderFontSize.round()} пунктов',
@@ -1368,7 +1359,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         ),
         IconButton(
           icon: const Icon(Icons.add, size: 20),
-          onPressed: settings.fontSize < 40
+          tooltip: 'Увеличить шрифт',
+          onPressed: settings.fontSize < maxReaderFontSize
               ? () => notifier.updateFontSize(settings.fontSize + 1)
               : null,
         ),
@@ -1393,7 +1385,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
       children: [
         IconButton(
           icon: const Icon(Icons.remove, size: 20),
-          onPressed: effectiveNoteFontSize > 10
+          tooltip: 'Уменьшить шрифт',
+          onPressed: effectiveNoteFontSize > minReaderFontSize
               ? () => notifier.updateNoteFontSize(effectiveNoteFontSize - 1)
               : null,
         ),
@@ -1402,7 +1395,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             value: effectiveNoteFontSize,
             min: minReaderFontSize,
             max: maxReaderFontSize,
-            divisions: 30,
+            divisions: (maxReaderFontSize - minReaderFontSize).round(),
             label: '${effectiveNoteFontSize.round()}px',
             semanticFormatterCallback: (value) =>
                 'Размер шрифта заметок ${value.round()} пунктов, от ${minReaderFontSize.round()} до ${maxReaderFontSize.round()} пунктов',
@@ -1411,7 +1404,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         ),
         IconButton(
           icon: const Icon(Icons.add, size: 20),
-          onPressed: effectiveNoteFontSize < 40
+          tooltip: 'Увеличить шрифт',
+          onPressed: effectiveNoteFontSize < maxReaderFontSize
               ? () => notifier.updateNoteFontSize(effectiveNoteFontSize + 1)
               : null,
         ),
@@ -2124,7 +2118,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         final hasPerBook = snapshot.data ?? false;
         final theme = Theme.of(context);
         return Container(
-          margin: const EdgeInsets.only(bottom: 8, left: 20, right: 20),
+          margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: theme.colorScheme.primaryContainer.withValues(alpha: 0.3),
@@ -2185,7 +2179,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8, left: 20, right: 20),
+      margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: theme.colorScheme.tertiaryContainer.withValues(alpha: 0.3),
@@ -2231,8 +2225,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             _buildPerBookSlider(
               'Шрифт',
               typo.fontSize ?? settings.fontSize,
-              10,
-              40,
+              minReaderFontSize,
+              maxReaderFontSize,
               (v) => notifier.update(typo.copyWith(fontSize: v)),
               onClear: () => removeOwn(notifier.update(typo.copyWith(clearFontSize: true))),
               isOverridden: typo.fontSize != null,
@@ -2291,9 +2285,10 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
           ),
         ),
         if (isOverridden)
-          GestureDetector(
-            onTap: onClear,
-            child: const Icon(Icons.close, size: 16),
+          IconButton(
+            icon: const Icon(Icons.close, size: 16),
+            tooltip: '$label: как у всех книг',
+            onPressed: onClear,
           ),
       ],
     );

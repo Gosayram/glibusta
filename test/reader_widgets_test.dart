@@ -429,6 +429,36 @@ void main() {
       expect(find.byType(DropdownButton<int>), findsNothing);
     });
 
+    testWidgets('margins keep their size when the unit is changed', (tester) async {
+      await tester.pumpWidget(
+        wrapInApp(
+          const ReaderQuickSettingsSheet(),
+          initialSettings: const ReaderSettings(margin: 24),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ReaderQuickSettingsSheet)),
+      );
+      final notifier = container.read(readerSettingsProvider.notifier)..updateMarginAsPercent(true);
+      expect(container.read(readerSettingsProvider).margin, 6);
+      notifier.updateMarginAsPercent(false);
+      expect(container.read(readerSettingsProvider).margin, 24);
+    });
+
+    testWidgets('the font can be made larger up to the limit of the slider', (tester) async {
+      await tester.pumpWidget(
+        wrapInApp(
+          const ReaderQuickSettingsSheet(),
+          initialSettings: const ReaderSettings(fontSize: 40),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Увеличить шрифт'));
+      await tester.pumpAndSettle();
+      expect(find.text('41'), findsOneWidget);
+    });
+
     testWidgets('saves the two-page setting in the expanded profile for this book', (
       tester,
     ) async {

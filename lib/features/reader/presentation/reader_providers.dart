@@ -112,7 +112,17 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   }
 
   void updateMarginAsPercent(bool enabled) {
-    state = state.copyWith(marginAsPercent: enabled);
+    if (enabled == state.marginAsPercent) return;
+    // On a phone one percent is about 4 px: the page keeps its look.
+    final scale = enabled ? 0.25 : 4.0;
+    state = state.copyWith(
+      marginAsPercent: enabled,
+      margin: state.margin * scale,
+      marginTop: state.marginTop * scale,
+      marginBottom: state.marginBottom * scale,
+      marginLeft: state.marginLeft * scale,
+      marginRight: state.marginRight * scale,
+    );
   }
 
   void updateMarginTop(double value) {
