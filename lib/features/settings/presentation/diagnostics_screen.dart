@@ -536,7 +536,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
         '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
     final connection = await _connection;
     final log = (await AppLogger().readPersistentLog()).split('\n');
-    final report = [
+    final lines = [
       '=== Glibusta Health Report ===',
       'Date: $dateStr',
       '',
@@ -574,7 +574,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       // Also of the starts before: a crash is there.
       '--- Log ---',
       ...log.skip(math.max(0, log.length - 300)),
-    ].join('\n');
+    ];
+    final report = LogEntry.hideSites(lines.join('\n'));
 
     try {
       final dir = await getTemporaryDirectory();

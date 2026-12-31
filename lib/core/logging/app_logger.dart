@@ -33,6 +33,10 @@ class LogEntry {
     caseSensitive: false,
   );
 
+  /// The log is sent to other people: they need not know the sites.
+  static String hideSites(String text) =>
+      text.replaceAllMapped(_hostPattern, (match) => '${match[1]}…');
+
   String toLine() {
     final sb = StringBuffer()
       ..write('[')
@@ -50,8 +54,7 @@ class LogEntry {
     if (stackTrace != null && (level == 'SEVERE' || level == 'SHOUT')) {
       sb.write('\n${stackTrace.toString().trim().split('\n').take(12).join('\n')}');
     }
-    // The log is sent to other people: they need not know the sites.
-    return sb.toString().replaceAllMapped(_hostPattern, (match) => '${match[1]}…');
+    return hideSites(sb.toString());
   }
 
   Map<String, dynamic> toJson() => {
