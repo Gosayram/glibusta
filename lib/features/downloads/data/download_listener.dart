@@ -65,11 +65,12 @@ class DownloadListener {
     } on Object catch (e) {
       _logger.warning('Downloader start failed: $e', name: 'DownloadListener', error: e);
     }
-    await _recoverStaleDownloads();
+    await recoverStaleDownloads();
   }
 
   /// Recover downloads stuck in running/queued status from a previous app session.
-  Future<void> _recoverStaleDownloads() async {
+  @visibleForTesting
+  Future<void> recoverStaleDownloads() async {
     try {
       final allTasks = await _repository.getAllDownloads();
       final stale = allTasks
