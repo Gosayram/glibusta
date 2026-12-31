@@ -34,16 +34,23 @@ class ShareHandler {
   final bool _forceEnable;
   final _logger = AppLogger();
 
-  void init(BuildContext context, SharedBookImporter importFile) {
+  /// [openBook] is for the one file a person has tapped in another app: they want to
+  /// read it, not only to have it in the library.
+  void init(
+    BuildContext context,
+    SharedBookImporter importFile, {
+    void Function(String bookId)? openBook,
+  }) {
     if (!_forceEnable && !Platform.isAndroid) return;
     final generation = ++_generation;
-    channel.setMethodCallHandler((_) => _takeFiles(context, importFile, generation));
-    unawaited(_takeFiles(context, importFile, generation));
+    channel.setMethodCallHandler((_) => _takeFiles(context, importFile, openBook, generation));
+    unawaited(_takeFiles(context, importFile, openBook, generation));
   }
 
   Future<void> _takeFiles(
     BuildContext context,
     SharedBookImporter importFile,
+    void Function(String bookId)? openBook,
     int generation,
   ) async {
     try {
@@ -57,6 +64,7 @@ class ShareHandler {
           file['name'] as String?,
           context,
           importFile,
+          files.length == 1 && file['open'] == true ? openBook : null,
           generation,
         );
       }
@@ -70,6 +78,7 @@ class ShareHandler {
     String? name,
     BuildContext context,
     SharedBookImporter importFile,
+    void Function(String bookId)? openBook,
     int generation,
   ) async {
     final shownName = name ?? 'файл';
@@ -89,6 +98,11 @@ class ShareHandler {
         task: () => importFile(path, fallbackTitle: name?.replaceFirst(RegExp(r'\.\w+$'), '')),
       );
       if (!context.mounted || _generation != generation) return;
+      final bookId = result.bookId ?? result.existingBookId;
+      if (openBook != null && bookId != null) {
+        openBook(bookId);
+        return;
+      }
       await SmartDialog.showToast(
         result.isSuccess
             ? 'Импортировано: ${result.title}'

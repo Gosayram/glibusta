@@ -64,7 +64,7 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
       final taskQueue = ref.read(taskQueueProvider);
       final importService = ref.read(bookImportServiceProvider);
       _shareHandler = ShareHandler(taskQueue: taskQueue);
-      _shareHandler!.init(context, importService.importFile);
+      _shareHandler!.init(context, importService.importFile, openBook: _openBook);
     }
     if (!_downloadListenerInitialized) {
       _downloadListenerInitialized = true;
@@ -82,7 +82,7 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
     }
     if (_notificationTapSub == null) {
       final notifService = ref.read(downloadNotificationServiceProvider);
-      _notificationTapSub = notifService.onTapBookId.listen(_onNotificationTap);
+      _notificationTapSub = notifService.onTapBookId.listen(_openBook);
     }
     if (!_libraryScanned) {
       _libraryScanned = true;
@@ -110,12 +110,20 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
 
   static const _platform = MethodChannel('com.gosayram.glibusta/storage_bridge');
 
-  void _onNotificationTap(String bookId) {
+  /// From a notification or another app: over the screen that is open, so the way back stays.
+  void _openBook(String bookId) {
     if (bookId.isEmpty) return;
     final ctx = rootNavigatorKey.currentContext;
     if (ctx != null) {
       try {
-        ctx.go('/reader/$bookId');
+        final path = '/reader/$bookId';
+        final current = GoRouter.of(ctx).state.uri.path;
+        if (current == path) return;
+        if (current.startsWith('/reader/')) {
+          ctx.pushReplacement(path);
+        } else {
+          unawaited(ctx.push(path));
+        }
       } on Object {
         // Context may be stale during widget rebuild
       }

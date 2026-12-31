@@ -21,7 +21,7 @@ class FakeTaskQueueService extends Fake implements TaskQueueService {
 
 void main() {
   const file = {'uri': 'content://downloads/document/42', 'name': 'Моя книга.epub'};
-  late List<Map<String, String>> waiting;
+  late List<Map<String, Object>> waiting;
 
   Future<BuildContext> pumpContext(WidgetTester tester) async {
     waiting = [];
@@ -87,6 +87,24 @@ void main() {
     expect(uris, ['content://downloads/document/42']);
     expect(imports, [(copy.path, 'Моя книга')]);
     expect(copy.existsSync(), isFalse);
+  });
+
+  testWidgets('a file tapped in another app is opened, a sent one is only added', (tester) async {
+    final context = await pumpContext(tester);
+    final opened = <String>[];
+    final handler = handlerWith((_) async => '/cache/tapped.epub');
+    for (final (open, result) in [
+      (true, ImportResult.success('Книга', bookId: 'new')),
+      (true, ImportResult.duplicate('Книга', 'hash', existingBookId: 'old')),
+      (false, ImportResult.failure('sent')),
+    ]) {
+      waiting = [
+        {...file, 'open': open},
+      ];
+      handler.init(context, (_, {fallbackTitle}) async => result, openBook: opened.add);
+      await tester.pump();
+    }
+    expect(opened, ['new', 'old']);
   });
 
   testWidgets('handles a failed copy without an uncaught error', (tester) async {

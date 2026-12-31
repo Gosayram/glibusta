@@ -36,8 +36,8 @@ class MainActivity : FlutterFragmentActivity() {
     private val maxImportFileBytes = 500L * 1024 * 1024
     private var pendingPermResult: MethodChannel.Result? = null
 
-    /** Files other apps have sent, until Dart takes them. */
-    private val sharedFiles = mutableListOf<Uri>()
+    /** Files other apps have sent, until Dart takes them; true: to be opened, not only added. */
+    private val sharedFiles = mutableListOf<Pair<Uri, Boolean>>()
     private var shareChannel: MethodChannel? = null
 
     private val notifPermLauncher =
@@ -77,6 +77,7 @@ class MainActivity : FlutterFragmentActivity() {
                     IntentCompat.getParcelableArrayListExtra(intent, extra, Uri::class.java).orEmpty()
                 else -> emptyList()
             }.filter { it.scheme == "content" || it.scheme == "file" }
+                .map { it to (intent.action == Intent.ACTION_VIEW) }
         } catch (e: RuntimeException) {
             Log.w("Share", "Unreadable intent", e)
         }
@@ -84,10 +85,12 @@ class MainActivity : FlutterFragmentActivity() {
 
     /** Names come from other apps: they are shown, never used as a path. */
     private fun takeSharedFiles(result: MethodChannel.Result) {
-        val uris = sharedFiles.toList()
+        val shared = sharedFiles.toList()
         sharedFiles.clear()
         lifecycleScope.launch(Dispatchers.IO) {
-            val files = uris.map { mapOf("uri" to it.toString(), "name" to displayName(it)) }
+            val files = shared.map { (uri, open) ->
+                mapOf("uri" to uri.toString(), "name" to displayName(uri), "open" to open)
+            }
             withContext(Dispatchers.Main) { result.success(files) }
         }
     }
