@@ -42,6 +42,19 @@ class LibraryScanner {
 
   bool get isScanning => _scanning;
 
+  /// The scan at start must not bring back a book that the reader deleted for good.
+  /// A scan by hand still takes these files.
+  static Future<void> passOver(Iterable<String> paths) async {
+    final marks = <String>[];
+    for (final path in paths) {
+      final file = File(path);
+      if (await file.exists()) marks.add('${await file.length()}:$path');
+    }
+    if (marks.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_failedKey, {...?prefs.getStringList(_failedKey), ...marks}.toList());
+  }
+
   /// Scan the books directory for new files and import them.
   /// Runs lazily in background — non-blocking.
   Future<void> scanLazy() async {
@@ -137,7 +150,9 @@ class LibraryScanner {
         failed.add(mark);
       }
     }
-    await prefs.setStringList(_failedKey, failed);
+    // Books deleted for good while the scan was running.
+    final added = {...?prefs.getStringList(_failedKey)}.difference(failedBefore);
+    await prefs.setStringList(_failedKey, {...failed, ...added}.toList());
 
     _logger.info(
       'Scan complete: $imported imported, $skipped skipped, $errors errors',

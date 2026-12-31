@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/app_file_storage.dart';
+import 'library_scanner.dart';
 
 final bookDeleteServiceProvider = Provider<BookDeleteService>((ref) {
   final db = ref.watch(databaseProvider);
@@ -49,9 +50,12 @@ class BookDeleteService {
 
   Future<void> deleteBookCompletely(String bookId) async {
     final targetPaths = <String>{};
+    String? sourcePath;
 
     await _db.transaction(() async {
-      final filePath = (await _db.bookDao.getBookById(bookId))?.filePath ?? '';
+      final book = await _db.bookDao.getBookById(bookId);
+      final filePath = book?.filePath ?? '';
+      sourcePath = book?.sourceUrl;
       // A catalogue download keeps the id of its source and points at the library file.
       final downloads =
           await (_db.delete(_db.downloads)..where(
@@ -88,6 +92,12 @@ class BookDeleteService {
       } on Object catch (e) {
         _logger.warning('File deletion failed: $e', name: 'BookDelete', error: e);
       }
+    }
+
+    try {
+      await LibraryScanner.passOver([?sourcePath, ...targetPaths]);
+    } on Object catch (e) {
+      _logger.warning('Deleted book may come back: $e', name: 'BookDelete', error: e);
     }
 
     if (!isSinglePathSegment(bookId)) return;

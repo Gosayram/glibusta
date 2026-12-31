@@ -137,17 +137,19 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
   Future<List<SavedBook>> getDeletedBooks() =>
       (select(savedBooks)..where((t) => t.deletedAt.isNotNull())).get();
 
-  /// Sizes of the book files by path: both the stored copy and the file it came
-  /// from. Books in the trash count too.
-  Future<Map<String, int>> getFileSizes() async {
+  /// Books in the trash count too.
+  Future<List<({String filePath, String? sourceUrl, int size})>> getFileSizes() async {
     final query = selectOnly(savedBooks)
       ..addColumns([savedBooks.filePath, savedBooks.sourceUrl, savedBooks.fileSize])
       ..where(savedBooks.fileSize.isNotNull());
-    return {
+    return [
       for (final row in await query.get())
-        for (final path in [row.read(savedBooks.filePath), row.read(savedBooks.sourceUrl)])
-          ?path: row.read(savedBooks.fileSize)!,
-    };
+        (
+          filePath: row.read(savedBooks.filePath) ?? '',
+          sourceUrl: row.read(savedBooks.sourceUrl),
+          size: row.read(savedBooks.fileSize)!,
+        ),
+    ];
   }
 
   /// Older versions kept the cover picture as text in the row, up to several

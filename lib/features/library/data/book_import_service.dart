@@ -258,7 +258,7 @@ class BookImportService {
     }
 
     _scheduleCoverExtraction(ctx);
-    return ImportResult.success(ctx.book!.title, bookId: ctx.bookId);
+    return ImportResult.success(ctx.known?.title ?? ctx.book!.title, bookId: ctx.bookId);
   }
 
   Future<ImportResult> _doDocumentImport(
@@ -298,7 +298,7 @@ class BookImportService {
       return ImportResult.failure(_friendlyImportError(e));
     }
 
-    return ImportResult.success(ctx.title!, bookId: ctx.bookId);
+    return ImportResult.success(ctx.known?.title ?? ctx.title!, bookId: ctx.bookId);
   }
 
   Future<ImportResult?> _inspect(_ImportCtx ctx) async {
@@ -342,18 +342,21 @@ class BookImportService {
     }
     ctx.fileSize = fileSize;
     ctx.contentHash = await _contentHash(ctx.file, inspected: ctx.inspection?.hash);
-    ctx.bookId = ctx.contentHash;
   }
 
   Future<ImportResult?> _deduplicate(_ImportCtx ctx) async {
     final existing = await _findByHash(ctx.contentHash);
     if (existing != null) {
       if (existing.deletedAt != null && ctx.restoreTrashed) {
-        ctx.isKnownBook = true;
+        ctx
+          ..known = existing
+          ..bookId = existing.id;
         return _restoreFromTrash(existing);
       }
       if (existing.deletedAt == null && await isBookFileMissing(existing)) {
-        ctx.isKnownBook = true;
+        ctx
+          ..known = existing
+          ..bookId = existing.id;
         return null;
       }
       _logger.info(
@@ -445,6 +448,10 @@ class BookImportService {
   }
 
   Future<void> _registerBookInDb(_ImportCtx ctx) async {
+    if (ctx.known case final known?) {
+      await _relinkKnownBook(ctx, known, formatToDbString(ctx.format));
+      return;
+    }
     final book = ctx.book!;
     ctx.authorIds = [];
     final authorCompanions = <AuthorsCompanion>[];
@@ -497,7 +504,40 @@ class BookImportService {
     });
   }
 
+  /// The book gets its file back. Its title, authors, description and encoding may be
+  /// the reader's own, so they stay.
+  Future<void> _relinkKnownBook(_ImportCtx ctx, SavedBook known, String format) =>
+      _database.transaction(() async {
+        final source = ctx.sourceUrl ?? ctx.filePath;
+        await (_database.update(_database.savedBooks)..where((t) => t.id.equals(known.id))).write(
+          SavedBooksCompanion(
+            sourceUrl: Value(source),
+            fileSize: Value(ctx.fileSize),
+            filePath: Value(ctx.targetFile!.path),
+            storageMode: const Value('internal'),
+            externalUri: const Value(null),
+          ),
+        );
+        await _database
+            .into(_database.downloads)
+            .insertOnConflictUpdate(
+              DownloadsCompanion.insert(
+                id: known.id,
+                bookId: known.id,
+                bookTitle: Value(known.title),
+                format: format,
+                sourceUrl: source,
+                targetPath: Value(ctx.targetFile!.path),
+                status: DownloadStatusDb.completed,
+              ),
+            );
+      });
+
   Future<void> _registerDocumentInDb(_ImportCtx ctx) async {
+    if (ctx.known case final known?) {
+      await _relinkKnownBook(ctx, known, ctx.format.name);
+      return;
+    }
     await _database.transaction(() async {
       await _database
           .into(_database.savedBooks)
@@ -553,7 +593,7 @@ class BookImportService {
         final f = ctx.targetFile!;
         if (f.path != ctx.file.path && await f.exists()) await f.delete();
       }
-      if (!ctx.isKnownBook) await _deletePartialImportRows(ctx.bookId);
+      if (ctx.known == null) await _deletePartialImportRows(ctx.bookId);
     } on Object catch (e) {
       _logger.warning(
         'Failed to cleanup failed import for ${ctx.bookId}: $e',
@@ -652,8 +692,19 @@ class BookImportService {
       .where((entity) => entity is File)
       .cast<File>();
 
-  /// Sizes of the files that already became books, by path.
-  Future<Map<String, int>> knownFileSizes() => _database.bookDao.getFileSizes();
+  /// Sizes of the files that already became books, by path. A book that lost its own
+  /// copy is left out: the scan brings the file back.
+  Future<Map<String, int>> knownFileSizes() async {
+    final sizes = <String, int>{};
+    for (final (:filePath, :sourceUrl, :size) in await _database.bookDao.getFileSizes()) {
+      if (sourceUrl != null && sourceUrl.startsWith('/') && sourceUrl != filePath) {
+        if (!await File(filePath).exists()) continue;
+        sizes[sourceUrl] = size;
+      }
+      sizes[filePath] = size;
+    }
+    return sizes;
+  }
 
   /// Sizes of the files that took a hash of the beginning in this run: their
   /// rows may not be written yet.
@@ -780,10 +831,10 @@ class _ImportCtx {
   Uint8List? bytes;
   late final int fileSize;
   late final String contentHash;
-  String bookId = '';
+  late String bookId = contentHash;
 
   /// The library already had this book, only its file was gone.
-  bool isKnownBook = false;
+  SavedBook? known;
   String? title;
   NormalizedBook? book;
   File? targetFile;

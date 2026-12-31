@@ -8,6 +8,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/platform/app_file_storage.dart';
+import 'package:glibusta/features/library/data/book_delete_service.dart';
 import 'package:glibusta/features/library/data/book_import_service.dart';
 import 'package:glibusta/features/library/data/cover_extraction_service.dart';
 import 'package:glibusta/features/library/data/inspectors/book_inspection_result.dart';
@@ -74,13 +75,33 @@ void main() {
       final id = (await service.importFile(file.path)).bookId!;
       final stored = File((await db.bookDao.getBookById(id))!.filePath);
       await db.bookDao.updateReadingStatus(id, 'finished');
+      await db.bookDao.updateBook(
+        bookId: id,
+        title: 'Моё название',
+        authorIds: ['author_mine'],
+        genreIds: const [],
+        description: 'Моё описание',
+      );
+      await (db.update(db.savedBooks)..where((t) => t.id.equals(id))).write(
+        const SavedBooksCompanion(userForcedEncoding: Value('windows-1251')),
+      );
       expect((await service.importFile(file.path)).isDuplicate, isTrue);
 
       await stored.delete();
       expect((await service.importFile(file.path)).isSuccess, isTrue);
 
       expect(stored.existsSync(), isTrue);
-      expect((await db.bookDao.getBookById(id))!.readingStatus, 'finished');
+      final book = (await db.bookDao.getBookById(id))!;
+      expect(book.readingStatus, 'finished');
+      expect(
+        (book.title, book.authorIds, book.description),
+        (
+          'Моё название',
+          ['author_mine'],
+          'Моё описание',
+        ),
+      );
+      expect(book.userForcedEncoding, 'windows-1251');
     });
 
     test('a document sent inside a ZIP is unpacked', () async {
@@ -201,6 +222,36 @@ void main() {
       expect((await scanner.scanWithResult()).imported, 0);
 
       await file.writeAsBytes(List<int>.filled(300, 2));
+      expect((await scanner.scanWithResult()).imported, 1);
+    });
+
+    test('a scan brings back a lost file, but not a book deleted for good', () async {
+      final storage = _TestAppFileStorage(tempDir);
+      service = BookImportService(
+        db,
+        storage,
+        CoverExtractionService(storage),
+        parsers: [_RecordingParser()],
+      );
+      final booksDir = await storage.booksDir();
+      await booksDir.create(recursive: true);
+      final source = File('${booksDir.path}/from_reader.epub');
+      await source.writeAsBytes(List<int>.filled(200, 1));
+      final scanner = LibraryScanner(service, storage);
+      expect((await scanner.scanWithResult()).imported, 1);
+      final book = (await db.bookDao.getAllBooks()).single;
+      expect(book.filePath, isNot(source.path));
+
+      await File(book.filePath).delete();
+      expect((await scanner.scanWithResult()).imported, 1);
+      expect(File(book.filePath).existsSync(), isTrue);
+
+      await BookDeleteService(db, storage).deleteBookCompletely(book.id);
+      expect(File(book.filePath).existsSync(), isFalse);
+      expect(source.existsSync(), isTrue);
+      await scanner.scanLazy();
+      await scanner.scanLazy();
+      expect(await db.bookDao.getAllBooks(), isEmpty);
       expect((await scanner.scanWithResult()).imported, 1);
     });
 
