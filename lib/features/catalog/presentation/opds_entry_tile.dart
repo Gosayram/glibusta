@@ -38,6 +38,7 @@ class OpdsEntryTile extends ConsumerWidget {
         ? entry.downloads.keys.first
         : await showModalBottomSheet<BookFormat>(
             context: context,
+            useRootNavigator: true,
             isScrollControlled: true,
             builder: (_) => FormatSelectionSheet(
               bookTitle: entry.title,

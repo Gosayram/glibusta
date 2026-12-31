@@ -109,6 +109,7 @@ class BottomActionBar extends ConsumerWidget {
 
     final selectedFormat = await showModalBottomSheet<BookFormat>(
       context: context,
+      useRootNavigator: true,
       builder: (context) => FormatSelectionSheet(
         bookTitle: book.title,
         formats: formats,

@@ -22,6 +22,7 @@ Future<T?> showAdaptivePanel<T>({
   if (context.isCompact) {
     return showModalBottomSheet<T>(
       context: context,
+      useRootNavigator: true,
       useSafeArea: useSafeArea,
       isScrollControlled: isScrollControlled,
       backgroundColor: backgroundColor,

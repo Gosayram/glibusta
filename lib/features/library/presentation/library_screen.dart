@@ -1317,6 +1317,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _showImportSheet(BuildContext context, WidgetRef ref) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => SafeArea(
         child: ListView(
           shrinkWrap: true,
@@ -1368,6 +1369,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _showCollectionFilterSheet(BuildContext context, WidgetRef ref) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       builder: (ctx) => _CollectionFilterSheet(
         selectedCollectionId: _selectedCollectionId,
         onSelect: (id, name) {
@@ -1384,6 +1386,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _showTagPicker(BuildContext context, Book book) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (_) => _TagPickerSheet(book: book),
     );
@@ -1392,6 +1395,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _showCollectionPicker(BuildContext context, WidgetRef ref, Book book) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (ctx) => _CollectionPickerSheet(book: book),
     );
@@ -1400,6 +1404,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _showEditMetadata(BuildContext context, WidgetRef ref, Book book) {
     showModalBottomSheet<void>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       builder: (ctx) => EditMetadataSheet(book: book),
     );
