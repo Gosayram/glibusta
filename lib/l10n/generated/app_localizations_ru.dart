@@ -169,6 +169,9 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get withoutSeries => 'Вне циклов';
+
+  @override
   String seriesCount(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

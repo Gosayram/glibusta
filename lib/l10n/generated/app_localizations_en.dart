@@ -165,6 +165,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get withoutSeries => 'Not in a series';
+
+  @override
   String seriesCount(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

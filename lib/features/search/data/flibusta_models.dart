@@ -49,6 +49,9 @@ class AuthorDetailResponse {
   final String? avatarUrl;
   final String biography;
   final List<AuthorSeriesGroup> seriesGroups;
+
+  /// Books that are in no series.
+  final List<AuthorBookItem> otherBooks;
   final List<SearchBookItem> books;
 
   const AuthorDetailResponse({
@@ -57,6 +60,7 @@ class AuthorDetailResponse {
     this.avatarUrl,
     this.biography = '',
     this.seriesGroups = const [],
+    this.otherBooks = const [],
     required this.books,
   });
 }

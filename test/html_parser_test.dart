@@ -19,6 +19,24 @@ void main() {
       );
     });
 
+    test('books in no series are not put into the last one', () {
+      final author = FlibustaHtmlSource.parseAuthorDetail(
+        '''
+<h1>Автор</h1><form method="POST">
+<a href="/s/5"><span class="h8">Цикл</span></a> (<a href="/g/1">Роман</a>)<br>
+<input type="checkbox"> - 2.  <a href="/b/1">Том</a> <a href="/b/1/fb2">(fb2)</a><br>
+<p class="genre"><a href="/g/2">Повесть</a></p>
+<input type="checkbox"> -  <a href="/b/2">Отдельная</a><br></form>
+''',
+        '7',
+      );
+
+      final book = author.seriesGroups.single.books.single;
+      expect((book.name, book.index, book.formats.single), ('Том', 2, 'fb2'));
+      expect(author.otherBooks.single.name, 'Отдельная');
+      expect(author.books, hasLength(2));
+    });
+
     test('books of every kind of list have their authors', () {
       Map<String, String> books(String html) => {
         for (final book in FlibustaHtmlSource.parseBookItems(parse('<div id="main">$html</div>')))

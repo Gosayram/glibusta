@@ -368,6 +368,12 @@ abstract class AppLocalizations {
   /// **'{count,plural, =0{no books} one{{count} book} few{{count} books} other{{count} books}}'**
   String bookCountRu(num count);
 
+  /// No description provided for @withoutSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in a series'**
+  String get withoutSeries;
+
   /// No description provided for @seriesCount.
   ///
   /// In en, this message translates to:

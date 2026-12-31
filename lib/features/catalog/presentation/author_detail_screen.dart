@@ -23,6 +23,8 @@ class AuthorDetailScreen extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final asyncDetail = ref.watch(authorDetailProvider(authorId));
     return Scaffold(
+      // The loaded page has a bar of its own with the name.
+      appBar: asyncDetail.hasValue ? null : AdaptiveAppBar(title: Text(l10n.authorFallback)),
       body: asyncDetail.when(
         data: (AuthorDetailResponse detail) {
           if (detail.books.isEmpty && detail.seriesGroups.isEmpty) {
@@ -127,24 +129,21 @@ class _AuthorDetailContentState extends State<_AuthorDetailContent> {
             SliverToBoxAdapter(child: _SeriesHeader(series: series)),
             SliverList.builder(
               itemCount: series.books.length,
-              itemBuilder: (context, index) {
-                final book = series.books[index];
-                return _AuthorBookTile(book: book, index: index);
-              },
+              itemBuilder: (context, index) => _AuthorBookTile(book: series.books[index]),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 8)),
-          ]
-        else
-          SliverList.builder(
-            itemCount: detail.books.length,
-            itemBuilder: (context, index) {
-              final book = detail.books[index];
-              return ListTile(
-                title: Text(book.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                onTap: () => context.push('/book/${book.id}', extra: book.name),
-              );
-            },
+          ],
+
+        if (hasSeries && detail.otherBooks.isNotEmpty)
+          SliverToBoxAdapter(
+            child: _SeriesHeader(
+              series: AuthorSeriesGroup(id: '', name: AppLocalizations.of(context).withoutSeries),
+            ),
           ),
+        SliverList.builder(
+          itemCount: detail.otherBooks.length,
+          itemBuilder: (context, index) => _AuthorBookTile(book: detail.otherBooks[index]),
+        ),
 
         const SliverToBoxAdapter(child: SizedBox(height: 32)),
       ],
@@ -345,9 +344,8 @@ class _SeriesHeader extends StatelessWidget {
 
 class _AuthorBookTile extends StatelessWidget {
   final AuthorBookItem book;
-  final int index;
 
-  const _AuthorBookTile({required this.book, required this.index});
+  const _AuthorBookTile({required this.book});
 
   @override
   Widget build(BuildContext context) {

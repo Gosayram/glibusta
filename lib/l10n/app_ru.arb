@@ -46,6 +46,7 @@
   "opdsDownloading": "Загрузка",
   "bookCount": "{count,plural, =0{нет книг} one{{count} книга} few{{count} книги} many{{count} книг} other{{count} книг}}",
   "bookCountRu": "{count,plural, =0{нет книг} one{{count} книга} few{{count} книги} many{{count} книг} other{{count} книг}}",
+  "withoutSeries": "Вне циклов",
   "seriesCount": "{count,plural, =1{{count} цикл} few{{count} цикла} many{{count} циклов} other{{count} циклов}}",
   "pagesLabel": "{count} с.",
   "settingsAccount": "Аккаунт",

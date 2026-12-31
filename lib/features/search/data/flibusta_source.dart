@@ -209,10 +209,11 @@ class FlibustaHtmlSource extends BookSource {
 
   Future<AuthorDetailResponse> getAuthorDetail(String authorId, {CancelToken? cancelToken}) async {
     final html = await client.getWithMirror('a/$authorId', cancelToken: cancelToken, cached: true);
-    return _parseAuthorDetailResponse(html, authorId);
+    return parseAuthorDetail(html, authorId);
   }
 
-  AuthorDetailResponse _parseAuthorDetailResponse(String html, String authorId) {
+  @visibleForTesting
+  static AuthorDetailResponse parseAuthorDetail(String html, String authorId) {
     final doc = parse(html);
 
     String name = '';
@@ -259,6 +260,7 @@ class FlibustaHtmlSource extends BookSource {
     }
 
     final seriesGroups = <AuthorSeriesGroup>[];
+    final otherBooks = <AuthorBookItem>[];
     final allBooks = <SearchBookItem>[];
     final seenBookIds = <String>{};
 
@@ -267,6 +269,10 @@ class FlibustaHtmlSource extends BookSource {
 
       for (final child in booksForm.nodes) {
         if (child is! Element) continue;
+
+        // The genres of a series are in the line of its name. A paragraph of
+        // genres stands above books that are in no series.
+        if (child.localName == 'p') currentSeries = null;
 
         if (child.localName == 'a') {
           final href = child.attributes['href'] ?? '';
@@ -342,10 +348,11 @@ class FlibustaHtmlSource extends BookSource {
             if (seenBookIds.add(bookId)) {
               final bookItem = SearchBookItem(id: bookId, name: bookName);
               allBooks.add(bookItem);
-              currentSeries?.books.add(
+              (currentSeries?.books ?? otherBooks).add(
                 AuthorBookItem(
                   id: bookId,
                   name: bookName,
+                  index: currentSeries == null ? null : _numberBefore(child),
                   rating: rating,
                   formats: formats,
                 ),
@@ -364,6 +371,7 @@ class FlibustaHtmlSource extends BookSource {
         final bookName = a.text.trim();
         if (id != null && bookName.isNotEmpty && seenBookIds.add(id)) {
           allBooks.add(SearchBookItem(id: id, name: bookName));
+          otherBooks.add(AuthorBookItem(id: id, name: bookName));
         }
       }
     }
@@ -374,8 +382,18 @@ class FlibustaHtmlSource extends BookSource {
       avatarUrl: avatarUrl,
       biography: biography,
       seriesGroups: seriesGroups,
+      otherBooks: otherBooks,
       books: allBooks,
     );
+  }
+
+  /// The place in the series: « - 2. » in the text before the link of the book.
+  static int? _numberBefore(Element link) {
+    final siblings = link.parentNode!.nodes;
+    final at = siblings.indexOf(link);
+    if (at < 1) return null;
+    final match = RegExp(r'(\d{1,4})\.\s*$').firstMatch(siblings[at - 1].text ?? '');
+    return match == null ? null : int.parse(match.group(1)!);
   }
 
   // ── Series Detail ─────────────────────────────────────────────────────────

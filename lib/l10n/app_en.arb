@@ -46,6 +46,7 @@
   "opdsDownloading": "Downloading",
   "bookCount": "{count,plural, =1{{count} book} other{{count} books}}",
   "bookCountRu": "{count,plural, =0{no books} one{{count} book} few{{count} books} other{{count} books}}",
+  "withoutSeries": "Not in a series",
   "seriesCount": "{count,plural, =1{{count} series} other{{count} series}}",
   "pagesLabel": "{count} p.",
   "settingsAccount": "Account",
