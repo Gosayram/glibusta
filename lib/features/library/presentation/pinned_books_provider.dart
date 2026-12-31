@@ -6,7 +6,6 @@ import '../data/book_repository_impl.dart';
 
 part 'pinned_books_provider.g.dart';
 
-const _maxPinnedBooks = 5;
 const _pinnedKey = 'pinned_book_ids';
 
 @riverpod
@@ -31,25 +30,12 @@ class PinnedBooks extends _$PinnedBooks {
   Future<void> _toggle(String bookId) async {
     final current = await future;
     final prefs = await SharedPreferences.getInstance();
-    List<String> updated;
-    if (current.contains(bookId)) {
-      updated = List.from(current)..remove(bookId);
-    } else {
-      updated = List.from(current);
-      if (updated.length >= _maxPinnedBooks) {
-        updated.removeLast();
-      }
-      updated.add(bookId);
-    }
+    final updated = current.contains(bookId)
+        ? current.where((id) => id != bookId).toList()
+        : [...current, bookId];
     await prefs.setStringList(_pinnedKey, updated);
     state = AsyncData(updated);
   }
-
-  int get count => switch (state) {
-    AsyncData(:final value) => value.length,
-    _ => 0,
-  };
-  bool get isFull => count >= _maxPinnedBooks;
 }
 
 @riverpod

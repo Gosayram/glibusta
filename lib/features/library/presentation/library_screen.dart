@@ -509,6 +509,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       action(book);
     }
 
+    final isPinned = ref.watch(pinnedBooksProvider).value?.contains(bookId) ?? false;
     return MenuAnchor(
       builder: (_, menu, _) => IconButton(
         icon: const Icon(Icons.more_vert),
@@ -520,6 +521,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           leadingIcon: const Icon(Icons.info_outline),
           onPressed: () => open((book) => context.push('/book/${book.id}', extra: book.title)),
           child: const Text('О книге'),
+        ),
+        MenuItemButton(
+          leadingIcon: Icon(isPinned ? Icons.push_pin : Icons.push_pin_outlined),
+          onPressed: () => open((book) => ref.read(pinnedBooksProvider.notifier).toggle(book.id)),
+          child: Text(isPinned ? 'Открепить' : 'Закрепить'),
         ),
         MenuItemButton(
           leadingIcon: const Icon(Icons.folder_outlined),
