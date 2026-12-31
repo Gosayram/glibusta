@@ -774,7 +774,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     ReaderSettingsNotifier notifier, {
     bool isEink = false,
   }) {
-    final brightness = Theme.of(context).brightness;
+    // "System" follows the app; the panel itself may be dark because of the page.
+    final brightness = Theme.of(Navigator.of(context, rootNavigator: true).context).brightness;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -920,7 +921,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     ReaderSettingsNotifier notifier, {
     bool isEink = false,
   }) {
-    final brightness = Theme.of(context).brightness;
+    final brightness = Theme.of(Navigator.of(context, rootNavigator: true).context).brightness;
     final isSynced = settings.uiTheme == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
