@@ -1016,7 +1016,10 @@ final class ReaderController {
     // The saved number may come from an older way of counting: the place is what counts.
     final progress = reopenedAtEnd
         ? position.progressPercent
-        : _progressAt(position.chapterIndex, position.paragraphIndex);
+        : _progressAt(
+            position.chapterIndex,
+            position.paragraphIndex + position.localOffset / 100,
+          );
     _updateState(
       _state.copyWith(
         currentPosition: position.copyWith(progressPercent: progress),
@@ -1214,7 +1217,7 @@ final class ReaderController {
     // Bookmarks and search results do not know how far in the book they are.
     final progress = target.progressPercent >= 1
         ? 1.0
-        : _progressAt(target.chapterIndex, target.paragraphIndex);
+        : _progressAt(target.chapterIndex, target.paragraphIndex + target.localOffset / 100);
     final clamped = target.copyWith(progressPercent: progress);
     _updateState(
       _state.copyWith(

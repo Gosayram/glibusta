@@ -41,8 +41,7 @@ final class ReadingInfoNotifierProvider
   }
 }
 
-String _$readingInfoNotifierHash() =>
-    r'c5208cd987c79da1cd5700441904b8b91e358896';
+String _$readingInfoNotifierHash() => r'c5208cd987c79da1cd5700441904b8b91e358896';
 
 abstract class _$ReadingInfoNotifier extends $Notifier<ReadingInfoModel> {
   ReadingInfoModel build();
