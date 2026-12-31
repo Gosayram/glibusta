@@ -15,6 +15,8 @@ import 'user_collections_provider.dart';
 
 export 'user_collections_provider.dart';
 
+const _margin = EdgeInsets.symmetric(horizontal: 16);
+
 class CollectionsScreen extends ConsumerStatefulWidget {
   const CollectionsScreen({super.key});
 
@@ -32,86 +34,95 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
       appBar: const AdaptiveAppBar(
         title: Text('Коллекции'),
       ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Новая коллекция',
-        onPressed: () => _showCreateDialog(),
-        child: const Icon(Icons.add),
-      ),
+      // With no collections the card in the list does the same.
+      floatingActionButton: userAsync.value?.isNotEmpty ?? false
+          ? FloatingActionButton(
+              tooltip: 'Новая коллекция',
+              onPressed: () => _showCreateDialog(),
+              child: const Icon(Icons.add),
+            )
+          : null,
       body: ListView(
         // Room for the button floating over the last row.
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 88 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(0, 16, 0, 88 + MediaQuery.paddingOf(context).bottom),
         children: [
           // User collections section
           userAsync.when(
             data: (List<Collection> userCollections) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Мои коллекции',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      if (userCollections.isNotEmpty)
+              return Padding(
+                padding: _margin,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
                         Text(
-                          '${userCollections.length}',
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          'Мои коллекции',
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  if (userCollections.isEmpty)
-                    Card(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () => _showCreateDialog(),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.add_circle_outline,
-                                color: Theme.of(context).colorScheme.primary,
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                'Создать коллекцию',
-                                style: TextStyle(
+                        if (userCollections.isNotEmpty)
+                          Text(
+                            '${userCollections.length}',
+                            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (userCollections.isEmpty)
+                      Card(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _showCreateDialog(),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.add_circle_outline,
                                   color: Theme.of(context).colorScheme.primary,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 12),
+                                Text(
+                                  'Создать коллекцию',
+                                  style: TextStyle(
+                                    color: Theme.of(context).colorScheme.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
+                      )
+                    else
+                      ...userCollections.map(
+                        (col) => _UserCollectionTile(
+                          collection: col,
+                          bookCount: ref.watch(collectionBookCountsProvider).value?[col.id] ?? 0,
+                          onDelete: () => _deleteCollection(col.id),
+                          onRename: () => _showRenameDialog(col),
+                        ),
                       ),
-                    )
-                  else
-                    ...userCollections.map(
-                      (col) => _UserCollectionTile(
-                        collection: col,
-                        bookCount: ref.watch(collectionBookCountsProvider).value?[col.id] ?? 0,
-                        onDelete: () => _deleteCollection(col.id),
-                        onRename: () => _showRenameDialog(col),
-                      ),
-                    ),
-                  const SizedBox(height: 24),
-                ],
+                    const SizedBox(height: 24),
+                  ],
+                ),
               );
             },
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
           ),
           // Smart collections section
-          Text(
-            'Автоматические',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
+          Padding(
+            padding: _margin,
+            child: Text(
+              'Автоматические',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -120,6 +131,7 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
               final nonEmpty = collections.where((c) => !c.isEmpty).toList();
               if (nonEmpty.isEmpty) {
                 return Card(
+                  margin: _margin,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -158,7 +170,6 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Center(child: Text('Ошибка: $e')),
           ),
-          const SizedBox(height: 80),
         ],
       ),
     );
@@ -363,40 +374,47 @@ class _SmartCollectionSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 8),
-        Row(
-          children: [
-            Icon(
-              collection.type.icon,
-              size: 20,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              collection.type.label,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '${collection.books.length}',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer,
+        Padding(
+          padding: _margin,
+          child: MergeSemantics(
+            child: Row(
+              children: [
+                Icon(
+                  collection.type.icon,
+                  size: 20,
+                  color: theme.colorScheme.primary,
                 ),
-              ),
+                const SizedBox(width: 8),
+                Text(
+                  collection.type.label,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${collection.books.length}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         SizedBox(
           height: 246,
           child: ListView.separated(
+            // The row goes to the edges of the screen, only its ends have a margin.
+            padding: _margin,
             separatorBuilder: (_, _) => const SizedBox(width: 12),
             scrollDirection: Axis.horizontal,
             itemCount: collection.books.length,
