@@ -258,46 +258,9 @@ class MobileShell extends StatelessWidget {
   }
 }
 
-class TabletShell extends StatelessWidget {
-  const TabletShell({super.key, required this.navigationShell});
-  final StatefulNavigationShell navigationShell;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Row(
-          children: [
-            FocusTraversalGroup(
-              policy: ReadingOrderTraversalPolicy(),
-              child: Focus(
-                canRequestFocus: false,
-                onKeyEvent: _handleSidebarKey,
-                child: AdaptiveNavigation(
-                  selectedIndex: navigationShell.currentIndex,
-                  onDestinationSelected: (index) => navigationShell.goBranch(
-                    index,
-                    initialLocation: index == navigationShell.currentIndex,
-                  ),
-                ),
-              ),
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: FocusTraversalGroup(
-                policy: ReadingOrderTraversalPolicy(),
-                child: navigationShell,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class DesktopShell extends StatelessWidget {
-  const DesktopShell({super.key, required this.navigationShell});
+/// A tablet or a wide window: the rail is at the side.
+class WideShell extends StatelessWidget {
+  const WideShell({super.key, required this.navigationShell});
   final StatefulNavigationShell navigationShell;
 
   @override
@@ -449,12 +412,8 @@ class ShellWithNav extends ConsumerWidget {
       return const Scaffold(body: SizedBox.shrink());
     }
 
-    if (context.isCompact) {
-      return MobileShell(navigationShell: shell);
-    } else if (context.isMedium) {
-      return TabletShell(navigationShell: shell);
-    } else {
-      return DesktopShell(navigationShell: shell);
-    }
+    return context.isCompact
+        ? MobileShell(navigationShell: shell)
+        : WideShell(navigationShell: shell);
   }
 }

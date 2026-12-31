@@ -222,6 +222,9 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
           builder: FlutterSmartDialog.init(
             builder: (context, child) {
               final scheme = Theme.of(context).colorScheme;
+              final iconBrightness = scheme.brightness == Brightness.light
+                  ? Brightness.dark
+                  : Brightness.light;
               final page = SkeletonizerConfig(
                 data: SkeletonizerConfigData(
                   enableSwitchAnimation: true,
@@ -235,9 +238,10 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
                     // The colour of the tab bar above it, not the white strip of the system.
                     systemNavigationBarColor: scheme.surfaceContainer.withValues(alpha: 0.94),
                     systemNavigationBarContrastEnforced: false,
-                    systemNavigationBarIconBrightness: scheme.brightness == Brightness.light
-                        ? Brightness.dark
-                        : Brightness.light,
+                    systemNavigationBarIconBrightness: iconBrightness,
+                    // For screens with no app bar at the very top, as on a tablet.
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness: iconBrightness,
                   ),
                   child: _GlobalKeyboardShortcuts(
                     key: const Key('global-keyboard-shortcuts'),
