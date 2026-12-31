@@ -23,6 +23,7 @@ import '../data/book_open_service.dart';
 import '../data/book_search_service.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/per_book_settings_service.dart';
+import '../data/place_keeper.dart';
 import '../data/reader_typography_persistence.dart';
 import '../domain/reader.dart';
 import 'reader_content.dart'
@@ -1624,10 +1625,14 @@ final class ReaderController {
 
   // ── Actions ───────────────────────────────────────────
 
+  /// Tells a page bookmark, whose text is the start of the page, from a mark on
+  /// text the reader selected.
+  static const _pageBookmark = 'page';
+
   /// Whether [bookmark] marks the place on screen. Marks on selected text are
   /// quotes, not page bookmarks.
   bool isBookmarkHere(Bookmark bookmark) =>
-      bookmark.selectedText == null &&
+      (bookmark.selectedText == null || bookmark.highlightStyle == _pageBookmark) &&
       bookmark.chapterIndex == _state.currentPosition.chapterIndex &&
       bookmark.paragraphIndex == _state.currentPosition.paragraphIndex;
 
@@ -1654,6 +1659,11 @@ final class ReaderController {
     final position = _state.currentPosition.copyWith(bookId: _bookId, updatedAt: DateTime.now());
     final database = _db;
     final id = newMonotonicId();
+    final block = _state
+        .chapterAt(position.chapterIndex)
+        ?.blocks
+        .elementAtOrNull(position.paragraphIndex);
+    final excerpt = placeExcerpt(block?.text ?? '', position.localOffset / 100);
     unawaited(
       database
           .into(database.bookmarks)
@@ -1664,6 +1674,8 @@ final class ReaderController {
               chapterIndex: position.chapterIndex,
               paragraphIndex: position.paragraphIndex,
               localOffset: position.localOffset / 100.0,
+              selectedText: excerpt,
+              highlightStyle: excerpt == null ? null : _pageBookmark,
               createdAt: position.updatedAt,
             ),
           )

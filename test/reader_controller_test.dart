@@ -436,6 +436,13 @@ void main() {
       expect(await marks(), unorderedEquals([3, 40]));
       await ctrl.toggleBookmark();
       expect(await marks(), [3]);
+
+      // A bookmark keeps the words of its page and is still a page bookmark.
+      ctrl.handleFocusPositionChanged(0, 0);
+      await ctrl.toggleBookmark();
+      final mark = (await db.select(db.bookmarks).get()).firstWhere((b) => b.paragraphIndex == 0);
+      expect(mark.selectedText, isNotEmpty);
+      expect(ctrl.isBookmarkHere(mark), isTrue);
     });
 
     testWidgets('a tap at the edge of a wide window turns the page', (tester) async {

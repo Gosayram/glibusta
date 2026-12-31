@@ -3,6 +3,23 @@ import 'package:drift/drift.dart';
 import '../../../core/database/app_database.dart';
 import 'parsers/normalized_book.dart';
 
+String _plain(String text) =>
+    text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// The words a page starts with: [text] from [part] (0..1) of its length, whole words.
+/// Null when the paragraph has no words, such as a picture.
+String? placeExcerpt(String text, double part) {
+  const limit = 120;
+  final plain = _plain(text);
+  final at = (plain.length * part.clamp(0.0, 1.0)).floor();
+  final start = at == 0 ? 0 : plain.lastIndexOf(' ', at) + 1;
+  final rest = plain.substring(start);
+  if (rest.isEmpty) return null;
+  if (rest.length <= limit) return rest;
+  final end = rest.lastIndexOf(' ', limit);
+  return '${rest.substring(0, end > 0 ? end : limit)}…';
+}
+
 /// Where a reading place, a bookmark or a note was before the book was parsed anew.
 typedef KeptPlace = ({
   String text,
@@ -17,9 +34,6 @@ class PlaceKeeper {
   PlaceKeeper(this._db);
 
   final AppDatabase _db;
-
-  static String _plain(String text) =>
-      text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll(RegExp(r'\s+'), ' ').trim();
 
   Future<List<KeptPlace>> collect(
     String bookId,

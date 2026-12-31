@@ -61,4 +61,13 @@ void main() {
     final marks = {for (final m in await db.select(db.bookmarks).get()) m.id: m.paragraphIndex};
     expect(marks, {'kept': 0, 'lost': 1});
   });
+
+  test('the words of a page start at a whole word and are cut at one', () {
+    expect(placeExcerpt('Он\u00ADо  было\nтак', 0), 'Оно было так');
+    expect(placeExcerpt('Один два три', 0.5), 'два три');
+    expect(placeExcerpt(' ', 0), isNull);
+    final long = placeExcerpt('слово ' * 50, 0)!;
+    expect(long.length, lessThanOrEqualTo(121));
+    expect(long, endsWith('слово…'));
+  });
 }
