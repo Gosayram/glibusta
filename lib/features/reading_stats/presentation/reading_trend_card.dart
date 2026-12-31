@@ -34,7 +34,9 @@ class ReadingTrendChart extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 Text(
                   totalLabel,
@@ -42,7 +44,6 @@ class ReadingTrendChart extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const SizedBox(width: 8),
                 Text(
                   '· $activeDays из ${trend.length} дней с чтением',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
