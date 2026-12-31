@@ -497,6 +497,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           bookId: widget.bookId,
           chapterIndex: target.chapterIndex,
           paragraphIndex: target.paragraphIndex,
+          localOffset: 0,
+          progressPercent: 0,
         ),
       );
       return;
@@ -516,6 +518,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             bookId: widget.bookId,
             chapterIndex: chapterIndex,
             paragraphIndex: i,
+            localOffset: 0,
+            progressPercent: 0,
           ),
         );
         return;
