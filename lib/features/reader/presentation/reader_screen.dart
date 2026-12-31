@@ -1409,8 +1409,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   Widget _buildGestureWrappedContent(
     BuildContext context,
     ReaderState readerState,
-    ReaderSettings settings,
-  ) {
+    ReaderSettings settings, {
+    required double horizontalPadding,
+  }) {
+    void handleTap(TapUpDetails details) {
+      if (!_canInteract) return;
+      if (_selectedText != null) {
+        setState(() => _selectedText = null);
+        return;
+      }
+      _ctrl.handleTap(details, MediaQuery.sizeOf(context));
+    }
+
     if (readerState.metadata == null) return const SizedBox.shrink();
     return SelectionAreaWrapper(
       onSelectionChanged: (selectedContent) {
@@ -1473,38 +1483,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   settings.longPressAction != LongPressAction.selectText
               ? _ctrl.handleLongPress
               : null,
+          // The page takes its own taps; these are for the margins of a wide screen.
+          onTapUp: handleTap,
           behavior: HitTestBehavior.translucent,
           child: RepaintBoundary(
             child: ReaderCornerLongPressOverlay(
               settings: settings,
               onAction: _canInteract ? _ctrl.handleCornerLongPress : (_) {},
-              child: ReaderContentBody(
-                metadata: readerState.metadata!,
-                loadedChapters: readerState.loadedChapters,
-                settings: settings,
-                scrollController: _ctrl.scrollController,
-                onTap: _canInteract
-                    ? (details) {
-                        if (_selectedText != null) {
-                          setState(() => _selectedText = null);
-                          return;
-                        }
-                        _ctrl.handleTap(details, MediaQuery.sizeOf(context));
-                      }
-                    : (
-                        _,
-                      ) {},
-                initialPage: readerState.currentPosition.chapterIndex,
-                initialParagraph: readerState.currentPosition.paragraphIndex,
-                initialPart: readerState.currentPosition.localOffset / 100,
-                highlightQuery: readerState.highlightedQuery,
-                chapterHighlights: _buildChapterHighlights(),
-                customColors: _resolveCustomColors(settings),
-                onLinkTap: (href) => _handleLinkTap(href, readerState),
-                onPageChanged: (chapterIndex) => _ctrl.handlePageChanged(chapterIndex),
-                onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
-                onEndReached: _ctrl.handleEndReached,
-                pageTurns: _ctrl.pageTurns,
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                child: ReaderContentBody(
+                  metadata: readerState.metadata!,
+                  loadedChapters: readerState.loadedChapters,
+                  settings: settings,
+                  scrollController: _ctrl.scrollController,
+                  onTap: handleTap,
+                  initialPage: readerState.currentPosition.chapterIndex,
+                  initialParagraph: readerState.currentPosition.paragraphIndex,
+                  initialPart: readerState.currentPosition.localOffset / 100,
+                  highlightQuery: readerState.highlightedQuery,
+                  chapterHighlights: _buildChapterHighlights(),
+                  customColors: _resolveCustomColors(settings),
+                  onLinkTap: (href) => _handleLinkTap(href, readerState),
+                  onPageChanged: (chapterIndex) => _ctrl.handlePageChanged(chapterIndex),
+                  onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
+                  onEndReached: _ctrl.handleEndReached,
+                  pageTurns: _ctrl.pageTurns,
+                ),
               ),
             ),
           ),
@@ -1554,9 +1559,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           // Only the page takes its colour: dialogs opened from it lie on the app's surface.
           content: DefaultTextStyle.merge(
             style: TextStyle(color: _pageColors(settings).text),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-              child: _buildGestureWrappedContent(context, readerState, settings),
+            child: _buildGestureWrappedContent(
+              context,
+              readerState,
+              settings,
+              horizontalPadding: horizontalPadding,
             ),
           ),
         ),

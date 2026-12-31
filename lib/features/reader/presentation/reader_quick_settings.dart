@@ -163,7 +163,28 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
           child: LowVisionSwitch(contentPadding: EdgeInsets.zero),
         ),
       _section('Размер шрифта', _buildFontSizeRow(settings, notifier)),
-      _section('Цвет страницы', _buildThemeRow(context, settings, notifier, isEink: isEink)),
+      _section(
+        'Цвет страницы',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildThemeRow(context, settings, notifier, isEink: isEink),
+            // Several squares look alike: the name tells which one is on.
+            if (settings.activeColorPresetId.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ExcludeSemantics(
+                  child: Text(
+                    settings.theme.displayName,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
       _section('Яркость', _buildBrightnessRow(settings, notifier)),
       _section('Тёплый фильтр', _buildWarmthRow(settings, notifier)),
       _group('Свои цвета и фон', [
@@ -1768,24 +1789,19 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     ValueChanged<bool> onChanged, {
     bool isEink = false,
   }) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: isEink ? Colors.black : null),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            label,
-            style: isEink ? const TextStyle(color: Colors.black) : null,
-          ),
-        ),
-        Switch.adaptive(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: isEink ? Colors.black : null,
-          activeTrackColor: isEink ? Colors.black26 : null,
-          inactiveTrackColor: isEink ? Colors.grey.shade300 : null,
-        ),
-      ],
+    // The sheet has a colour of its own, which would hide the ripple.
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        secondary: Icon(icon, size: 20, color: isEink ? Colors.black : null),
+        title: Text(label, style: TextStyle(fontSize: 14, color: isEink ? Colors.black : null)),
+        value: value,
+        onChanged: onChanged,
+        activeThumbColor: isEink ? Colors.black : null,
+        activeTrackColor: isEink ? Colors.black26 : null,
+        inactiveTrackColor: isEink ? Colors.grey.shade300 : null,
+      ),
     );
   }
 
@@ -1844,7 +1860,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
       PageTurnAnimation.none: 'Нет',
       PageTurnAnimation.slide: 'Слайд',
       PageTurnAnimation.fade: 'Затухание',
-      PageTurnAnimation.curl: 'Свертывание',
+      PageTurnAnimation.curl: 'Свёртывание',
       PageTurnAnimation.stack: 'Стопка',
     },
     onChanged: (v) => notifier.updatePageTurnAnimation(v),

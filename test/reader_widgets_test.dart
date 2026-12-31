@@ -25,6 +25,7 @@ import 'package:glibusta/features/reader/presentation/reader_chrome.dart';
 import 'package:glibusta/features/reader/presentation/reader_content.dart';
 import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_custom_css_editor.dart';
+import 'package:glibusta/features/reader/presentation/reader_entry_screen.dart';
 import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:glibusta/features/reader/presentation/reader_quick_settings.dart';
 import 'package:glibusta/features/reader/presentation/reader_screen.dart';
@@ -451,11 +452,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await openSettingsPage(tester, 'Режим');
-      final twoColumnsRow = find.ancestor(
-        of: find.text('Две колонки'),
-        matching: find.byType(Row),
-      );
-      await tester.tap(find.descendant(of: twoColumnsRow, matching: find.byType(Switch)));
+      // The whole row turns the setting on, not the switch alone.
+      await tester.tap(find.text('Две колонки'));
       await tester.pumpAndSettle();
 
       final service = PerBookSettingsService(PerBookSettingsDao(db));
@@ -784,6 +782,91 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(ReaderTopBar), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
+    for (final (theme, expected) in [
+      (ReaderTheme.dark, Brightness.dark),
+      (ReaderTheme.sepia, Brightness.light),
+      (ReaderTheme.system, Brightness.light),
+    ]) {
+      testWidgets('panels over a ${theme.name} page are ${expected.name}', (tester) async {
+        late BuildContext inside;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              readerSettingsProvider.overrideWith(
+                () => _TestReaderSettingsNotifier(ReaderSettings(theme: theme)),
+              ),
+            ],
+            child: MaterialApp(
+              theme: ThemeData.light(),
+              darkTheme: ThemeData.dark(),
+              themeMode: ThemeMode.light,
+              home: ReaderPanelTheme(
+                child: Builder(
+                  builder: (context) {
+                    inside = context;
+                    return const SizedBox();
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(Theme.of(inside).brightness, expected);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      });
+    }
+
+    testWidgets('a tap on the margin of a wide screen turns the page', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 800);
+      addTearDown(tester.view.reset);
+      final chapter = ReaderChapter(
+        index: 0,
+        title: 'Глава 1',
+        blocks: [
+          for (var i = 0; i < 60; i++) ReaderBlock(index: i, text: 'Абзац $i. ${'слово ' * 40}'),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db, chapter: chapter)),
+            readerSettingsProvider.overrideWith(
+              () => _TestReaderSettingsNotifier(const ReaderSettings()),
+            ),
+          ],
+          child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final controller = ProviderScope.containerOf(
+        tester.element(find.byType(ReaderScreen)),
+      ).read(readerControllerProvider('book-1'));
+      expect(tester.getRect(find.byType(ReaderContentBody)).right, lessThan(1190));
+      expect(controller.state.currentPosition.paragraphIndex, 0);
+
+      await tester.tapAt(const Offset(1190, 400));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      final next = controller.state.currentPosition.paragraphIndex;
+      expect(next, greaterThan(0));
+
+      await tester.tapAt(const Offset(10, 400));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(controller.state.currentPosition.paragraphIndex, 0);
+
+      // Over the text the page and the margin must not both take the tap.
+      await tester.tapAt(const Offset(1000, 400));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(controller.state.currentPosition.paragraphIndex, next);
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });
