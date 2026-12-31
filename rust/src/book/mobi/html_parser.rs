@@ -714,8 +714,9 @@ impl MobiHtmlParser {
         if let Some(m) = STRIP_OUTER_RE.captures(chunk) {
             let tag_name = m.get(1).unwrap().as_str();
             let after_open = &chunk[m.get(0).unwrap().end()..];
-            let close_tag = format!("</{}>", tag_name.to_lowercase());
-            if let Some(close_idx) = after_open.to_lowercase().rfind(&close_tag) {
+            let close_tag = format!("</{}>", tag_name.to_ascii_lowercase());
+            // Unicode lowercase can be longer, so its index does not fit the text.
+            if let Some(close_idx) = after_open.to_ascii_lowercase().rfind(&close_tag) {
                 return after_open[..close_idx].to_string();
             }
             return after_open.to_string();
@@ -752,6 +753,14 @@ mod tests {
         let span = &blocks[0].rich_spans.as_ref().expect("rich span")[0];
         assert_eq!(span.text, "Read");
         assert!(span.href.is_none());
+    }
+
+    #[test]
+    fn letters_that_grow_in_lower_case_do_not_break_the_closing_tag() {
+        let text = "\u{130}".repeat(10);
+        let blocks = MobiHtmlParser::new().parse(&format!("<p>{text}</P>"));
+        assert_eq!(blocks[0].text, text);
+        MobiHtmlParser::new().parse(&format!("<pfoo>{text}</p>"));
     }
 
     #[test]
