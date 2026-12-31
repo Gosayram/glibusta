@@ -53,16 +53,23 @@ Future<List<SmartCollection>> smartCollections(Ref ref) async {
     // Progress unavailable — collections will show partial results
   }
 
+  bool isFinished(Book b) =>
+      b.readingStatus == ReadingStatus.finished || (progressMap[b.id]?.progressPercent ?? 0) >= 1;
+
   // Currently reading: has progress, opened within last 30 days
   final reading = allBooks.where((b) {
     final progress = progressMap[b.id];
-    if (progress == null) return false;
+    if (progress == null || isFinished(b) || b.readingStatus == ReadingStatus.dropped) {
+      return false;
+    }
     return now.difference(progress.lastRead).inDays <= 30;
   }).toList();
   collections.add(SmartCollection(type: SmartCollectionType.reading, books: reading));
 
-  // Abandoned: has progress, last read > 30 days ago
+  // Abandoned: marked so, or has progress and last read > 30 days ago
   final abandoned = allBooks.where((b) {
+    if (isFinished(b)) return false;
+    if (b.readingStatus == ReadingStatus.dropped) return true;
     final progress = progressMap[b.id];
     if (progress == null) return false;
     return now.difference(progress.lastRead).inDays > 30;
@@ -70,12 +77,20 @@ Future<List<SmartCollection>> smartCollections(Ref ref) async {
   collections.add(SmartCollection(type: SmartCollectionType.abandoned, books: abandoned));
 
   // To read: no progress
-  final toRead = allBooks.where((b) => !progressMap.containsKey(b.id)).toList();
+  final toRead = allBooks
+      .where(
+        (b) =>
+            !progressMap.containsKey(b.id) &&
+            !isFinished(b) &&
+            b.readingStatus != ReadingStatus.dropped,
+      )
+      .toList();
   collections.add(SmartCollection(type: SmartCollectionType.toRead, books: toRead));
 
   // Recently opened: last read < 7 days
-  final recentlyOpened = reading.where((b) {
-    final progress = progressMap[b.id]!;
+  final recentlyOpened = allBooks.where((b) {
+    final progress = progressMap[b.id];
+    if (progress == null) return false;
     return now.difference(progress.lastRead).inDays < 7;
   }).toList();
   collections.add(SmartCollection(type: SmartCollectionType.recentlyOpened, books: recentlyOpened));
