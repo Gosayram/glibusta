@@ -156,6 +156,24 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('a new title does not touch an author with a comma in the name', (tester) async {
+      final book = _makeTestBook(title: 'Опечатка', authorNames: const ['Дюма, Александр']);
+      final repo = FakeBookRepository();
+      await tester.pumpWidget(_buildSheetHarness(book: book, repository: repo));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.widgetWithText(TextFormField, 'Опечатка'), 'Три мушкетёра');
+      await tester.tap(find.text('Сохранить'));
+      await tester.pumpAndSettle();
+
+      expect(repo.updatedBooks.single.authorNames, ['Дюма, Александр']);
+      expect(repo.updatedBooks.single.authorIds, ['author1']);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('empty title is rejected', (tester) async {
       final book = _makeTestBook(title: 'Книга');
       final repo = FakeBookRepository();

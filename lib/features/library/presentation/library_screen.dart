@@ -1821,11 +1821,15 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
   late final TextEditingController _descriptionController;
   bool _saving = false;
 
+  /// «Дюма, Александр» is one author, so such names are parted by «;».
+  late final _hasCommaNames = widget.book.authorNames.any((name) => name.contains(','));
+  late final _authorsText = widget.book.authorNames.join(_hasCommaNames ? '; ' : ', ');
+
   @override
   void initState() {
     super.initState();
     _titleController = TextEditingController(text: widget.book.title);
-    _authorController = TextEditingController(text: widget.book.authorNames.join(', '));
+    _authorController = TextEditingController(text: _authorsText);
     _descriptionController = TextEditingController(text: widget.book.description ?? '');
   }
 
@@ -1922,15 +1926,18 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
 
     setState(() => _saving = true);
     try {
-      final authorNames = _authorController.text
-          .split(',')
-          .map((s) => s.trim())
-          .where((s) => s.isNotEmpty)
-          .toList();
+      final authorsText = _authorController.text;
+      final authorNames = authorsText == _authorsText
+          ? widget.book.authorNames
+          : authorsText
+                .split(_hasCommaNames || authorsText.contains(';') ? ';' : ',')
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList();
 
       final updated = widget.book.copyWith(
         title: _titleController.text.trim(),
-        authorIds: authorNames,
+        authorIds: authorsText == _authorsText ? widget.book.authorIds : authorNames,
         authorNames: authorNames,
         description: _descriptionController.text.trim(),
       );
