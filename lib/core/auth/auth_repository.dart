@@ -55,7 +55,7 @@ class AuthRepository {
     final formId = _extractFormValue(html, 'form_id');
 
     if (formBuildId == null || formId == null) {
-      throw const AuthException('Failed to extract form tokens');
+      throw const AuthException('Failed to extract form tokens', isRefusal: false);
     }
 
     final formData = {
@@ -102,7 +102,10 @@ class AuthRepository {
     // The site leads a signed-in user on; the form shown again means a refusal,
     // whatever its words are.
     if (cookies.isEmpty || response.statusCode == 200) {
-      throw const AuthException('Login failed: no session cookies received');
+      throw AuthException(
+        'Login failed: no session cookies received',
+        isRefusal: response.statusCode == 200,
+      );
     }
 
     return UserSession(
@@ -130,7 +133,11 @@ class AuthRepository {
 
 class AuthException implements Exception {
   final String message;
-  const AuthException(this.message);
+
+  /// The site has read the name and the password and has not taken them. Otherwise it
+  /// answered with some other page.
+  final bool isRefusal;
+  const AuthException(this.message, {this.isRefusal = true});
 
   @override
   String toString() => 'AuthException: $message';
@@ -224,6 +231,10 @@ final flutterSecureStorageProvider = Provider<FlutterSecureStorage>(
 // Requests only read it: without keepAlive the session was gone before each of them.
 @Riverpod(keepAlive: true)
 class AuthStateNotifier extends _$AuthStateNotifier {
+  /// Goes up with every sign-in and with [forgetSession]: an answer to an older
+  /// sign-in belongs to a session, or even a site, that is not there any more.
+  int _attempt = 0;
+
   @override
   Future<AuthStateData> build() async {
     try {
@@ -256,8 +267,9 @@ class AuthStateNotifier extends _$AuthStateNotifier {
   }
 
   Future<void> login(String name, String password, bool persistent) async {
+    final attempt = ++_attempt;
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final session = await ref
           .read(authRepositoryProvider)
           .login(
@@ -265,6 +277,7 @@ class AuthStateNotifier extends _$AuthStateNotifier {
             password: password,
             persistent: persistent,
           );
+      if (attempt != _attempt) return const AuthStateData();
       await _saveSession(session);
       try {
         await _updateRememberedCredentials(
@@ -284,6 +297,7 @@ class AuthStateNotifier extends _$AuthStateNotifier {
         session: session,
       );
     });
+    if (attempt == _attempt) state = result;
   }
 
   Future<void> logout() async {
@@ -305,6 +319,7 @@ class AuthStateNotifier extends _$AuthStateNotifier {
   /// The session and the saved password belong to one site: another address must
   /// not get them.
   Future<void> forgetSession() async {
+    _attempt++;
     state = const AsyncValue.data(AuthStateData());
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -324,6 +339,7 @@ class AuthStateNotifier extends _$AuthStateNotifier {
   }
 
   Future<bool> tryAutoLogin() async {
+    final attempt = _attempt;
     final secureStorage = ref.read(flutterSecureStorageProvider);
     String? username;
     String? password;
@@ -345,6 +361,7 @@ class AuthStateNotifier extends _$AuthStateNotifier {
             password: password,
             persistent: true,
           );
+      if (attempt != _attempt) return false;
       await _saveSession(session);
       state = AsyncValue.data(
         AuthStateData(
@@ -353,7 +370,9 @@ class AuthStateNotifier extends _$AuthStateNotifier {
         ),
       );
       return true;
-    } on AuthException {
+    } on AuthException catch (e) {
+      // A page of the provider or of repairs says nothing about the password.
+      if (!e.isRefusal || attempt != _attempt) return false;
       // ponytail: creds are invalid — purge to stop retry storms on every 401.
       await _updateRememberedCredentials(name: '', password: '', persistent: false);
       state = const AsyncValue.data(AuthStateData());

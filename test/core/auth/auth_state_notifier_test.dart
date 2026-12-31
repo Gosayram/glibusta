@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,6 +71,47 @@ void main() {
     expect(container.read(authStateProvider).value!.session, isNull);
     verify(() => secureStorage.delete(key: 'auth_password')).called(1);
     verifyNever(() => authRepository.logout());
+  });
+
+  test('an answer that comes after the site was changed signs nobody in', () async {
+    final answer = Completer<UserSession>();
+    when(
+      () => authRepository.login(name: 'user', password: 'password', persistent: true),
+    ).thenAnswer((_) => answer.future);
+    final notifier = container.read(authStateProvider.notifier);
+    await container.read(authStateProvider.future);
+    final login = notifier.login('user', 'password', true);
+
+    await notifier.forgetSession();
+    answer.complete(const UserSession(name: 'user', cookies: {'a': 'b'}));
+    await login;
+
+    expect(container.read(authStateProvider).value!.isAuthenticated, isFalse);
+    verifyNever(
+      () => secureStorage.write(
+        key: any(named: 'key'),
+        value: any(named: 'value'),
+      ),
+    );
+  });
+
+  test('only a refusal of the site removes the saved password', () async {
+    when(
+      () => secureStorage.read(key: any(named: 'key')),
+    ).thenAnswer((_) async => 'saved');
+    var isRefusal = false;
+    when(
+      () => authRepository.login(name: 'saved', password: 'saved', persistent: true),
+    ).thenAnswer((_) async => throw AuthException('', isRefusal: isRefusal));
+    final notifier = container.read(authStateProvider.notifier);
+    await container.read(authStateProvider.future);
+
+    expect(await notifier.tryAutoLogin(), isFalse);
+    verifyNever(() => secureStorage.delete(key: 'auth_password'));
+
+    isRefusal = true;
+    expect(await notifier.tryAutoLogin(), isFalse);
+    verify(() => secureStorage.delete(key: 'auth_password')).called(1);
   });
 
   test('stores credentials when signing in with persistence', () async {
