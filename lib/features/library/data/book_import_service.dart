@@ -501,6 +501,7 @@ class BookImportService {
               status: DownloadStatusDb.completed,
             ),
           );
+      await _database.seriesDao.saveSeriesOfBook(ctx.bookId, book.metadata);
     });
   }
 

@@ -632,19 +632,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         ? const <BookSery>[]
         : await db.seriesDao.getBooksInSeries(series.first.id);
     if (!mounted) return;
-    final ordered = [...books]
-      ..sort((a, b) => (a.sequenceNumber ?? 0).compareTo(b.sequenceNumber ?? 0));
-    final next = ordered.indexWhere((b) => b.bookId == widget.bookId) + 1;
+    final next = books.indexWhere((b) => b.bookId == widget.bookId) + 1;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Книга прочитана!'),
-        action: next > 0 && next < ordered.length
+        action: next > 0 && next < books.length
             ? SnackBarAction(
                 label: 'Следующая',
                 onPressed: () {
                   if (!mounted) return;
                   _ctrl.saveProgress();
-                  GoRouter.of(context).go('/reader/${ordered[next].bookId}');
+                  GoRouter.of(context).go('/reader/${books[next].bookId}');
                 },
               )
             : null,

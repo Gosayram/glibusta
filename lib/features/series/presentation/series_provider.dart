@@ -28,21 +28,7 @@ Future<List<SeriesInfo>> allSeries(Ref ref) async {
     }
   }
 
-  if (allBookIds.isEmpty) {
-    final infos = seriesList
-        .map(
-          (s) => SeriesInfo(
-            id: s.id,
-            name: s.name,
-            description: s.description,
-            books: const [],
-            bookSeriesRows: const [],
-          ),
-        )
-        .toList();
-    infos.sort((a, b) => a.name.compareTo(b.name));
-    return infos;
-  }
+  if (allBookIds.isEmpty) return const [];
 
   // Batch: load all books in one query
   final allBooks = await db.bookDao.getBooksByIds(allBookIds.toList());
@@ -64,18 +50,8 @@ Future<List<SeriesInfo>> allSeries(Ref ref) async {
   final infos = <SeriesInfo>[];
   for (final s in seriesList) {
     final bookSeriesRows = allBookSeriesRows[s.id];
-    if (bookSeriesRows == null || bookSeriesRows.isEmpty) {
-      infos.add(
-        SeriesInfo(
-          id: s.id,
-          name: s.name,
-          description: s.description,
-          books: const [],
-          bookSeriesRows: const [],
-        ),
-      );
-      continue;
-    }
+    // Its books are deleted.
+    if (bookSeriesRows == null) continue;
     final books = <Book>[];
     for (final bsRow in bookSeriesRows) {
       final row = bookMap[bsRow.bookId];

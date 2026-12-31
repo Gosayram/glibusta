@@ -79,19 +79,26 @@ final bookOpenServiceProvider = Provider<BookOpenService>((ref) {
   final ftsService = ref.watch(fullTextSearchProvider);
   final logger = ref.watch(appLoggerProvider);
   final highlights = ref.watch(highlightRepositoryProvider);
+  final database = ref.watch(databaseProvider);
   return BookOpenService(
     storage,
     fileRepo,
     logger: logger,
     ftsService: ftsService,
-    places: PlaceKeeper(ref.watch(databaseProvider)),
-    onParsed: (bookId, book) => highlights.reanchorHighlights(
-      bookId: bookId,
-      chapterBlockTexts: {
-        for (final chapter in book.chapters)
-          chapter.index: [for (final block in chapter.blocks) block.text],
-      },
-    ),
+    places: PlaceKeeper(database),
+    onParsed: (bookId, book) async {
+      await highlights.reanchorHighlights(
+        bookId: bookId,
+        chapterBlockTexts: {
+          for (final chapter in book.chapters)
+            chapter.index: [for (final block in chapter.blocks) block.text],
+        },
+      );
+      // Books added by older versions have no series yet.
+      if (await database.bookDao.getBookById(bookId) != null) {
+        await database.seriesDao.saveSeriesOfBook(bookId, book.metadata);
+      }
+    },
   );
 });
 
