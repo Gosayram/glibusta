@@ -9,6 +9,7 @@ import '../../../core/platform/adaptive_context.dart';
 import '../../../core/utils/format_utils.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/error_state_widget.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../../search/presentation/search_screen.dart' show searchLocation;
 import 'download_queue.dart';
 
@@ -163,10 +164,9 @@ class DownloadTile extends ConsumerWidget {
         foregroundColor: failed ? scheme.onErrorContainer : scheme.onSecondaryContainer,
         child: Icon(_statusIcon(task.status), size: 20),
       ),
-      title: Text(
+      title: WholeWordsText(
         title.isNotEmpty ? title : Uri.decodeComponent(task.sourceUrl.split('/').last),
         maxLines: 2,
-        overflow: TextOverflow.ellipsis,
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -10,6 +10,7 @@ import '../../../../shared/models/book.dart';
 import '../../../../shared/models/download_task.dart';
 import '../../../../shared/widgets/app_animations.dart';
 import '../../../../shared/widgets/book_cover_image.dart';
+import '../../../../shared/widgets/whole_words_text.dart';
 
 class BookHeader extends StatelessWidget {
   final Book book;
@@ -48,12 +49,12 @@ class BookHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 8),
-        Text(
+        WholeWordsText(
           book.title,
           // No cut here: this is the only place that shows the whole title.
           style: book.title.length > 50
-              ? theme.textTheme.titleMedium
-              : theme.textTheme.headlineSmall,
+              ? theme.textTheme.titleMedium!
+              : theme.textTheme.headlineSmall!,
         ),
         if (book.displayAuthor.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -153,7 +154,7 @@ class _BookAuthorsState extends State<_BookAuthors> {
           if (_siteId(i, names.length) case final id?)
             _link(theme, name, () => unawaited(context.push('/author/$id')))
           else
-            Text(
+            WholeWordsText(
               name,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -185,7 +186,7 @@ class _BookAuthorsState extends State<_BookAuthors> {
             heightFactor: 1,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(
+              child: WholeWordsText(
                 text,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: theme.colorScheme.primary,

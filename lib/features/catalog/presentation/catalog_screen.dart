@@ -152,7 +152,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                   children: [
                     for (final category in categories.take(8))
                       ActionChip(
-                        label: Text(category.name),
+                        // A long name takes two lines instead of losing its end.
+                        label: Text(category.name, maxLines: 2, softWrap: true),
                         onPressed: () => context.push('/genre/${category.id}'),
                       ),
                   ],
@@ -330,7 +331,7 @@ class _QuickAccessTile extends StatelessWidget {
                 Icon(icon, color: theme.colorScheme.onSecondaryContainer),
                 // Three tiles in a row leave no room for a larger font.
                 MediaQuery.withClampedTextScaling(
-                  maxScaleFactor: 1.3,
+                  maxScaleFactor: MediaQuery.sizeOf(context).width < 360 ? 1.15 : 1.3,
                   child: Text(
                     label,
                     style: theme.textTheme.labelLarge?.copyWith(

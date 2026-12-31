@@ -22,6 +22,7 @@ import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/adaptive_context.dart';
 import '../../../core/storage/storage_info_model.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({super.key});
@@ -237,14 +238,14 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () => _exportReport(context, info),
                         icon: const Icon(Icons.share, size: 18),
-                        label: const Text('Отчёт'),
+                        label: const WholeWordsText('Отчёт'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.tonal(
                         onPressed: () => _runDiagnostics(),
-                        child: const Text('Проверить'),
+                        child: const WholeWordsText('Проверить'),
                       ),
                     ),
                     if (info.persistentLogSize > 0) ...[

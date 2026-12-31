@@ -11,6 +11,7 @@ import '../../../shared/models/book.dart';
 import '../../../shared/models/search_query.dart';
 import '../../../shared/widgets/book_card.dart';
 import '../../../shared/widgets/book_list_item.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../../catalog/presentation/opds_entry_tile.dart';
 import 'search_controller.dart';
 
@@ -591,7 +592,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   author.name.isNotEmpty ? author.name[0].toUpperCase() : '?',
                 ),
               ),
-              title: Text(author.name),
+              title: WholeWordsText(author.name),
               subtitle: Text(mainName),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => unawaited(context.push('/author/${author.id}')),

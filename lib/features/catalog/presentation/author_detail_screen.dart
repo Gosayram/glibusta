@@ -10,6 +10,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/app_animations.dart';
 import '../../../shared/widgets/book_card_skeleton.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../../search/data/flibusta_models.dart';
 import '../data/author_detail_provider.dart';
 
@@ -296,7 +297,7 @@ class _SeriesHeader extends StatelessWidget {
               Icon(Icons.collections_bookmark, size: 18, color: theme.colorScheme.primary),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
+                child: WholeWordsText(
                   series.name,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w600,
@@ -353,7 +354,7 @@ class _AuthorBookTile extends StatelessWidget {
               child: Text('${book.index}', style: theme.textTheme.labelSmall),
             )
           : null,
-      title: Text(book.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+      title: WholeWordsText(book.name, maxLines: 2),
       subtitle: _buildSubtitle(theme),
       trailing: _buildRatingBadge(theme),
       onTap: () => context.push('/book/${book.id}', extra: book.name),

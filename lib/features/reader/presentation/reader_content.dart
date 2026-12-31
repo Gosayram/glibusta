@@ -16,6 +16,7 @@ import '../../../app/router.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/platform/adaptive_context.dart';
 import '../../../core/platform/file_picker_service.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/parsers/quiz_parser.dart';
 import '../data/reader_colors.dart';
@@ -141,24 +142,6 @@ double _headingScale(int level) => switch (level) {
   3 => 1.25,
   _ => 1.1,
 };
-
-/// Heading size at which its longest word still fits on a line: with a large
-/// font the line would otherwise break in the middle of the word.
-@visibleForTesting
-double fittingHeadingSize(String text, TextStyle style, double maxWidth, TextScaler textScaler) {
-  final size = style.fontSize!;
-  final painter = TextPainter(
-    text: TextSpan(
-      text: text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll(RegExp(r'\s+'), '\n'),
-      style: style,
-    ),
-    textDirection: TextDirection.ltr,
-    textScaler: textScaler,
-  )..layout();
-  final widest = painter.width;
-  painter.dispose();
-  return widest <= maxWidth ? size : size * maxWidth / widest * 0.98;
-}
 
 double _headingSpacing(double ps, int level) => switch (level) {
   1 => ps * 3,
@@ -509,7 +492,7 @@ Widget _buildReaderBlock(
               );
               return text(
                 heading.copyWith(
-                  fontSize: fittingHeadingSize(
+                  fontSize: fittingFontSize(
                     block.text,
                     heading,
                     constraints.maxWidth,
@@ -3613,7 +3596,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
               fontSize: settings.fontSize * _headingScale(level),
               fontWeight: FontWeight.bold,
             );
-        final size = fittingHeadingSize(block.text, heading, width, textScaler);
+        final size = fittingFontSize(block.text, heading, width, textScaler);
         final h = _measureBlockHeight(
           block,
           settings,

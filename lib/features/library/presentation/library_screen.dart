@@ -30,6 +30,7 @@ import '../../../shared/widgets/book_drop_zone.dart';
 import '../../../shared/widgets/book_list_item.dart';
 import '../../../shared/widgets/error_state_widget.dart';
 import '../../../shared/widgets/restorable_scroll_view.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../../collections/presentation/user_collections_provider.dart';
 import '../data/book_data_export.dart';
 import '../data/book_delete_service.dart';
@@ -1439,7 +1440,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     color: Theme.of(context).colorScheme.primary,
                   ),
                   const SizedBox(height: 16),
-                  Text(
+                  WholeWordsText(
                     filtered ? 'Под эти условия книг нет' : 'Ваша библиотека пуста',
                     style: Theme.of(context).textTheme.headlineSmall,
                     textAlign: TextAlign.center,
@@ -1621,9 +1622,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             onLongPress: _selectionMode ? null : () => _enterSelectionMode(book.id),
             onEditMetadata: () => _showEditMetadata(context, ref, book),
             onAddToCollection: () => _showCollectionPicker(context, ref, book),
-          ),
             isPinned: ref.watch(pinnedBooksProvider).value?.contains(book.id) ?? false,
             onTogglePin: () => unawaited(ref.read(pinnedBooksProvider.notifier).toggle(book.id)),
+          ),
         );
       },
     );
@@ -2296,10 +2297,11 @@ class _ContinueReadingCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      WholeWordsText(
                         book.title.isNotEmpty ? book.title : 'Без названия',
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        // The card without its cover, gap and padding.
+                        width: 300 - 72 - 16 - 24,
                         style: theme.textTheme.titleMedium,
                       ),
                       if (book.displayAuthor.isNotEmpty)

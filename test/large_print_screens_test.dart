@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import 'package:glibusta/app/theme.dart';
 import 'package:glibusta/core/connectivity/offline_mode.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/database/tables.dart';
+import 'package:glibusta/core/storage/storage_info_model.dart';
 import 'package:glibusta/features/annotations/presentation/annotations_screen.dart';
 import 'package:glibusta/features/auth/presentation/login_screen.dart';
 import 'package:glibusta/features/book_details/data/book_comments_service.dart';
@@ -151,6 +153,22 @@ Future<void> _fill(AppDatabase db) async {
       );
 }
 
+/// Words on the screen that go on in the next line.
+Set<String> _brokenWords(WidgetTester tester) => {
+  for (final paragraph in tester.allRenderObjects.whereType<RenderParagraph>())
+    if (paragraph.text.toPlainText() case final text)
+      for (final word in RegExp(r'\p{L}+', unicode: true).allMatches(text))
+        if (paragraph
+                .getBoxesForSelection(
+                  TextSelection(baseOffset: word.start, extentOffset: word.end),
+                )
+                .map((box) => box.top.round())
+                .toSet()
+                .length >
+            1)
+          word[0]!,
+};
+
 /// Every screen on the narrowest phone with the largest print, and lying on its side.
 void main() {
   setUpAll(() async {
@@ -158,6 +176,9 @@ void main() {
     dotenv.loadFromString(envString: 'BASE_URL=https://example.org');
     // The font of the tests is twice as wide as the real one.
     await (FontLoader('Inter')..addFont(rootBundle.load('assets/fonts/InterVariable.ttf'))).load();
+    await (FontLoader(
+      'Literata',
+    )..addFont(rootBundle.load('assets/fonts/Literata-Bold.ttf'))).load();
   });
   final screens = <String, Widget Function()>{
     'library': LibraryScreen.new,
@@ -188,8 +209,14 @@ void main() {
   };
 
   for (final MapEntry(key: name, value: build) in screens.entries) {
-    for (final (size, print) in [(const Size(320, 640), 2.0), (const Size(640, 320), 1.3)]) {
-      testWidgets('$name fits ${size.width.round()}x${size.height.round()}, print x$print', (
+    for (final (size, print, isEmpty) in [
+      (const Size(320, 640), 2.0, false),
+      // A book that is not in the database is looked for on the net.
+      if (name != 'book') (const Size(320, 640), 2.0, true),
+      (const Size(640, 320), 1.3, false),
+    ]) {
+      testWidgets('$name${isEmpty ? ' without books' : ''} fits '
+          '${size.width.round()}x${size.height.round()}, print x$print', (
         tester,
       ) async {
         SharedPreferences.setMockInitialValues({});
@@ -200,7 +227,7 @@ void main() {
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final db = AppDatabase.forTesting(NativeDatabase.memory());
-        await _fill(db);
+        if (!isEmpty) await _fill(db);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -227,6 +254,16 @@ void main() {
               ),
               activeDownloadsProvider.overrideWith(
                 (ref) => ref.watch(downloadRepositoryProvider).watchAllDownloads(),
+              ),
+              storageInfoProvider.overrideWithValue(
+                const AsyncData(
+                  StorageInfoModel(
+                    categories: [
+                      StorageCategory(name: 'База данных', icon: 'database', sizeBytes: 123456789),
+                      StorageCategory(name: 'Временные', icon: 'cache', sizeBytes: 123456789),
+                    ],
+                  ),
+                ),
               ),
               networkStateProvider.overrideWith((ref) => const Stream.empty()),
               categoriesProvider.overrideWithValue(
@@ -294,12 +331,15 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
         }
         expect(tester.takeException(), isNull);
+        final broken = _brokenWords(tester);
 
-        for (var i = 0; i < 6; i++) {
+        for (var i = 0; i < 12; i++) {
           await tester.dragFrom(size.center(Offset.zero), const Offset(0, -140));
           await tester.pump(const Duration(milliseconds: 300));
           expect(tester.takeException(), isNull);
+          broken.addAll(_brokenWords(tester));
         }
+        expect(broken, <String>{});
 
         await tester.pumpWidget(const SizedBox());
         // Lets drift close its streams; the database lives in the zone of the test.

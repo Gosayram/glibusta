@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/platform/adaptive_context.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import 'low_vision_switch.dart';
 import 'settings_group.dart';
@@ -12,12 +13,14 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // With a large print the words need the room of the arrow.
+    final arrow = context.isCrampedByPrint ? null : const Icon(Icons.chevron_right);
 
     Widget tile(IconData icon, String title, String subtitle, String route) => ListTile(
       leading: Icon(icon),
       title: Text(title),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: arrow,
       onTap: () => context.push(route),
     );
 
@@ -46,7 +49,7 @@ class MoreScreen extends StatelessWidget {
                 leading: const Icon(Icons.settings_outlined),
                 title: Text(l10n.settingsTitle),
                 subtitle: const Text('Источник, загрузки, оформление, резервные копии'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: arrow,
                 onTap: () => context.go('/settings'),
               ),
             ],

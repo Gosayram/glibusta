@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/app_platform.dart';
+import 'whole_words_text.dart';
 
 /// Horizontal inset reserved on macOS so a back button clears the window's
 /// traffic-light (close/minimize/zoom) controls, which sit at roughly x=14–66.
@@ -63,7 +64,17 @@ class AdaptiveAppBar extends StatelessWidget implements PreferredSizeWidget {
     final useMacInset = hasNativeMenuBar && automaticallyImplyLeading;
     return AppBar(
       key: key,
-      title: title,
+      title: switch (title) {
+        // A one-word title gets smaller instead of losing its end.
+        Text(:final data?, style: null) => Builder(
+          builder: (context) => WholeWordsText(
+            data,
+            maxLines: 1,
+            style: DefaultTextStyle.of(context).style,
+          ),
+        ),
+        _ => title,
+      },
       actions: actions,
       automaticallyImplyLeading: !useMacInset && automaticallyImplyLeading,
       leading: useMacInset ? const AdaptiveBackButton() : null,

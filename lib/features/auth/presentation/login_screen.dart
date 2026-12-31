@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/auth/auth_repository.dart';
 import '../../../core/config/app_settings.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -179,7 +180,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         await launchUrl(uri, mode: LaunchMode.externalApplication);
                       }
                     },
-                    child: const Text('Нет аккаунта? Зарегистрироваться'),
+                    child: const WholeWordsText('Нет аккаунта? Зарегистрироваться'),
                   ),
                 ],
               ),

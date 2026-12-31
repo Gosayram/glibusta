@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/book.dart';
+import 'whole_words_text.dart';
 
 /// Book-cloth tones, all dark enough for white lettering.
 const _palette = [
@@ -155,17 +156,17 @@ class BookCoverImage extends StatelessWidget {
             // "Книга [с иллюстрациями]": the note is under the cover, not on it.
             final shortTitle = fullTitle.replaceAll(RegExp(r'\s*\[[^\]]*\]'), '').trim();
             final title = shortTitle.isEmpty ? fullTitle : shortTitle;
-            final words = TextPainter(
-              text: TextSpan(
-                text: title.split(' ').join('\n'),
-                style: style.copyWith(fontSize: baseSize),
-              ),
-              textDirection: TextDirection.ltr,
-            )..layout();
-            final titleSize = words.width <= coverWidth * 0.8
-                ? baseSize
-                : (baseSize * coverWidth * 0.79 / words.width).clamp(9.0, baseSize);
-            words.dispose();
+            double fitted(String text, TextStyle style) => fittingFontSize(
+              text.replaceAll('-', '- '),
+              style,
+              coverWidth * 0.8,
+              TextScaler.noScaling,
+            ).clamp(7, style.fontSize!);
+            final titleStyle = style.copyWith(fontSize: baseSize);
+            final authorStyle = style.copyWith(
+              fontSize: (coverWidth * 0.075).clamp(10, 14),
+              fontWeight: FontWeight.w400,
+            );
             return Padding(
               padding: EdgeInsets.all(coverWidth * 0.1),
               child: Column(
@@ -181,7 +182,7 @@ class BookCoverImage extends StatelessWidget {
                             maxLines: 5,
                             overflow: TextOverflow.ellipsis,
                             textScaler: TextScaler.noScaling,
-                            style: style.copyWith(fontSize: titleSize),
+                            style: titleStyle.copyWith(fontSize: fitted(title, titleStyle)),
                           ),
                         ),
                         Container(
@@ -199,9 +200,8 @@ class BookCoverImage extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textScaler: TextScaler.noScaling,
-                      style: style.copyWith(
-                        fontSize: (coverWidth * 0.075).clamp(10, 14),
-                        fontWeight: FontWeight.w400,
+                      style: authorStyle.copyWith(
+                        fontSize: fitted(book.displayAuthor, authorStyle),
                       ),
                     ),
                 ],

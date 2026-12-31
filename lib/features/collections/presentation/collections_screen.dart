@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/book_card.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import 'smart_collections_provider.dart';
 import 'user_collections_provider.dart';
 
@@ -89,10 +90,12 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
                                   color: Theme.of(context).colorScheme.primary,
                                 ),
                                 const SizedBox(width: 12),
-                                Text(
-                                  'Создать коллекцию',
-                                  style: TextStyle(
-                                    color: Theme.of(context).colorScheme.primary,
+                                Expanded(
+                                  child: Text(
+                                    'Создать коллекцию',
+                                    style: TextStyle(
+                                      color: Theme.of(context).colorScheme.primary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -146,7 +149,7 @@ class _CollectionsScreenState extends ConsumerState<CollectionsScreen> {
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
+                          child: WholeWordsText(
                             'Добавьте книги, чтобы увидеть автоматические коллекции',
                             style: TextStyle(
                               color: Theme.of(context).colorScheme.onSurfaceVariant,

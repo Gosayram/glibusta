@@ -39,7 +39,7 @@ class AdaptiveNavigation extends StatelessWidget {
     if (context.isCompact) {
       // A larger font breaks «Библиотека» into two lines on a narrow phone.
       return MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.15,
+        maxScaleFactor: MediaQuery.sizeOf(context).width < 360 ? 1 : 1.15,
         child: NavigationBar(
           selectedIndex: selectedIndex,
           onDestinationSelected: onDestinationSelected,

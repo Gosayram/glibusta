@@ -19,6 +19,7 @@ import '../../../core/platform/app_platform.dart';
 import '../../../core/platform/file_picker_service.dart';
 import '../../../core/services/backup_service.dart';
 import '../../../l10n/generated/app_localizations.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../library/data/library_scanner.dart';
 import '../../library/presentation/library_screen.dart' show libraryBooksProvider;
@@ -143,10 +144,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.cell_tower),
-                title: Text(
+                title: WholeWordsText(
                   l10n.settingsMobileDownloads,
                 ),
-                subtitle: Text(
+                subtitle: WholeWordsText(
                   l10n.settingsMobileDownloadsSub,
                 ),
                 value: ref.watch(allowMobileDownloadsProvider),
@@ -154,10 +155,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.play_circle),
-                title: Text(
+                title: WholeWordsText(
                   l10n.settingsAutoResume,
                 ),
-                subtitle: Text(
+                subtitle: WholeWordsText(
                   l10n.settingsAutoResumeSub,
                 ),
                 value: ref.watch(autoResumeOnWifiProvider),
@@ -626,8 +627,8 @@ class _SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(subtitle),
+      title: WholeWordsText(title),
+      subtitle: WholeWordsText(subtitle),
       onTap: onTap,
     );
   }

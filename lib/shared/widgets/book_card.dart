@@ -13,6 +13,7 @@ import '../../features/library/presentation/library_screen.dart';
 import '../models/book.dart';
 import 'adaptive_panel.dart';
 import 'book_cover_image.dart';
+import 'whole_words_text.dart';
 
 /// Widest book card in a grid: grows with the font so that titles keep whole words,
 /// but a phone still shows two cards in a row.
@@ -35,9 +36,9 @@ class BookCard extends StatefulWidget {
   final VoidCallback? onLongPress;
   final VoidCallback? onEditMetadata;
   final VoidCallback? onAddToCollection;
-
   final bool isPinned;
   final VoidCallback? onTogglePin;
+
   const BookCard({
     super.key,
     this.useHero = true,
@@ -49,9 +50,9 @@ class BookCard extends StatefulWidget {
     this.onLongPress,
     this.onEditMetadata,
     this.onAddToCollection,
-  });
     this.isPinned = false,
     this.onTogglePin,
+  });
 
   @override
   State<BookCard> createState() => _BookCardState();
@@ -191,25 +192,23 @@ class _BookCardState extends State<BookCard> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            WholeWordsText(
                               widget.book.title.isNotEmpty ? widget.book.title : 'Без названия',
                               maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
+                              style: theme.textTheme.titleSmall!.copyWith(
                                 fontSize: 14,
                                 height: 1.25,
                               ),
                             ),
                             Flexible(
-                              child: Text(
+                              child: WholeWordsText(
                                 [
                                   ?widget.sourceName,
                                   if (author.isNotEmpty) author,
                                   ?format,
                                 ].join(' · '),
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
+                                style: theme.textTheme.bodySmall!.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
@@ -302,6 +301,7 @@ class _BookCardState extends State<BookCard> {
           dense: true,
           contentPadding: EdgeInsets.zero,
         ),
+      ),
       if (widget.onTogglePin != null)
         PopupMenuItem<VoidCallback>(
           value: widget.onTogglePin,
@@ -312,7 +312,6 @@ class _BookCardState extends State<BookCard> {
             contentPadding: EdgeInsets.zero,
           ),
         ),
-      ),
       if (widget.onEditMetadata != null)
         PopupMenuItem<VoidCallback>(
           value: widget.onEditMetadata,

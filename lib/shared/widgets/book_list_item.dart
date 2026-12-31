@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/app_radius.dart';
 import '../models/book.dart';
 import 'book_cover_image.dart';
+import 'whole_words_text.dart';
 
 /// One book as a row: cover, title, author and formats.
 class BookListItem extends StatelessWidget {
@@ -86,17 +87,15 @@ class BookRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  WholeWordsText(
                     title,
                     maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium,
                   ),
                   if (details.isNotEmpty)
-                    Text(
+                    WholeWordsText(
                       details,
                       maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/database/app_database.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/error_state_widget.dart';
+import '../../../shared/widgets/whole_words_text.dart';
 import '../../library/data/book_titles_provider.dart';
 import '../../reader/domain/reader.dart';
 import '../data/annotation_export.dart';
@@ -288,10 +289,9 @@ class _BookmarkList extends ConsumerWidget {
           child: ListTile(
             leading: const Icon(Icons.bookmark),
             title: bookmark.selectedText != null
-                ? Text(
+                ? WholeWordsText(
                     bookmark.selectedText!,
                     maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                   )
                 : Text('Глава ${bookmark.chapterIndex + 1}, абзац ${bookmark.paragraphIndex + 1}'),
             subtitle: Text(
@@ -393,10 +393,9 @@ class _NoteList extends ConsumerWidget {
               Icons.note,
               color: _parseColor(note.highlightColor),
             ),
-            title: Text(
+            title: WholeWordsText(
               note.content,
               maxLines: 2,
-              overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
               _place(titles, note.bookId, note.chapterIndex),
@@ -492,10 +491,9 @@ class _QuoteList extends ConsumerWidget {
           },
           child: ListTile(
             leading: const Icon(Icons.format_quote),
-            title: Text(
+            title: WholeWordsText(
               quote.selectedText,
               maxLines: 3,
-              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 fontStyle: FontStyle.italic,
               ),

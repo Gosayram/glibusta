@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../shared/widgets/whole_words_text.dart';
 import '../book_details_providers.dart';
 
 class SeriesInfoSection extends ConsumerWidget {
@@ -41,7 +42,7 @@ class SeriesInfoSection extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
+                                WholeWordsText(
                                   s.name,
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.w600,
