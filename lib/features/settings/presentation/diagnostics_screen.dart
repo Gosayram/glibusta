@@ -19,7 +19,7 @@ import '../../../core/config/app_settings.dart';
 import '../../../core/connectivity/offline_mode.dart' show currentNetworkProvider;
 import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
-import '../../../core/utils/format_utils.dart';
+import '../../../core/storage/storage_info_model.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../reader/data/parsers/format_detector.dart';
 
@@ -33,10 +33,8 @@ class DiagnosticsScreen extends ConsumerStatefulWidget {
 class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   Future<DiagnosticsInfo>? _infoFuture;
 
-  @override
-  void initState() {
-    super.initState();
-  }
+  /// Apart from the rest: a server that does not answer must not hold the page.
+  late Future<_Connection> _connection = _checkConnection();
 
   @override
   void didChangeDependencies() {
@@ -85,7 +83,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
           final info = snapshot.data!;
           return ListView(
             children: [
-              _healthSection('Состояние системы', info),
+              _withConnection((c) => _healthSection('Состояние системы', info, c?.ok)),
               _section('Приложение', [
                 ListTile(
                   title: const Text('Версия'),
@@ -184,13 +182,17 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                 ),
               ]),
               _section('Подключение', [
-                ListTile(
-                  title: const Text('Статус'),
-                  trailing: _statusChip(info.connectivityOk),
+                _withConnection(
+                  (c) => ListTile(
+                    title: const Text('Статус'),
+                    trailing: c == null ? const Text('Проверка…') : _statusChip(c.ok),
+                  ),
                 ),
-                ListTile(
-                  title: const Text('Тип'),
-                  trailing: Text(info.connectivityType),
+                _withConnection(
+                  (c) => ListTile(
+                    title: const Text('Тип'),
+                    trailing: Text(c?.type ?? 'Проверка…'),
+                  ),
                 ),
               ]),
               _section('Ошибки', [
@@ -263,11 +265,20 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     );
   }
 
-  Widget _healthSection(String title, DiagnosticsInfo info) {
+  Widget _withConnection(Widget Function(_Connection? connection) builder) {
+    return FutureBuilder<_Connection>(
+      future: _connection,
+      builder: (context, snapshot) => builder(
+        snapshot.connectionState == ConnectionState.done ? snapshot.data : null,
+      ),
+    );
+  }
+
+  Widget _healthSection(String title, DiagnosticsInfo info, bool? connectionOk) {
     final items = <_HealthItem>[
       _HealthItem('База данных', info.dbOk),
       _HealthItem('Хранилище', info.storageOk),
-      _HealthItem('Подключение', info.connectivityOk),
+      if (connectionOk != null) _HealthItem('Подключение', connectionOk),
     ];
     final allOk = items.every((i) => i.ok);
 
@@ -277,13 +288,14 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
         children: [
           Text(title),
           const SizedBox(width: 8),
-          Icon(
-            allOk ? Icons.check_circle : Icons.warning,
-            color: allOk
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.error,
-            size: 20,
-          ),
+          if (connectionOk != null || !allOk)
+            Icon(
+              allOk ? Icons.check_circle : Icons.warning,
+              color: allOk
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.error,
+              size: 20,
+            ),
         ],
       ),
       children: items
@@ -308,6 +320,17 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
               ),
             ),
           )
+          .followedBy([
+            if (connectionOk == null)
+              const ListTile(
+                leading: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                title: Text('Подключение'),
+                trailing: Text('Проверка…'),
+              ),
+          ])
           .toList(),
     );
   }
@@ -337,6 +360,16 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       padding: EdgeInsets.zero,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
+  }
+
+  Future<_Connection> _checkConnection() async {
+    try {
+      final network = await ref.read(currentNetworkProvider.future);
+      final ok = await _probeServer(ref.read(appSettingsControllerProvider).baseUrl);
+      return (ok: ok, type: ok ? network.kind.name : 'Сервер недоступен');
+    } on Object catch (_) {
+      return (ok: false, type: 'Ошибка');
+    }
   }
 
   Future<DiagnosticsInfo> _gatherInfo(BuildContext context, WidgetRef ref) async {
@@ -373,10 +406,12 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     bool storageOk = true;
     String storageFree = 'Неизвестно';
     String appSize = 'Неизвестно';
+    String dbSize = 'Неизвестно';
     try {
       final dir = await getApplicationSupportDirectory();
-      final stat = await dir.stat();
-      appSize = formatBytes(stat.size);
+      final sizes = await computeStorageInfo(db);
+      appSize = sizes.totalHuman;
+      dbSize = sizes.categories.first.sizeHuman;
       // Try to get free space
       final result = await Process.run('df', ['-h', dir.path]);
       if (result.exitCode == 0) {
@@ -390,24 +425,6 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       }
     } on Object catch (_) {
       storageOk = false;
-    }
-
-    // Connectivity check — probe actual server reachability
-    bool connectivityOk = true;
-    String connectivityType = 'Неизвестно';
-    try {
-      final networkAsync = ref.read(currentNetworkProvider.future);
-      final network = await networkAsync;
-      connectivityType = network.kind.name;
-      // Probe the actual server, not just network interface
-      final settings = ref.read(appSettingsControllerProvider);
-      connectivityOk = await _probeServer(settings.baseUrl);
-      if (!connectivityOk) {
-        connectivityType = 'Сервер недоступен';
-      }
-    } on Object catch (_) {
-      connectivityOk = false;
-      connectivityType = 'Ошибка';
     }
 
     // Error info
@@ -484,7 +501,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       totalBooks: totalBooks,
       fb2Count: fb2Count,
       epubCount: epubCount,
-      dbSize: '~${formatBytes(totalBooks * 500 * 1024)}',
+      dbSize: dbSize,
       lastError: lastError,
       recentErrors: recentErrors,
       recentWarnings: recentWarnings,
@@ -493,8 +510,6 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       storageOk: storageOk,
       storageFree: storageFree,
       appSize: appSize,
-      connectivityOk: connectivityOk,
-      connectivityType: connectivityType,
       deviceModel: deviceModel,
       deviceManufacturer: deviceManufacturer,
       deviceBrand: deviceBrand,
@@ -519,6 +534,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     final dateFile =
         '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_'
         '${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+    final connection = await _connection;
     final log = (await AppLogger().readPersistentLog()).split('\n');
     final report = [
       '=== Glibusta Health Report ===',
@@ -538,7 +554,7 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       '--- System ---',
       'DB: ${info.dbOk ? "OK" : "ERROR"}',
       'Storage: ${info.storageOk ? "OK" : "ERROR"} (${info.storageFree} free)',
-      'Connectivity: ${info.connectivityOk ? "OK" : "ERROR"} (${info.connectivityType})',
+      'Connectivity: ${connection.ok ? "OK" : "ERROR"} (${connection.type})',
       '',
       '--- App ---',
       'Version: ${info.appVersion}+${info.buildNumber}',
@@ -587,12 +603,18 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   Future<void> _runDiagnostics() async {
     unawaited(SmartDialog.showToast('Проверка...'));
     final info = _gatherInfo(context, ref);
-    await info;
+    final connection = _checkConnection();
+    await (info, connection).wait;
     if (!mounted) return;
-    setState(() => _infoFuture = info);
+    setState(() {
+      _infoFuture = info;
+      _connection = connection;
+    });
     unawaited(SmartDialog.showToast('Проверка завершена'));
   }
 }
+
+typedef _Connection = ({bool ok, String type});
 
 class _HealthItem {
   const _HealthItem(this.label, this.ok);
@@ -616,8 +638,6 @@ class DiagnosticsInfo {
   final bool storageOk;
   final String storageFree;
   final String appSize;
-  final bool connectivityOk;
-  final String connectivityType;
   final String deviceModel;
   final String deviceManufacturer;
   final String deviceBrand;
@@ -648,8 +668,6 @@ class DiagnosticsInfo {
     required this.storageOk,
     required this.storageFree,
     required this.appSize,
-    required this.connectivityOk,
-    required this.connectivityType,
     required this.deviceModel,
     required this.deviceManufacturer,
     required this.deviceBrand,
