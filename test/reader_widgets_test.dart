@@ -103,18 +103,7 @@ class _TwoChapterBookOpenService extends _FakeBookOpenService {
 }
 
 void main() {
-  setUpAll(() {
-    TestWidgetsFlutterBinding.ensureInitialized();
-    // Suppress overflow errors — they're visual warnings from constrained
-    // test surfaces, not functional bugs. Real app uses BottomSheet/Scroller.
-    FlutterError.onError = (FlutterErrorDetails details) {
-      final exception = details.exception;
-      if (exception is FlutterError && exception.message.contains('overflowed')) {
-        return;
-      }
-      FlutterError.presentError(details);
-    };
-  });
+  setUpAll(TestWidgetsFlutterBinding.ensureInitialized);
 
   Widget wrapInApp(Widget child, {ReaderSettings? initialSettings}) {
     return ProviderScope(
