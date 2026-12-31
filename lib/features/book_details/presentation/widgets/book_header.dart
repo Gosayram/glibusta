@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formats/format_capability.dart';
@@ -58,13 +61,7 @@ class BookHeader extends StatelessWidget {
               ),
               if (book.displayAuthor.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(
-                  book.displayAuthor,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+                _BookAuthors(book: book),
               ],
               if (book.publishDate != null) ...[
                 const SizedBox(height: 8),
@@ -115,5 +112,82 @@ class BookHeader extends StatelessWidget {
         ),
       ],
     ).animate().contentFadeIn();
+  }
+}
+
+/// The authors, each a way to the page with their other books.
+class _BookAuthors extends StatefulWidget {
+  const _BookAuthors({required this.book});
+
+  final Book book;
+
+  @override
+  State<_BookAuthors> createState() => _BookAuthorsState();
+}
+
+class _BookAuthorsState extends State<_BookAuthors> {
+  // A magazine has twenty authors: all of them would push the rest off the screen.
+  static const _shownAtFirst = 3;
+
+  bool _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final book = widget.book;
+    final names = book.authorNames.isEmpty ? [book.displayAuthor] : book.authorNames;
+    final hidden = _all || names.length <= _shownAtFirst + 1 ? 0 : names.length - _shownAtFirst;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (i, name) in names.take(names.length - hidden).indexed)
+          if (_siteId(i, names.length) case final id?)
+            _link(theme, name, () => unawaited(context.push('/author/$id')))
+          else
+            Text(
+              name,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+        if (hidden > 0) _link(theme, 'Ещё $hidden', () => setState(() => _all = true)),
+      ],
+    );
+  }
+
+  /// The number of the author on the site. An author of an imported file has an
+  /// id made from the name, there is no page for it.
+  String? _siteId(int index, int count) {
+    final ids = widget.book.authorIds;
+    if (ids.length != count) return null;
+    return RegExp(r'^\d{1,9}$').hasMatch(ids[index]) ? ids[index] : null;
+  }
+
+  Widget _link(ThemeData theme, String text, VoidCallback onTap) {
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            heightFactor: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                text,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
