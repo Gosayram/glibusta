@@ -2238,7 +2238,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               isOverridden: typo.fontSize != null,
             ),
             _buildPerBookSlider(
-              'Межстрочный',
+              'Строки',
               typo.lineHeight ?? settings.lineHeight,
               1.0,
               3.0,
@@ -2275,7 +2275,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         SizedBox(
           width: 80,
           child: Text(
-            '$label ${value.round()}',
+            '$label ${max <= 3 ? value.toStringAsFixed(1) : value.round()}',
             style: TextStyle(
               fontSize: 12,
               fontWeight: isOverridden ? FontWeight.w600 : FontWeight.normal,
