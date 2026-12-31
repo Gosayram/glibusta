@@ -32,14 +32,9 @@ class BookCommentsService {
   BookCommentsService(this._client);
 
   Future<List<BookComment>> getComments(String bookId) async {
-    try {
-      final html = await _client.getWithMirror('/b/$bookId');
-      return _parseComments(html);
-    } on DioException catch (_) {
-      return const [];
-    } on Object catch (_) {
-      return const [];
-    }
+    // A book added from a file has an id of its own that no site knows.
+    if (int.tryParse(bookId) == null) return const [];
+    return _parseComments(await _client.getWithMirror('/b/$bookId'));
   }
 
   Future<bool> postComment({
@@ -48,7 +43,13 @@ class BookCommentsService {
     required Map<String, String> cookies,
   }) async {
     try {
-      final html = await _client.getWithMirror('/b/$bookId');
+      final cookieHeader = cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
+      // The form belongs to the session, so it comes from the site that gets the answer.
+      final page = await _client.dio.get<String>(
+        '/b/$bookId',
+        options: Options(responseType: ResponseType.plain, headers: {'Cookie': cookieHeader}),
+      );
+      final html = page.data ?? '';
       final formBuildId = _extractFormValue(html, 'form_build_id');
       final formId = _extractFormValue(html, 'form_id');
       final formToken = _extractFormValue(html, 'form_token');
@@ -65,8 +66,6 @@ class BookCommentsService {
         formData['form_token'] = formToken;
       }
 
-      final cookieHeader = cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
-
       await _client.dio.post<String>(
         '/comment/add/node/book',
         data: formData,
@@ -78,8 +77,6 @@ class BookCommentsService {
         ),
       );
       return true;
-    } on DioException catch (_) {
-      return false;
     } on Object catch (_) {
       return false;
     }

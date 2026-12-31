@@ -10,6 +10,7 @@ import '../../../core/auth/auth_repository.dart' as auth;
 import '../../../shared/models/book.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../../shared/widgets/error_state_widget.dart';
 import '../../reader/domain/reader.dart';
 import '../../search/presentation/search_screen.dart' show searchLocation;
 import '../data/book_comments_service.dart';
@@ -603,15 +604,20 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
     return commentsAsync.when(
       data: (comments) => _buildBody(theme, comments, isAuthenticated),
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => _buildBody(theme, const [], isAuthenticated),
+      error: (_, _) => _buildBody(theme, null, isAuthenticated),
     );
   }
 
-  Widget _buildBody(ThemeData theme, List<BookComment> comments, bool isAuthenticated) {
+  Widget _buildBody(ThemeData theme, List<BookComment>? comments, bool isAuthenticated) {
     return Column(
       children: [
         Expanded(
-          child: comments.isEmpty
+          child: comments == null
+              ? ErrorStateWidget(
+                  message: 'Не удалось загрузить комментарии',
+                  onRetry: () => ref.invalidate(commentsForBookProvider(widget.bookId)),
+                )
+              : comments.isEmpty
               ? Center(
                   child: Text(
                     'Нет комментариев',
@@ -719,7 +725,7 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
 
   Future<void> _postComment() async {
     final text = _commentController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isPosting) return;
 
     final authState = ref.read(auth.authStateProvider).value;
     if (authState?.session == null) return;
