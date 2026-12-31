@@ -233,7 +233,7 @@ class _AuthorHeader extends ConsumerWidget {
                       Text(
                         l10n.seriesCount(seriesCount),
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -264,15 +264,9 @@ class _AuthorHeader extends ConsumerWidget {
               crossFadeState: bioExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
               duration: const Duration(milliseconds: 200),
             ),
-            GestureDetector(
-              onTap: onToggleBio,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  bioExpanded ? l10n.collapse : l10n.readMore,
-                  style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.primary),
-                ),
-              ),
+            TextButton(
+              onPressed: onToggleBio,
+              child: Text(bioExpanded ? l10n.collapse : l10n.readMore),
             ),
           ],
         ],

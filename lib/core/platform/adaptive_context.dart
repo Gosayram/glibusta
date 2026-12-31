@@ -67,6 +67,11 @@ extension AdaptiveContext on BuildContext {
   /// True when screen < 600px (phone).
   bool get isCompact => windowClass == WindowClass.compact;
 
+  /// The print is so large for this screen that text beside anything breaks inside words,
+  /// so what stands side by side goes one under the other.
+  bool get isCrampedByPrint =>
+      MediaQuery.sizeOf(this).width / MediaQuery.textScalerOf(this).scale(1) < 240;
+
   /// True when screen 600–840px (foldable / small tablet).
   bool get isMedium => windowClass == WindowClass.medium;
 

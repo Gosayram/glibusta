@@ -19,6 +19,7 @@ import '../../../core/config/app_settings.dart';
 import '../../../core/connectivity/offline_mode.dart' show currentNetworkProvider;
 import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/platform/adaptive_context.dart';
 import '../../../core/storage/storage_info_model.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 
@@ -280,12 +281,21 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       if (connectionOk != null) _HealthItem('Подключение', connectionOk),
     ];
     final allOk = items.every((i) => i.ok);
+    Widget state(_HealthItem item) => Text(
+      item.ok ? 'OK' : 'Ошибка',
+      style: TextStyle(
+        color: item.ok
+            ? Theme.of(context).colorScheme.primary
+            : Theme.of(context).colorScheme.error,
+        fontWeight: FontWeight.bold,
+      ),
+    );
 
     return ExpansionTile(
       initiallyExpanded: true,
       title: Row(
         children: [
-          Text(title),
+          Flexible(child: Text(title)),
           const SizedBox(width: 8),
           if (connectionOk != null || !allOk)
             Icon(
@@ -308,26 +318,20 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                 size: 20,
               ),
               title: Text(item.label),
-              trailing: Text(
-                item.ok ? 'OK' : 'Ошибка',
-                style: TextStyle(
-                  color: item.ok
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context).colorScheme.error,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              subtitle: context.isCrampedByPrint ? state(item) : null,
+              trailing: context.isCrampedByPrint ? null : state(item),
             ),
           )
           .followedBy([
             if (connectionOk == null)
-              const ListTile(
-                leading: SizedBox.square(
+              ListTile(
+                leading: const SizedBox.square(
                   dimension: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-                title: Text('Подключение'),
-                trailing: Text('Проверка…'),
+                title: const Text('Подключение'),
+                subtitle: context.isCrampedByPrint ? const Text('Проверка…') : null,
+                trailing: context.isCrampedByPrint ? null : const Text('Проверка…'),
               ),
           ])
           .toList(),

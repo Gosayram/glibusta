@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/formats/format_capability.dart';
 import '../../../../core/http/http_client.dart';
 import '../../../../core/logging/app_logger.dart';
+import '../../../../core/platform/adaptive_context.dart';
 import '../../../../core/services/opds_service.dart' show filesOfSameBook;
 import '../../../../shared/models/book.dart';
 import '../../../../shared/models/download_task.dart';
@@ -42,6 +43,34 @@ class BottomActionBar extends ConsumerWidget {
     final isDocumentOnly = bestFormat.isDocumentOnly;
     final readLabel = isDocumentOnly ? 'Документ' : 'Читать';
 
+    final buttons = [
+      FilledButton.icon(
+        onPressed: () => unawaited(
+          startReading(
+            context,
+            ref,
+            book,
+            isDownloaded: isDownloaded,
+            availableFormats: details.availableFormats,
+          ),
+        ),
+        icon: Icon(isDocumentOnly ? Icons.description : Icons.play_arrow),
+        label: Text(readLabel),
+      ),
+      if (!isDownloaded)
+        OutlinedButton.icon(
+          onPressed: !isDownloading ? () => _startDownload(context, ref, book, details) : null,
+          icon: isDownloading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.download),
+          label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
+        ),
+    ];
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
@@ -57,42 +86,16 @@ class BottomActionBar extends ConsumerWidget {
                 icon: const Icon(Icons.search),
                 label: const Text('Искать в других источниках'),
               )
+            : context.isCrampedByPrint
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: buttons,
+              )
             : Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => unawaited(
-                        startReading(
-                          context,
-                          ref,
-                          book,
-                          isDownloaded: isDownloaded,
-                          availableFormats: details.availableFormats,
-                        ),
-                      ),
-                      icon: Icon(isDocumentOnly ? Icons.description : Icons.play_arrow),
-                      label: Text(readLabel),
-                    ),
-                  ),
-                  if (!isDownloaded) ...[
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: !isDownloading
-                            ? () => _startDownload(context, ref, book, details)
-                            : null,
-                        icon: isDownloading
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.download),
-                        label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
-                      ),
-                    ),
-                  ],
-                ],
+                spacing: 12,
+                children: [for (final button in buttons) Expanded(child: button)],
               ),
       ),
     );

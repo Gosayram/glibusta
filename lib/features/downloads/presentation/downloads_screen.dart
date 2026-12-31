@@ -5,6 +5,7 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/platform/adaptive_context.dart';
 import '../../../core/utils/format_utils.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/error_state_widget.dart';
@@ -46,7 +47,7 @@ class DownloadsScreen extends ConsumerWidget {
           if (downloads.isEmpty) {
             final theme = Theme.of(context);
             return Center(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(32),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -112,6 +113,46 @@ class DownloadTile extends ConsumerWidget {
         task.status == DownloadStatus.running || task.status == DownloadStatus.paused;
     final failed = task.status == DownloadStatus.failed;
 
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (task.status == DownloadStatus.running)
+          IconButton(
+            icon: const Icon(Icons.pause),
+            tooltip: 'Приостановить',
+            onPressed: () async {
+              if (!await queue.pause(task.id)) {
+                unawaited(SmartDialog.showToast('Этот сайт не поддерживает паузу'));
+              }
+            },
+          ),
+        if (task.status == DownloadStatus.paused)
+          IconButton(
+            icon: const Icon(Icons.play_arrow),
+            tooltip: 'Продолжить',
+            onPressed: () => queue.resume(task.id),
+          ),
+        if (failed || task.status == DownloadStatus.canceled)
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Скачать снова',
+            onPressed: () => queue.retry(task.id),
+          ),
+        if (inProgress || task.status == DownloadStatus.queued)
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Отменить',
+            onPressed: () => queue.cancel(task.id),
+          )
+        else
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            tooltip: 'Убрать из списка',
+            onPressed: () => queue.remove(task.id),
+          ),
+      ],
+    );
+
     return ListTile(
       titleAlignment: ListTileTitleAlignment.top,
       onTap: task.status == DownloadStatus.completed && task.bookId.isNotEmpty
@@ -155,47 +196,10 @@ class DownloadTile extends ConsumerWidget {
                 value: total > 0 ? (task.downloadedBytes ?? 0) / total : null,
               ),
             ),
+          if (context.isCrampedByPrint) actions,
         ],
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (task.status == DownloadStatus.running)
-            IconButton(
-              icon: const Icon(Icons.pause),
-              tooltip: 'Приостановить',
-              onPressed: () async {
-                if (!await queue.pause(task.id)) {
-                  unawaited(SmartDialog.showToast('Этот сайт не поддерживает паузу'));
-                }
-              },
-            ),
-          if (task.status == DownloadStatus.paused)
-            IconButton(
-              icon: const Icon(Icons.play_arrow),
-              tooltip: 'Продолжить',
-              onPressed: () => queue.resume(task.id),
-            ),
-          if (failed || task.status == DownloadStatus.canceled)
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Скачать снова',
-              onPressed: () => queue.retry(task.id),
-            ),
-          if (inProgress || task.status == DownloadStatus.queued)
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: 'Отменить',
-              onPressed: () => queue.cancel(task.id),
-            )
-          else
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Убрать из списка',
-              onPressed: () => queue.remove(task.id),
-            ),
-        ],
-      ),
+      trailing: context.isCrampedByPrint ? null : actions,
     );
   }
 

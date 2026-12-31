@@ -230,9 +230,11 @@ class HighlightsNotesScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '${_colorName(color)} (${highlights.length})',
-                  style: Theme.of(context).textTheme.labelLarge,
+                Expanded(
+                  child: Text(
+                    '${_colorName(color)} (${highlights.length})',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
                 ),
               ],
             ),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/fonts/custom_font_helper.dart';
 import '../../../core/fonts/font_download_service.dart';
+import '../../../core/platform/adaptive_context.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../reader/data/reader_settings_persistence.dart';
 import '../../reader/domain/reader.dart';
@@ -168,6 +169,19 @@ class _FontTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final action = font.isDownloaded
+        ? IconButton(
+            icon: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+            tooltip: 'Удалить шрифт',
+            onPressed: onDelete,
+          )
+        : isDownloading
+        ? SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(value: progress, strokeWidth: 2),
+          )
+        : FilledButton.tonal(onPressed: onDownload, child: const Text('Скачать'));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -198,31 +212,10 @@ class _FontTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (font.isDownloaded)
-                  IconButton(
-                    icon: Icon(
-                      Icons.delete_outline,
-                      color: theme.colorScheme.error,
-                    ),
-                    tooltip: 'Удалить шрифт',
-                    onPressed: onDelete,
-                  )
-                else if (isDownloading)
-                  SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      value: progress,
-                      strokeWidth: 2,
-                    ),
-                  )
-                else
-                  FilledButton.tonal(
-                    onPressed: onDownload,
-                    child: const Text('Скачать'),
-                  ),
+                if (!context.isCrampedByPrint) action,
               ],
             ),
+            if (context.isCrampedByPrint) action,
             if (isDownloading && progress != null) ...[
               const SizedBox(height: 8),
               LinearProgressIndicator(value: progress),

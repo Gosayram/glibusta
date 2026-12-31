@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/formats/format_capability.dart';
+import '../../../../core/platform/adaptive_context.dart';
 import '../../../../shared/models/book.dart';
 import '../../../../shared/models/download_task.dart';
 import '../../../../shared/widgets/app_animations.dart';
@@ -20,98 +21,105 @@ class BookHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Row(
+    final cover = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: 130,
+          height: 190,
+          child: BookCoverImage(
+            book: book,
+            memCacheWidth: 260,
+          ),
+        ),
+      ),
+    );
+    final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              width: 130,
-              height: 190,
-              child: BookCoverImage(
-                book: book,
-                memCacheWidth: 260,
-              ),
+        const SizedBox(height: 8),
+        Text(
+          book.title,
+          // No cut here: this is the only place that shows the whole title.
+          style: book.title.length > 50
+              ? theme.textTheme.titleMedium
+              : theme.textTheme.headlineSmall,
+        ),
+        if (book.displayAuthor.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _BookAuthors(book: book),
+        ],
+        if (book.publishDate != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            book.publishDate!.year.toString(),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-        ),
-        const SizedBox(width: 20),
-        Expanded(
-          child: Column(
+        ],
+        if (details.availableFormats.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Builder(
+            builder: (context) {
+              return Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: details.availableFormats.map((f) {
+                  final warning = f.warningLabel();
+                  final isSupported = warning == null;
+                  return Tooltip(
+                    message: warning ?? f.name.toUpperCase(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: isSupported
+                            ? theme.colorScheme.secondaryContainer
+                            : theme.colorScheme.errorContainer,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        f.name.toUpperCase(),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: isSupported
+                              ? theme.colorScheme.onSecondaryContainer
+                              : theme.colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+        ],
+      ],
+    );
+
+    final header = context.isCrampedByPrint
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [cover, const SizedBox(height: 12), info],
+          )
+        : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 8),
-              Text(
-                book.title,
-                // No cut here: this is the only place that shows the whole title.
-                style: book.title.length > 50
-                    ? theme.textTheme.titleMedium
-                    : theme.textTheme.headlineSmall,
-              ),
-              if (book.displayAuthor.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                _BookAuthors(book: book),
-              ],
-              if (book.publishDate != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  book.publishDate!.year.toString(),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              if (details.availableFormats.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Builder(
-                  builder: (context) {
-                    return Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: details.availableFormats.map((f) {
-                        final warning = f.warningLabel();
-                        final isSupported = warning == null;
-                        return Tooltip(
-                          message: warning ?? f.name.toUpperCase(),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isSupported
-                                  ? theme.colorScheme.secondaryContainer
-                                  : theme.colorScheme.errorContainer,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              f.name.toUpperCase(),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: isSupported
-                                    ? theme.colorScheme.onSecondaryContainer
-                                    : theme.colorScheme.onErrorContainer,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    );
-                  },
-                ),
-              ],
+              cover,
+              const SizedBox(width: 20),
+              Expanded(child: info),
             ],
-          ),
-        ),
-      ],
-    ).animate().contentFadeIn();
+          );
+    return header.animate().contentFadeIn();
   }
 }
 
