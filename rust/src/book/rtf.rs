@@ -123,7 +123,8 @@ fn codepage_to_encoding(cp: u16) -> &'static str {
     }
 }
 
-static PARAGRAPH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\par[^a-z]").unwrap());
+static PARAGRAPH_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\(?:par[^a-z]|[\r\n])").unwrap());
 static DEFAULT_FONT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\deff(\d+)").unwrap());
 static FONT_CHARSET_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\\f(\d+) ?(?:\\[a-z]+-?\d* ?)*?\\fcharset(\d+)").unwrap());
@@ -272,7 +273,7 @@ fn rtf_to_rich_blocks(
         .captures(body)
         .and_then(|captures| captures[1].parse::<u32>().ok());
     let mut font = default_font;
-    let mut group_stack: Vec<(RtfFmt, Option<u32>)> = Vec::new();
+    let mut group_stack: Vec<(RtfFmt, Option<u32>, usize)> = Vec::new();
     let mut fmt = RtfFmt::default();
     let mut span_text = String::new();
     let mut rich_spans: Vec<RichSpan> = Vec::new();
@@ -340,7 +341,7 @@ fn rtf_to_rich_blocks(
                     skip_group = true;
                     skip_depth = brace_depth;
                 }
-                group_stack.push((fmt.clone(), font));
+                group_stack.push((fmt.clone(), font, unicode_fallback_count));
                 i += 1;
             }
             b'}' => {
@@ -385,12 +386,13 @@ fn rtf_to_rich_blocks(
                 if skip_group && brace_depth < skip_depth {
                     skip_group = false;
                 }
-                if let Some((previous, previous_font)) = group_stack.pop() {
+                if let Some((previous, previous_font, previous_count)) = group_stack.pop() {
                     if previous != fmt {
                         flush_span(&mut rich_spans, &mut span_text, &fmt);
                     }
                     fmt = previous;
                     font = previous_font;
+                    unicode_fallback_count = previous_count;
                 }
                 i += 1;
             }
@@ -440,7 +442,12 @@ fn rtf_to_rich_blocks(
                 while i < bytes.len() && (bytes[i].is_ascii_alphabetic() || bytes[i] == b'*') {
                     i += 1;
                 }
-                let cmd = std::str::from_utf8(&bytes[cmd_start..i]).unwrap_or("");
+                // A backslash before the end of a line is a paragraph too.
+                let cmd = if matches!(bytes[cmd_start], b'\r' | b'\n') {
+                    "par"
+                } else {
+                    std::str::from_utf8(&bytes[cmd_start..i]).unwrap_or("")
+                };
 
                 match cmd {
                     "par" | "line" | "newline" | "page" | "sect"
@@ -461,6 +468,8 @@ fn rtf_to_rich_blocks(
                             &mut pending_note_id,
                         );
                     }
+                    // Word writes the properties of a row again before its end.
+                    "trowd" if in_table_row => {}
                     "trowd" if note.is_none() => {
                         push_rtf_paragraph(
                             &mut blocks,
@@ -506,7 +515,12 @@ fn rtf_to_rich_blocks(
                         fmt.href = pending_hyperlink_href.take();
                         hyperlink_result_depth = Some(brace_depth);
                     }
-                    "cell" if in_table_row => {
+                    "cell" if in_table_row || note.is_none() => {
+                        // Word leaves the properties out when a row repeats them.
+                        if !in_table_row {
+                            in_table_row = true;
+                            current_table_row.clear();
+                        }
                         current_table_row.push(take_rtf_table_cell(
                             &mut rich_spans,
                             &mut span_text,
@@ -640,7 +654,8 @@ fn rtf_to_rich_blocks(
                                 }
                             }
                         }
-                        if i < bytes.len() && bytes[i] == b';' {
+                        // The space ends the control word, it is not text.
+                        if i < bytes.len() && matches!(bytes[i], b';' | b' ') {
                             i += 1;
                         }
                         i = skip_unicode_fallback(body, i, unicode_fallback_count);
@@ -815,6 +830,9 @@ fn skip_unicode_fallback(body: &str, mut index: usize, count: usize) -> usize {
             while !body.is_char_boundary(index) {
                 index += 1;
             }
+        } else if matches!(bytes[index], b'\\' | b'{' | b'}') {
+            // The fallback is missing; the next command is not a part of it.
+            break;
         } else if let Some(ch) = body[index..].chars().next() {
             index += ch.len_utf8();
         } else {
@@ -1058,6 +1076,30 @@ fn is_rtf_header_or_footer_destination(group: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::parse_rtf;
+
+    fn texts(rtf: &[u8]) -> Vec<String> {
+        let book = parse_rtf(rtf, None).unwrap();
+        let blocks = book.chapters.into_iter().flat_map(|c| c.blocks);
+        blocks.map(|b| b.text).collect()
+    }
+
+    #[test]
+    fn macos_text_has_no_extra_spaces_and_keeps_paragraphs() {
+        let rtf = b"{\\rtf1\\ansi\\uc0\\u1044 \\u1072 , 2\\\n\\\n5 \\u1085 \\u1077 \\u1090 }";
+        assert_eq!(texts(rtf), ["Да, 2", "5 нет"]);
+    }
+
+    #[test]
+    fn the_replacement_of_a_letter_is_skipped_and_a_missing_one_eats_nothing() {
+        let rtf = br"{\rtf1 {\uc0\u1044 a}\u1044 ?b\u1072\'3f\u1072\u1072 ?\par}";
+        assert_eq!(texts(rtf), ["ДaДbааа"]);
+    }
+
+    #[test]
+    fn a_word_table_keeps_its_rows() {
+        let rtf = br"{\rtf1 \trowd\cellx100\pard\intbl A\cell B\cell\pard\intbl{\trowd\cellx100\row}\pard\intbl C\cell D\cell{\trowd\row}\pard After\par}";
+        assert_eq!(texts(rtf), ["A | B\nC | D", "After"]);
+    }
 
     #[test]
     fn footnotes_leave_the_text_and_open_from_their_number() {
