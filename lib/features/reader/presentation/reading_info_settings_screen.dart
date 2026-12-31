@@ -80,8 +80,8 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
             subtitle: Slider(
               value: config.fontSize,
               min: 10,
-              max: 16,
-              divisions: 6,
+              max: 40,
+              divisions: 9,
               label: config.fontSize.toStringAsFixed(0),
               onChanged: (double value) =>
                   ref.read<ReadingInfoNotifier>(readingInfoProvider.notifier).updateFontSize(value),
@@ -92,8 +92,8 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
             subtitle: Slider(
               value: config.margin,
               min: 4,
-              max: 16,
-              divisions: 6,
+              max: 40,
+              divisions: 9,
               label: config.margin.toStringAsFixed(0),
               onChanged: (double value) =>
                   ref.read<ReadingInfoNotifier>(readingInfoProvider.notifier).updateMargin(value),
@@ -165,9 +165,9 @@ class _SlotPicker extends StatelessWidget {
       case InfoSlotMode.chapterTitle:
         return 'Название главы';
       case InfoSlotMode.chapterProgress:
-        return 'Прогресс главы';
+        return 'Процент книги';
       case InfoSlotMode.bookProgress:
-        return 'Прогресс книги';
+        return 'Номер главы';
       case InfoSlotMode.battery:
         return 'Заряд';
       case InfoSlotMode.time:
@@ -249,7 +249,7 @@ class _PreviewWidget extends StatelessWidget {
       case InfoSlotMode.chapterProgress:
         return Text('42%', style: style, textAlign: TextAlign.center);
       case InfoSlotMode.bookProgress:
-        return Text('5 / 12', style: style, textAlign: TextAlign.center);
+        return Text('Гл. 5 из 12', style: style, textAlign: TextAlign.center);
       case InfoSlotMode.battery:
         return Row(
           mainAxisSize: MainAxisSize.min,

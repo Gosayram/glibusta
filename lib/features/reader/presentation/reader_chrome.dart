@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_radius.dart';
@@ -135,121 +138,131 @@ class ReaderTopBar extends StatelessWidget {
         (icon: Icons.text_increase, label: 'Увеличить шрифт', onPressed: onPressed),
     ];
 
-    return SafeArea(
-      bottom: false,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        color: _barColor(colors),
-        child: Row(
-          children: [
-            // HG-22.3: link back history indicator
-            Semantics(
-              button: true,
-              label: 'Назад',
-              child: IconButton(
-                icon: hasLinkBack
-                    ? const Icon(Icons.subdirectory_arrow_left)
-                    : const Icon(Icons.arrow_back),
-                color: colors.text,
-                tooltip: hasLinkBack ? 'Назад по ссылке' : 'Назад',
-                onPressed: onBack,
-              ),
-            ),
-            if (hasLinkForward)
+    // The colour goes up to the edge of the screen, the buttons stay below the cutout.
+    return ColoredBox(
+      color: _barColor(colors),
+      child: SafeArea(
+        bottom: false,
+        minimum: const EdgeInsets.symmetric(horizontal: 8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              // HG-22.3: link back history indicator
               Semantics(
                 button: true,
-                label: 'Вперёд по ссылке',
+                label: 'Назад',
                 child: IconButton(
-                  icon: const Icon(Icons.subdirectory_arrow_right),
+                  icon: hasLinkBack
+                      ? const Icon(Icons.subdirectory_arrow_left)
+                      : const Icon(Icons.arrow_back),
                   color: colors.text,
-                  tooltip: 'Вперёд по ссылке',
-                  onPressed: onLinkForward,
+                  tooltip: hasLinkBack ? 'Назад по ссылке' : 'Назад',
+                  onPressed: onBack,
                 ),
               ),
-            if (coverUrl != null && coverUrl!.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: _CoverThumbnail(coverUrl: coverUrl!, color: colors.text),
-              ),
-            Expanded(
-              child: Semantics(
-                label: bookLabel,
-                child: ExcludeSemantics(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        bookTitle,
-                        style: TextStyle(
-                          color: colors.text,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (bookAuthor != null && bookAuthor!.isNotEmpty)
+              if (hasLinkForward)
+                Semantics(
+                  button: true,
+                  label: 'Вперёд по ссылке',
+                  child: IconButton(
+                    icon: const Icon(Icons.subdirectory_arrow_right),
+                    color: colors.text,
+                    tooltip: 'Вперёд по ссылке',
+                    onPressed: onLinkForward,
+                  ),
+                ),
+              if (coverUrl != null && coverUrl!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: _CoverThumbnail(coverUrl: coverUrl!, color: colors.text),
+                ),
+              Expanded(
+                child: Semantics(
+                  label: bookLabel,
+                  child: ExcludeSemantics(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          bookAuthor!,
+                          bookTitle,
                           style: TextStyle(
-                            color: colors.text.withValues(alpha: 0.7),
-                            fontSize: 12,
+                            color: colors.text,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            if (onSearch != null)
-              Semantics(
-                button: true,
-                label: 'Поиск по книге',
-                child: IconButton(
-                  icon: const Icon(Icons.search),
-                  color: colors.text,
-                  tooltip: 'Поиск по книге',
-                  onPressed: onSearch,
-                ),
-              ),
-            if (onBookmark != null)
-              Semantics(
-                button: true,
-                label: isBookmarked ? 'Убрать закладку' : 'Добавить закладку',
-                child: IconButton(
-                  icon: Icon(
-                    isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                    color: colors.text,
-                  ),
-                  tooltip: isBookmarked ? 'Убрать закладку' : 'Добавить закладку',
-                  onPressed: onBookmark,
-                ),
-              ),
-            if (MediaQuery.sizeOf(context).width >= 600)
-              for (final action in secondaryActions)
-                IconButton(
-                  icon: Icon(action.icon),
-                  color: colors.text,
-                  tooltip: action.label,
-                  onPressed: action.onPressed,
-                )
-            else if (secondaryActions.isNotEmpty)
-              PopupMenuButton<VoidCallback>(
-                icon: Icon(Icons.more_vert, color: colors.text),
-                tooltip: 'Ещё',
-                onSelected: (onPressed) => onPressed(),
-                itemBuilder: (_) => [
-                  for (final action in secondaryActions)
-                    PopupMenuItem(
-                      value: action.onPressed,
-                      child: ListTile(leading: Icon(action.icon), title: Text(action.label)),
+                        if (bookAuthor != null && bookAuthor!.isNotEmpty)
+                          Text(
+                            bookAuthor!,
+                            style: TextStyle(
+                              color: colors.text.withValues(alpha: 0.7),
+                              fontSize: 12,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ),
-          ],
+              if (onSearch != null)
+                Semantics(
+                  button: true,
+                  label: 'Поиск по книге',
+                  child: IconButton(
+                    icon: const Icon(Icons.search),
+                    color: colors.text,
+                    tooltip: 'Поиск по книге',
+                    onPressed: onSearch,
+                  ),
+                ),
+              if (onBookmark != null)
+                Semantics(
+                  button: true,
+                  label: isBookmarked ? 'Убрать закладку' : 'Добавить закладку',
+                  child: IconButton(
+                    icon: Icon(
+                      isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                      color: colors.text,
+                    ),
+                    tooltip: isBookmarked ? 'Убрать закладку' : 'Добавить закладку',
+                    onPressed: onBookmark,
+                  ),
+                ),
+              if (MediaQuery.sizeOf(context).width >= 600)
+                for (final action in secondaryActions)
+                  IconButton(
+                    icon: Icon(action.icon),
+                    color: colors.text,
+                    tooltip: action.label,
+                    onPressed: action.onPressed,
+                  )
+              else if (secondaryActions.isNotEmpty)
+                PopupMenuButton<VoidCallback>(
+                  icon: Icon(Icons.more_vert, color: colors.text),
+                  tooltip: 'Ещё',
+                  color: _barColor(colors),
+                  onSelected: (onPressed) => onPressed(),
+                  itemBuilder: (_) => [
+                    for (final action in secondaryActions)
+                      PopupMenuItem(
+                        value: action.onPressed,
+                        child: ListTile(
+                          leading: Icon(action.icon),
+                          title: Text(action.label),
+                          iconColor: colors.text,
+                          textColor: colors.text,
+                        ),
+                      ),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -287,6 +300,7 @@ class ReaderBottomBar extends StatelessWidget {
     this.estimatedChapterMinutesLeft = 0,
     required this.chapterTitle,
     this.chapterTitleAt,
+    this.chapterStarts = const [],
     this.onJumpToProgress,
     this.onModeChanged,
     this.onMenuOpen,
@@ -313,6 +327,9 @@ class ReaderBottomBar extends StatelessWidget {
   final int estimatedChapterMinutesLeft;
   final String chapterTitle;
   final String Function(int chapterIndex)? chapterTitleAt;
+
+  /// Where each chapter begins in the book, from 0 to 1.
+  final List<double> chapterStarts;
   final ValueChanged<double>? onJumpToProgress;
   final ValueChanged<ReaderMode>? onModeChanged;
   final VoidCallback? onMenuOpen;
@@ -417,9 +434,7 @@ class ReaderBottomBar extends StatelessWidget {
                 const SizedBox(height: 4),
                 _SliderWithPreview(
                   value: scrollProgress,
-                  totalChapters: totalChapters,
-                  currentChapterIndex: currentChapterIndex,
-                  settings: settings,
+                  chapterStarts: chapterStarts,
                   colors: colors,
                   onChanged: onJumpToProgress!,
                   chapterTitleAt: chapterTitleAt,
@@ -479,7 +494,7 @@ class ReaderBottomBar extends StatelessWidget {
       ReaderMode.paginated: 'Страницы',
       ReaderMode.continuous: 'Прокрутка',
       ReaderMode.focus: 'Фокус',
-      ReaderMode.rsvp: 'RSVP',
+      ReaderMode.rsvp: 'По словам',
     };
 
     Widget page(IconData icon, String label, VoidCallback onPressed) => IconButton(
@@ -534,9 +549,21 @@ class ReaderBottomBar extends StatelessWidget {
                   ),
                 ],
               ),
+              style: MenuStyle(
+                backgroundColor: WidgetStatePropertyAll(_barColor(colors)),
+                shape: const WidgetStatePropertyAll(
+                  RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
+                  ),
+                ),
+              ),
               menuChildren: [
                 for (final MapEntry(key: mode, value: label) in modes.entries)
                   MenuItemButton(
+                    style: MenuItemButton.styleFrom(
+                      foregroundColor: colors.text,
+                      iconColor: colors.text,
+                    ),
                     leadingIcon: Icon(mode == settings.mode ? Icons.check : null),
                     onPressed: () => onChanged(mode),
                     child: Text(label),
@@ -592,12 +619,12 @@ class _CheckpointMarkerPainter extends CustomPainter {
   _CheckpointMarkerPainter({
     required this.checkpoints,
     required this.color,
-    this.totalChapters = 0,
+    this.chapterStarts = const [],
   });
 
   final List<double> checkpoints;
   final Color color;
-  final int totalChapters;
+  final List<double> chapterStarts;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -614,13 +641,13 @@ class _CheckpointMarkerPainter extends CustomPainter {
     }
 
     // More marks than this merge into a solid stripe.
-    if (totalChapters > 1 && totalChapters <= 40) {
+    if (chapterStarts.length <= 40) {
       final dotPaint = Paint()
         ..color = color.withValues(alpha: 0.2)
         ..strokeWidth = 1
         ..strokeCap = StrokeCap.round;
-      for (var i = 1; i < totalChapters; i++) {
-        mark(i / totalChapters, 10, dotPaint);
+      for (final start in chapterStarts.skip(1)) {
+        mark(start, 10, dotPaint);
       }
     }
 
@@ -637,15 +664,14 @@ class _CheckpointMarkerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CheckpointMarkerPainter oldDelegate) =>
-      checkpoints != oldDelegate.checkpoints || totalChapters != oldDelegate.totalChapters;
+      checkpoints != oldDelegate.checkpoints ||
+      !listEquals(chapterStarts, oldDelegate.chapterStarts);
 }
 
 class _SliderWithPreview extends StatefulWidget {
   const _SliderWithPreview({
     required this.value,
-    required this.totalChapters,
-    required this.currentChapterIndex,
-    required this.settings,
+    required this.chapterStarts,
     required this.colors,
     required this.onChanged,
     this.chapterTitleAt,
@@ -655,9 +681,7 @@ class _SliderWithPreview extends StatefulWidget {
   });
 
   final double value;
-  final int totalChapters;
-  final int currentChapterIndex;
-  final ReaderSettings settings;
+  final List<double> chapterStarts;
   final ReaderColors colors;
   final ValueChanged<double> onChanged;
   final String Function(int chapterIndex)? chapterTitleAt;
@@ -672,7 +696,6 @@ class _SliderWithPreview extends StatefulWidget {
 class _SliderWithPreviewState extends State<_SliderWithPreview> {
   bool _dragging = false;
   double _dragValue = 0;
-  double _preDragValue = 0;
 
   Future<void> _showPercentJumpDialog() async {
     final target = await showDialog<double>(
@@ -687,10 +710,8 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
   Widget build(BuildContext context) {
     final value = _dragging ? _dragValue : widget.value;
     final dragPercent = (value * 100).round();
-    final dragChapter = widget.totalChapters > 0
-        ? (value * widget.totalChapters).ceil().clamp(1, widget.totalChapters)
-        : 1;
-    final moved = _dragging && (value - _preDragValue).abs() > 0.005;
+    final chapterCount = math.max(1, widget.chapterStarts.length);
+    final dragChapter = widget.chapterStarts.where((s) => s <= value).length.clamp(1, chapterCount);
     final chapterTitle = widget.chapterTitleAt?.call(dragChapter - 1) ?? '';
 
     return Column(
@@ -721,38 +742,14 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Глава $dragChapter / ${widget.totalChapters}  ·  $dragPercent%',
-                        style: TextStyle(
-                          color: widget.colors.scaffold.withValues(alpha: 0.8),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      if (moved) ...[
-                        const SizedBox(width: 8),
-                        GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _dragValue = _preDragValue;
-                              _dragging = false;
-                            });
-                            widget.onChanged(_preDragValue);
-                          },
-                          child: Text(
-                            'Отмена',
-                            style: TextStyle(
-                              color: widget.colors.scaffold.withValues(alpha: 0.7),
-                              fontSize: 11,
-                              decoration: TextDecoration.underline,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                  // The finger is on the slider: nothing here can be a button.
+                  Text(
+                    'Глава $dragChapter из $chapterCount  ·  $dragPercent%',
+                    style: TextStyle(
+                      color: widget.colors.scaffold.withValues(alpha: 0.8),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
@@ -771,7 +768,7 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
                 painter: _CheckpointMarkerPainter(
                   checkpoints: widget.checkpoints,
                   color: widget.colors.text,
-                  totalChapters: widget.totalChapters,
+                  chapterStarts: widget.chapterStarts,
                 ),
                 child: SliderTheme(
                   data: SliderThemeData(
@@ -787,7 +784,6 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
                     onChangeStart: (v) => setState(() {
                       _dragging = true;
                       _dragValue = v;
-                      _preDragValue = widget.value;
                     }),
                     onChanged: (v) => setState(() => _dragValue = v),
                     onChangeEnd: (v) {
@@ -803,7 +799,7 @@ class _SliderWithPreviewState extends State<_SliderWithPreview> {
               label: 'Перейти к проценту',
               child: ExcludeSemantics(
                 child: IconButton(
-                  icon: const Icon(Icons.pin_drop_outlined),
+                  icon: const Icon(Icons.percent),
                   tooltip: 'Перейти к проценту',
                   color: widget.colors.text.withValues(alpha: 0.7),
                   onPressed: _showPercentJumpDialog,

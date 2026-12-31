@@ -9,6 +9,9 @@ class BookSearchResult {
   final String beforeContext;
   final String afterContext;
 
+  /// How far in the paragraph the match is, from 0 to 1.
+  final double part;
+
   const BookSearchResult({
     required this.chapterIndex,
     required this.paragraphIndex,
@@ -16,6 +19,7 @@ class BookSearchResult {
     required this.matchText,
     required this.beforeContext,
     required this.afterContext,
+    this.part = 0,
   });
 }
 
@@ -95,6 +99,7 @@ class BookSearchService {
                 paragraphIndex: i,
                 chapterTitle: chapter.title,
                 matchText: _preview(text, match),
+                part: match.start / text.length,
                 beforeContext: i > 0 ? _plain(blocks[i - 1].text) : '',
                 afterContext: i < blocks.length - 1 ? _plain(blocks[i + 1].text) : '',
               ),

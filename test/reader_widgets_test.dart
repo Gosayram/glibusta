@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:drift/drift.dart' show Value;
@@ -250,7 +251,7 @@ void main() {
       expect(find.text('Прокрутка'), findsOneWidget);
       expect(find.text('Страницы'), findsOneWidget);
       expect(find.text('Фокус'), findsOneWidget);
-      expect(find.text('RSVP'), findsOneWidget);
+      expect(find.text('По словам'), findsOneWidget);
     });
 
     testWidgets('resetting corner taps updates every configured selector', (tester) async {
@@ -1507,6 +1508,96 @@ void main() {
     expect(pages, greaterThan(2));
     expect(shown, closeTo(fullHeight, 2));
     expect(find.textContaining('After'), findsOneWidget);
+  });
+
+  testWidgets('fills pages by cutting paragraphs and shows every line once', (tester) async {
+    final scrollController = ScrollController();
+    addTearDown(scrollController.dispose);
+    final turns = StreamController<int>.broadcast();
+    addTearDown(turns.close);
+    final places = <(int, double)>[];
+    Widget reader({double fontSize = 18, int paragraph = 0, double part = 0}) => wrapInApp(
+      SizedBox(
+        width: 320,
+        height: 400,
+        child: ReaderContentBody(
+          key: ValueKey((paragraph, part)),
+          metadata: const NormalizedBookMetadata(
+            id: 'filled',
+            title: 'Filled',
+            authors: [],
+            chapterCount: 1,
+            chapterTitles: ['Chapter'],
+          ),
+          loadedChapters: {
+            0: ReaderChapter(
+              index: 0,
+              title: 'Chapter',
+              blocks: [
+                for (var i = 0; i < 12; i++)
+                  if (i == 5)
+                    const ReaderBlock(index: 5, text: 'Heading', type: BlockType.heading)
+                  else
+                    ReaderBlock(
+                      index: i,
+                      text: List.generate(9, (line) => 'paragraph $i, line $line').join('\n'),
+                    ),
+              ],
+            ),
+          },
+          settings: ReaderSettings(fontSize: fontSize),
+          scrollController: scrollController,
+          initialParagraph: paragraph,
+          initialPart: part,
+          pageTurns: turns.stream,
+          onFocusPositionChanged: (_, paragraph, {double part = 0}) =>
+              places.add((paragraph, part)),
+          onTap: _ignoreTap,
+        ),
+      ),
+    );
+    await tester.pumpWidget(reader());
+    await tester.pumpAndSettle();
+
+    final pages = tester
+        .widget<PageView>(find.byType(PageView))
+        .childrenDelegate
+        .estimatedChildCount!;
+    final shown = <int, double>{};
+    final full = <int, double>{};
+    for (var page = 0; page < pages; page++) {
+      final view = tester.getRect(find.byType(PageView));
+      var bottom = view.top;
+      for (var i = 0; i < 12; i++) {
+        final text = find.textContaining(i == 5 ? 'Heading' : 'paragraph $i,', findRichText: true);
+        if (text.evaluate().isEmpty) continue;
+        final clips = find.ancestor(of: text, matching: find.byType(ClipRect));
+        final rect = tester.getRect(text);
+        full[i] = rect.height;
+        var visible = rect.intersect(view);
+        if (clips.evaluate().isNotEmpty) visible = visible.intersect(tester.getRect(clips.first));
+        if (visible.height <= 0) continue;
+        shown[i] = (shown[i] ?? 0) + visible.height;
+        bottom = math.max(bottom, visible.bottom);
+      }
+      // Up to two lines are left free for the rules about lonely lines.
+      if (page < pages - 1) expect(view.bottom - bottom, lessThan(110), reason: 'page $page');
+      turns.add(1);
+      await tester.pumpAndSettle();
+    }
+    expect(shown.keys, hasLength(12));
+    for (final i in shown.keys) {
+      expect(shown[i], closeTo(full[i]!, 2), reason: 'block $i');
+    }
+
+    // A page that starts in the middle of a paragraph opens again as it was.
+    final middle = places.firstWhere((place) => place.$2 > 0);
+    await tester.pumpWidget(reader(paragraph: middle.$1, part: middle.$2));
+    await tester.pumpAndSettle();
+    final top = tester.getRect(
+      find.textContaining('paragraph ${middle.$1},', findRichText: true),
+    );
+    expect(top.top, lessThan(tester.getRect(find.byType(PageView)).top));
   });
 
   testWidgets('opens a fixed-layout EPUB at its restored spine page', (tester) async {

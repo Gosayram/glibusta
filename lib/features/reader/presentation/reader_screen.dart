@@ -890,7 +890,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               currentChapterProgress: readerState.scrollProgress,
               onJumpToPosition: _ctrl.jumpToPosition,
               loadedChapters: readerState.loadedChapters,
-              isDynamicallyLoading: readerState.isDynamicallyLoading,
             );
           },
           onLibrary: () {
@@ -991,8 +990,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             settings,
             position: _ReadingInfoPosition.footer,
           ),
-        _buildWarmthOverlay(settings),
-        _buildBrightnessOverlay(settings),
         if (settings.showTopToolbar)
           Positioned(
             top: 0,
@@ -1113,6 +1110,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           readerState.currentPosition.chapterIndex,
                         ),
                         chapterTitleAt: readerState.chapterTitle,
+                        chapterStarts: _ctrl.chapterStarts,
                         onToc: readerState.metadata != null
                             ? () {
                                 _ctrl.saveCheckpoint();
@@ -1154,6 +1152,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               },
             ),
           ),
+        // Over the bars too: a bright cold panel at night spoils what the filters are for.
+        _buildWarmthOverlay(settings),
+        _buildBrightnessOverlay(settings),
         if (settings.mode == ReaderMode.continuous)
           Positioned(
             bottom: readerState.uiVisible ? 200 : 16,
@@ -1670,7 +1671,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         ),
         InfoSlotMode.chapterProgress => '${(readerState.scrollProgress * 100).round()}%',
         InfoSlotMode.bookProgress =>
-          '${readerState.currentPosition.chapterIndex + 1}/${readerState.chapterCount}',
+          'Гл. ${readerState.currentPosition.chapterIndex + 1} из ${readerState.chapterCount}',
         InfoSlotMode.time => _formatTime(),
         InfoSlotMode.battery => _formatBattery(),
         InfoSlotMode.batteryAndTime => '${_formatBattery()} ${_formatTime()}',
@@ -1762,7 +1763,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       currentChapterProgress: readerState.scrollProgress,
       onJumpToPosition: _ctrl.jumpToPosition,
       loadedChapters: readerState.loadedChapters,
-      isDynamicallyLoading: readerState.isDynamicallyLoading,
     );
   }
 

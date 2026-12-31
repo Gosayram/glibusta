@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/utils/format_utils.dart';
 import '../../bookmarks/data/bookmark_repository.dart';
 import '../../highlights/presentation/highlight_providers.dart';
 import '../../highlights/presentation/highlights_notes_screen.dart';
@@ -19,7 +20,6 @@ class TableOfContentsSheet extends StatelessWidget {
   final double currentChapterProgress;
   final ValueChanged<ReaderPosition> onJumpToPosition;
   final Map<int, ReaderChapter> loadedChapters;
-  final bool isDynamicallyLoading;
 
   const TableOfContentsSheet({
     super.key,
@@ -29,7 +29,6 @@ class TableOfContentsSheet extends StatelessWidget {
     this.currentChapterProgress = 0.0,
     required this.onJumpToPosition,
     this.loadedChapters = const {},
-    this.isDynamicallyLoading = false,
   });
 
   static void show(
@@ -40,7 +39,6 @@ class TableOfContentsSheet extends StatelessWidget {
     double currentChapterProgress = 0.0,
     required ValueChanged<ReaderPosition> onJumpToPosition,
     Map<int, ReaderChapter> loadedChapters = const {},
-    bool isDynamicallyLoading = false,
   }) {
     showModalBottomSheet<void>(
       context: context,
@@ -59,7 +57,6 @@ class TableOfContentsSheet extends StatelessWidget {
           onJumpToPosition: onJumpToPosition,
           scrollController: scrollController,
           loadedChapters: loadedChapters,
-          isDynamicallyLoading: isDynamicallyLoading,
         ),
       ),
     );
@@ -80,7 +77,6 @@ class _TableOfContentsContent extends ConsumerStatefulWidget {
   final ValueChanged<ReaderPosition> onJumpToPosition;
   final ScrollController scrollController;
   final Map<int, ReaderChapter> loadedChapters;
-  final bool isDynamicallyLoading;
 
   const _TableOfContentsContent({
     required this.bookId,
@@ -90,7 +86,6 @@ class _TableOfContentsContent extends ConsumerStatefulWidget {
     required this.onJumpToPosition,
     required this.scrollController,
     this.loadedChapters = const {},
-    this.isDynamicallyLoading = false,
   });
 
   @override
@@ -219,11 +214,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
     }
     _positionCurrentChapter(visibleEntries);
 
-    // MD-8.1: compute max chapter size for visual bars
-    final maxSize = widget.loadedChapters.values.fold<int>(
-      0,
-      (max, ch) => max > ch.blocks.length ? max : ch.blocks.length,
-    );
     return DefaultTabController(
       length: 5,
       child: Column(
@@ -243,11 +233,6 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                Icon(
-                  Icons.table_chart_outlined,
-                  color: Theme.of(context).colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
                 Text(
                   'Содержание',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -256,7 +241,8 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                 ),
                 const Spacer(),
                 Text(
-                  '${widget.metadata.chapterCount} глав',
+                  '${widget.metadata.chapterCount} '
+                  "${pluralRu(widget.metadata.chapterCount, 'глава', 'главы', 'глав')}",
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -275,29 +261,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               Tab(text: 'Выделения'),
             ],
             isScrollable: true,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Поиск по главам...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 20),
-                        tooltip: 'Очистить',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              onChanged: (value) => setState(() => _searchQuery = value.trim()),
-            ),
+            tabAlignment: TabAlignment.start,
           ),
           Expanded(
             // The lists would otherwise repeat the status bar inset.
@@ -306,7 +270,7 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               removeTop: true,
               child: TabBarView(
                 children: [
-                  _buildChaptersTab(entries, visibleEntries, isSearching, maxSize),
+                  _buildChaptersTab(visibleEntries, isSearching),
                   _buildBookmarksTab(),
                   _buildNotesTab(),
                   _buildQuotesTab(),
@@ -321,11 +285,39 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
   }
 
   Widget _buildChaptersTab(
-    List<TocEntry> entries,
     List<TocEntry> visibleEntries,
     bool isSearching,
-    int maxSize,
   ) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: TextField(
+            controller: _searchController,
+            decoration: InputDecoration(
+              hintText: 'Поиск по главам',
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear, size: 20),
+                      tooltip: 'Очистить',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
+              contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            onChanged: (value) => setState(() => _searchQuery = value.trim()),
+          ),
+        ),
+        Expanded(child: _buildChapterList(visibleEntries, isSearching)),
+      ],
+    );
+  }
+
+  Widget _buildChapterList(List<TocEntry> visibleEntries, bool isSearching) {
     if (isSearching && visibleEntries.isEmpty) {
       return Center(
         child: Padding(
@@ -349,16 +341,9 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
         final isActive = index == firstActive;
         final isGroup = entry.isGroup;
         final isCollapsed = _collapsedGroups.contains(entry.groupId);
-        final isLoaded = widget.loadedChapters.containsKey(entry.index);
-        final isUnloaded = !isLoaded && widget.isDynamicallyLoading;
         final groupToggleLabel = isCollapsed
             ? 'Развернуть раздел $title'
             : 'Свернуть раздел $title';
-
-        // MD-8.1: chapter size bar
-        final ch = widget.loadedChapters[entry.index];
-        final blockCount = ch?.blocks.length ?? 0;
-        final barFraction = maxSize > 0 ? blockCount / maxSize : 0.0;
 
         return ListTile(
           // Headings share the chapter's index; only its first entry is the anchor.
@@ -396,23 +381,15 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                   backgroundColor: isActive
                       ? Theme.of(context).colorScheme.primary
                       : Theme.of(context).colorScheme.surfaceContainerHighest,
-                  child: isUnloaded
-                      ? const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : Text(
-                          '${entry.index + 1}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isActive
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : Theme.of(context).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+                  child: Text(
+                    '${entry.index + 1}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isActive
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
           title: Text(
             title,
@@ -422,12 +399,8 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
                   : isGroup
                   ? FontWeight.w600
                   : FontWeight.normal,
-              fontSize: isGroup ? 14 : 13,
-              color: isUnloaded
-                  ? Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5)
-                  : isActive
-                  ? Theme.of(context).colorScheme.primary
-                  : null,
+              fontSize: 15,
+              color: isActive ? Theme.of(context).colorScheme.primary : null,
             ),
           ),
           subtitle: isGroup
@@ -445,52 +418,10 @@ class _TableOfContentsContentState extends ConsumerState<_TableOfContentsContent
               ? Text(
                   'прочитано',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  ),
-                )
-              : isUnloaded
-              ? Text(
-                  'загрузка...',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 )
               : null,
-          trailing: isGroup || blockCount == 0
-              ? null
-              : SizedBox(
-                  width: 40,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        height: 4,
-                        width: 40 * barFraction.clamp(0.05, 1.0),
-                        decoration: BoxDecoration(
-                          color: isActive
-                              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)
-                              : Theme.of(
-                                  context,
-                                ).colorScheme.onSurface.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$blockCount',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
           dense: true,
           onTap: () {
             Navigator.of(context).pop();

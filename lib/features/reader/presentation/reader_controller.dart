@@ -668,7 +668,7 @@ final class ReaderController {
         part * 100 == _state.currentPosition.localOffset) {
       return;
     }
-    final progress = _progressAt(clampedChapter, clampedParagraph);
+    final progress = _progressAt(clampedChapter, clampedParagraph + part);
     final position = _state.currentPosition.copyWith(
       chapterIndex: clampedChapter,
       paragraphIndex: clampedParagraph,
@@ -896,8 +896,25 @@ final class ReaderController {
     return _progressAt(chapterIndex, 0);
   }
 
+  /// Where each chapter begins in the book, for the marks of the progress slider.
+  List<double> get chapterStarts {
+    final count = _state.chapterCount;
+    final blocks = _state.metadata?.chapterBlocks ?? const <int>[];
+    final total = blocks.sum;
+    if (total == 0 || blocks.length != count) {
+      return [for (var i = 0; i < count; i++) i / count];
+    }
+    final starts = <double>[];
+    var before = 0;
+    for (final chapter in blocks) {
+      starts.add(before / total);
+      before += chapter;
+    }
+    return starts;
+  }
+
   /// Like [_chapterProgress], but also counts the way through the chapter.
-  double _progressAt(int chapterIndex, int paragraphIndex) {
+  double _progressAt(int chapterIndex, num paragraphIndex) {
     final counts = _state.metadata?.chapterBlocks ?? const <int>[];
     final blocks =
         _state.loadedChapters[chapterIndex]?.blocks.length ??
@@ -1466,6 +1483,7 @@ final class ReaderController {
         bookId: _bookId,
         chapterIndex: match.chapterIndex,
         paragraphIndex: match.paragraphIndex,
+        localOffset: match.part * 100,
         updatedAt: DateTime.now(),
       ),
     );

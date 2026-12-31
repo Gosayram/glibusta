@@ -30,7 +30,7 @@ void main() {
   test('a reset wins over an in-flight saved settings load', () async {
     SharedPreferences.setMockInitialValues({
       'reading_info_config': jsonEncode(
-        const ReadingInfoModel(margin: 20).toJson(),
+        const ReadingInfoModel(margin: 32).toJson(),
       ),
     });
     final container = ProviderContainer();
@@ -38,11 +38,11 @@ void main() {
     final subscription = container.listen(readingInfoProvider, (_, _) {});
     addTearDown(subscription.close);
 
-    expect(container.read(readingInfoProvider).margin, 8);
+    expect(container.read(readingInfoProvider).margin, 20);
     container.read(readingInfoProvider.notifier).reset();
 
     await Future<void>.delayed(Duration.zero);
 
-    expect(container.read(readingInfoProvider).margin, 8);
+    expect(container.read(readingInfoProvider).margin, 20);
   });
 }

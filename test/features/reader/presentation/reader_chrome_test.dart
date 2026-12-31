@@ -226,6 +226,36 @@ void main() {
     expect(jumpedTo, 0.375);
   });
 
+  testWidgets('names the chapter by its real place in the book while dragging', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ReaderBottomBar(
+            settings: const ReaderSettings(),
+            currentChapterIndex: 0,
+            totalChapters: 3,
+            scrollProgress: 0,
+            estimatedMinutesLeft: 0,
+            chapterTitle: '',
+            // A short preface, a long first chapter, a short last one.
+            chapterStarts: const [0, 0.02, 0.9],
+            chapterTitleAt: (index) => ['Предисловие', 'Первая', 'Последняя'][index],
+            onJumpToProgress: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    final slider = tester.getRect(find.byType(Slider));
+    final gesture = await tester.startGesture(slider.center);
+    await gesture.moveBy(Offset(slider.width * 0.25, 0));
+    await tester.pump();
+
+    expect(find.text('Первая'), findsOneWidget);
+    expect(find.textContaining('Глава 2 из 3'), findsOneWidget);
+    await gesture.up();
+  });
+
   testWidgets('does not jump when entered percentage is out of bounds', (tester) async {
     var jumps = 0;
 

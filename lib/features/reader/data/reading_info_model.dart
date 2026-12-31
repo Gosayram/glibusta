@@ -23,7 +23,7 @@ class ReadingInfoModel {
     this.footerCenter = InfoSlotMode.none,
     this.footerRight = InfoSlotMode.chapterProgress,
     this.fontSize = 12.0,
-    this.margin = 8.0,
+    this.margin = 20.0, // The side margin of the text.
   });
 
   final InfoSlotMode headerLeft;
@@ -77,7 +77,7 @@ class ReadingInfoModel {
       footerCenter: _safeSlot(json, 'footerCenter', 0),
       footerRight: _safeSlot(json, 'footerRight', 2),
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? 12.0,
-      margin: (json['margin'] as num?)?.toDouble() ?? 8.0,
+      margin: (json['margin'] as num?)?.toDouble() ?? 20.0,
     );
   }
 

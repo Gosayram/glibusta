@@ -2862,16 +2862,20 @@ class _PageContent {
   final bool showChapterTitle;
   final bool isCover;
 
-  /// A paragraph taller than the screen goes on over several pages: how much of
-  /// [blockStart] was shown before, and where this page ends (null: at the end).
+  /// A paragraph can go on over several pages: how much of [blockStart] was shown
+  /// before, and where this page ends (null: at the end of its last block).
   final double top;
   final double? height;
+
+  /// [top] as a part of the height of [blockStart], from 0 to 1.
+  final double topPart;
 
   const _PageContent({
     required this.chapterIndex,
     required this.blockStart,
     required this.blockEnd,
     this.top = 0,
+    this.topPart = 0,
     this.height,
     this.showChapterTitle = false,
     this.isCover = false,
@@ -2918,8 +2922,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   late int _shownParagraph = widget.initialParagraph;
   static const int _coverParagraph = -1;
 
-  // How much of the shown paragraph lies before the shown page. Not a number of
-  // pages: another font or screen splits the paragraph anew.
+  // How much of the shown paragraph lies before the shown page, by height. Not a
+  // number of pages: another font or screen splits the paragraph anew.
   late double _shownPart = widget.initialPart;
 
   @override
@@ -2938,8 +2942,13 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       _cachedPages = const [];
     }
     if (widget.initialPage != oldWidget.initialPage ||
-        widget.initialParagraph != oldWidget.initialParagraph) {
-      final isShown = _isShown(widget.initialPage, widget.initialParagraph);
+        widget.initialParagraph != oldWidget.initialParagraph ||
+        widget.initialPart != oldWidget.initialPart) {
+      final isShown = _isShown(
+        widget.initialPage,
+        widget.initialParagraph,
+        widget.initialPart,
+      );
       if (!isShown) {
         _shownChapter = widget.initialPage;
         _shownParagraph = widget.initialParagraph;
@@ -2955,10 +2964,14 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   bool get _twoPageLayout =>
       _usesTwoPageLayout ?? (widget.settings.twoPageEnabled && context.canUseTwoPageMode);
 
-  bool _isShown(int chapterIndex, int paragraphIndex) {
+  bool _isShown(int chapterIndex, int paragraphIndex, double part) {
     if (_pages.isEmpty || !_pageController.hasClients) return false;
     // The position this page has just reported.
-    if (chapterIndex == _shownChapter && paragraphIndex == _shownParagraph) return true;
+    if (chapterIndex == _shownChapter && paragraphIndex == _shownParagraph) {
+      return (part - _shownPart).abs() < 0.001;
+    }
+    // Further on in the paragraph may be the next page.
+    if (part > 0) return false;
     return _currentPage ==
         _pageForSemanticPosition(
           chapterIndex: chapterIndex,
@@ -2968,24 +2981,20 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   }
 
   int _shownPage() {
-    final target = _pageForSemanticPosition(
+    var page = _pageForSemanticPosition(
       chapterIndex: _shownChapter,
       paragraphIndex: _shownParagraph,
-      useTwoPageLayout: _twoPageLayout,
+      useTwoPageLayout: false,
     );
-    if (_twoPageLayout || _shownPart <= 0) return target;
-    return target + (_shownPart * _partsFrom(target) + 0.001).floor();
-  }
-
-  /// On how many pages from [first] on the shown paragraph lies.
-  int _partsFrom(int first) {
-    var count = 1;
-    while (first + count < _pages.length &&
-        _pages[first + count].chapterIndex == _shownChapter &&
-        _pages[first + count].contains(_shownParagraph)) {
-      count++;
+    // The paragraph may go on over the next pages.
+    while (page + 1 < _pages.length &&
+        _pages[page + 1].chapterIndex == _shownChapter &&
+        _pages[page + 1].blockStart == _shownParagraph &&
+        _pages[page + 1].topPart > 0 &&
+        _pages[page + 1].topPart <= _shownPart + 0.001) {
+      page++;
     }
-    return count;
+    return _twoPageLayout ? page ~/ 2 : page;
   }
 
   void _showPositionAfterFrame() {
@@ -3052,12 +3061,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       _shownParagraph = page.isCover ? _coverParagraph : page.blockStart;
     }
     if (isLoaded) {
-      final first = _pageForSemanticPosition(
-        chapterIndex: _shownChapter,
-        paragraphIndex: _shownParagraph,
-        useTwoPageLayout: useTwoPageLayout,
-      );
-      _shownPart = useTwoPageLayout ? 0 : (index - first) / _partsFrom(first);
+      _shownPart = page.blockStart == _shownParagraph ? page.topPart : 0;
     }
     widget.onPageChanged?.call(_shownChapter);
     widget.onPositionChanged?.call(_shownChapter, _shownParagraph, part: _shownPart);
@@ -3176,9 +3180,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         if (_heightCache.containsKey(key)) continue;
         final height = _estimateBlockHeight(block, settings, contentWidth, textScaler);
         _heightCache[key] = height;
-        if (height > availableHeight * 0.3 && _hasPlainLines(block)) {
-          _lineCache[key] = _measuredLines();
-        }
+        // Any paragraph may turn out to be the one between two pages.
+        if (_hasPlainLines(block)) _lineCache[key] = _measuredLines();
       }
       _paginateSingleChapter(
         chapter.index,
@@ -3221,89 +3224,36 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       return [_PageContent(chapterIndex: chIdx, blockStart: 0, blockEnd: 0)];
     }
 
-    final pages = <_PageContent>[];
-    const minFillRatio = 0.35;
     final titleHeight = _needsChapterTitle(chapter)
         ? _measureTitleHeight(chapter.title, settings, contentWidth, textScaler)
         : 0.0;
-    var currentHeight = titleHeight;
-    var pageStart = 0;
-
     final blockCount = chapter.blocks.length;
-    final heights = List<double>.filled(blockCount, 0);
-    final suffixSums = List<double>.filled(blockCount + 1, 0);
-    for (int j = blockCount - 1; j >= 0; j--) {
-      final b = chapter.blocks[j];
-      final k = _blockHeightCacheKey(b, settings, contentWidth, textScaler);
-      heights[j] = _heightCache.putIfAbsent(k, () {
-        return _estimateBlockHeight(b, settings, contentWidth, textScaler);
-      });
-      suffixSums[j] = suffixSums[j + 1] + heights[j];
-    }
+    final heights = [
+      for (final block in chapter.blocks)
+        _heightCache.putIfAbsent(
+          _blockHeightCacheKey(block, settings, contentWidth, textScaler),
+          () => _estimateBlockHeight(block, settings, contentWidth, textScaler),
+        ),
+    ];
 
-    for (int i = 0; i < blockCount; i++) {
-      final block = chapter.blocks[i];
-      final blockHeight = heights[i];
-
-      if (block.pageBreakBefore && i > pageStart) {
-        pages.add(_PageContent(chapterIndex: chIdx, blockStart: pageStart, blockEnd: i));
-        pageStart = i;
-        currentHeight = blockHeight;
-        continue;
-      }
-
-      if (currentHeight + blockHeight > availableHeight && i > pageStart) {
-        final prevBlock = i > 0 ? chapter.blocks[i - 1] : null;
-        final avoidBreak = prevBlock != null && prevBlock.pageBreakInsideAvoid;
-        final remainingBlocks = blockCount - i;
-        final remainingHeight = suffixSums[i];
-        final isOrphanPage = remainingBlocks <= 1 && remainingHeight < availableHeight * 0.25;
-        // A paragraph taller than the screen is cut anyway, so it starts at once.
-        final canBreak =
-            currentHeight > availableHeight * minFillRatio &&
-            blockHeight <= availableHeight &&
-            !isOrphanPage;
-        if (canBreak && !(avoidBreak && currentHeight < availableHeight * 0.6)) {
-          pages.add(_PageContent(chapterIndex: chIdx, blockStart: pageStart, blockEnd: i));
-          pageStart = i;
-          currentHeight = blockHeight;
-        } else {
-          currentHeight += blockHeight;
-        }
-      } else {
-        currentHeight += blockHeight;
-      }
-    }
-
-    // Final page merge
-    if (pageStart > 0 &&
-        pages.isNotEmpty &&
-        pages.last.chapterIndex == chIdx &&
-        currentHeight < availableHeight * 0.30) {
-      final lastPage = pages.last;
-      pages[pages.length - 1] = _PageContent(
-        chapterIndex: lastPage.chapterIndex,
-        blockStart: lastPage.blockStart,
-        blockEnd: chapter.blocks.length,
-      );
-    } else {
-      pages.add(
-        _PageContent(chapterIndex: chIdx, blockStart: pageStart, blockEnd: chapter.blocks.length),
-      );
-    }
-
-    final parts = [
-      for (final page in pages)
-        ..._splitTallPage(
-          page,
+    final parts = <_PageContent>[];
+    var start = 0;
+    for (var i = 1; i <= blockCount; i++) {
+      if (i < blockCount && !chapter.blocks[i].pageBreakBefore) continue;
+      parts.addAll(
+        _cutIntoPages(
           chapter,
+          start,
+          i,
           heights,
           availableHeight,
           contentWidth,
           textScaler,
-          startY: page.blockStart == 0 ? titleHeight : 0,
+          startY: start == 0 ? titleHeight : 0,
         ),
-    ];
+      );
+      start = i;
+    }
     _chapterPageCache[cacheKey] = parts;
     _trimChapterCache();
     return parts;
@@ -3351,11 +3301,12 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     for (final line in _reusablePainter.computeLineMetrics()) line.height,
   ];
 
-  /// Cuts a page that is taller than the screen between lines, so that turning
-  /// pages shows all of its text.
-  List<_PageContent> _splitTallPage(
-    _PageContent page,
+  /// Fills pages with the blocks from [start] to [end]. A paragraph that does not
+  /// fit is cut between its lines, with at least two of them on either page.
+  List<_PageContent> _cutIntoPages(
     ReaderChapter chapter,
+    int start,
+    int end,
     List<double> heights,
     double availableHeight,
     double contentWidth,
@@ -3363,65 +3314,92 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     required double startY,
   }) {
     final settings = widget.settings;
-    final blockTops = <double>[];
+    final blocks = chapter.blocks;
+    // From the first block on; the title of the chapter is above it.
+    final tops = <double>[];
     var y = startY;
-    for (var i = page.blockStart; i < page.blockEnd; i++) {
-      if (i > page.blockStart &&
-          _blockNeedsExtraGap(chapter.blocks[i - 1].type, chapter.blocks[i].type)) {
+    for (var i = start; i < end; i++) {
+      if (i > start && _blockNeedsExtraGap(blocks[i - 1].type, blocks[i].type)) {
         y += settings.paragraphSpacing * 0.5;
       }
-      blockTops.add(y);
+      tops.add(y);
       y += heights[i];
     }
+    double topOf(int i) => tops[i - start];
     // Spacing under the last paragraph may stay below the screen.
-    final end = y - settings.paragraphSpacing;
-    if (end <= availableHeight) return [page];
+    double textEndOf(int i) => topOf(i) + math.max(0, heights[i] - settings.paragraphSpacing);
 
-    // Lines are laid out again only here: most pages fit, and a long chapter has
-    // thousands of paragraphs.
-    final breaks = <double>[];
-    for (var i = page.blockStart; i < page.blockEnd; i++) {
-      final block = chapter.blocks[i];
-      final top = blockTops[i - page.blockStart];
-      if (_hasPlainLines(block)) {
-        final lines = _lineCache.putIfAbsent(
-          _blockHeightCacheKey(block, settings, contentWidth, textScaler),
-          () {
-            _estimateBlockHeight(block, settings, contentWidth, textScaler);
-            return _measuredLines();
-          },
-        );
-        var lineY = top;
-        for (final height in lines) {
-          breaks.add(lineY += height);
-        }
-      }
-      breaks.add(top + heights[i]);
-    }
-
-    final parts = <_PageContent>[];
+    final pages = <_PageContent>[];
+    var first = start;
     var top = 0.0;
     while (true) {
-      final isLast = end - top <= availableHeight;
       final limit = top + availableHeight;
-      final cut = isLast
-          ? y
-          : breaks.lastWhere((b) => b > top + 1 && b <= limit, orElse: () => limit);
-      final first = blockTops.lastIndexWhere((t) => t <= top + 0.5).clamp(0, blockTops.length);
-      final last = blockTops.lastIndexWhere((t) => t < cut - 0.5);
-      parts.add(
+      var over = first;
+      while (over < end && textEndOf(over) <= limit) {
+        over++;
+      }
+
+      double? cut; // Between two lines of the block [over].
+      double? lastLine;
+      if (over < end) {
+        final block = blocks[over];
+        final isTooTall = heights[over] - settings.paragraphSpacing > availableHeight;
+        final canCut = isTooTall || !block.pageBreakInsideAvoid;
+        // The page ends exactly at the cut: the blocks above must be as tall as measured.
+        final isExact = !blocks.getRange(first, over).any((b) => !_isMeasuredExactly(b));
+        if (canCut && _hasPlainLines(block) && (over == first || isExact)) {
+          final lines = _lineCache.putIfAbsent(
+            _blockHeightCacheKey(block, settings, contentWidth, textScaler),
+            () {
+              _estimateBlockHeight(block, settings, contentWidth, textScaler);
+              return _measuredLines();
+            },
+          );
+          var lineY = topOf(over);
+          for (var line = 1; line < lines.length; line++) {
+            lineY += lines[line - 1];
+            if (lineY > limit) break;
+            if (lineY <= top + 1) continue;
+            lastLine = lineY;
+            final isAlone = lines.length - line < 2 || (line < 2 && topOf(over) >= top);
+            if (!isAlone) cut = lineY;
+          }
+        }
+      }
+
+      var next = over;
+      if (cut == null && over < end) {
+        // A heading stays with the text under it.
+        while (next - 1 > first && _isHeading(blocks[next - 1])) {
+          next--;
+        }
+        // Nothing else is on the page but the title of the chapter: that stays alone, or
+        // a block taller than the page is cut where the page ends.
+        if (next == first) {
+          final isUnderTitle = topOf(first) > top + 1 && heights[first] <= availableHeight;
+          cut = lastLine ?? (isUnderTitle ? topOf(first) : limit);
+        }
+      }
+      pages.add(
         _PageContent(
-          chapterIndex: page.chapterIndex,
-          blockStart: page.blockStart + first,
-          blockEnd: page.blockStart + last + 1,
-          top: top == 0 ? 0 : top - blockTops[first],
-          height: isLast ? null : cut - top,
+          chapterIndex: chapter.index,
+          blockStart: first,
+          blockEnd: cut == null ? next : over + 1,
+          top: first == start && top == 0 ? 0 : top - topOf(first),
+          topPart: top > topOf(first) ? (top - topOf(first)) / heights[first] : 0,
+          height: cut == null ? null : cut - top,
         ),
       );
-      if (isLast) return parts;
-      top = cut;
+      if (cut == null && next >= end) return pages;
+      first = cut == null ? next : over;
+      top = cut ?? topOf(next);
     }
   }
+
+  bool _isHeading(ReaderBlock block) =>
+      block.type == BlockType.heading || block.type == BlockType.subtitle;
+
+  bool _isMeasuredExactly(ReaderBlock block) => _hasPlainLines(block) || _isHeading(block);
 
   int _blockHeightCacheKey(
     ReaderBlock block,
@@ -3495,6 +3473,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             blockEnd: p.blockEnd,
             isCover: p.isCover,
             top: p.top,
+            topPart: p.topPart,
             height: p.height,
             showChapterTitle: p.blockStart == 0 && identical(p, chapterPages.first),
           ),

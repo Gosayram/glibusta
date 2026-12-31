@@ -349,7 +349,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
             ReaderMode.paginated: 'Страницы',
             ReaderMode.continuous: 'Прокрутка',
             ReaderMode.focus: 'Фокус',
-            ReaderMode.rsvp: 'RSVP',
+            ReaderMode.rsvp: 'По словам',
           },
           onChanged: notifier.updateMode,
         ),

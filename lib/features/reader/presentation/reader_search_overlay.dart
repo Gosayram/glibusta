@@ -512,6 +512,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
         bookId: '',
         chapterIndex: result.chapterIndex,
         paragraphIndex: result.paragraphIndex,
+        localOffset: result.part * 100,
         updatedAt: DateTime.now(),
       ),
       _controller.text.trim(),
