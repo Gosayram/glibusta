@@ -19,6 +19,8 @@ pub struct DjvuEngine;
 // document shapes accepted by the portable reader; native DjVuLibre support is
 // intentionally out of scope for this parser.
 const MAX_DJVU_COMPONENTS: usize = 4096;
+// A page holds about ten chunks: size, mask, pictures, text.
+const MAX_DJVU_CHUNKS: usize = 16 * MAX_DJVU_COMPONENTS;
 const MAX_DJVU_PAGE_DIMENSION: u32 = 32_768;
 const MAX_DJVU_PAGE_PIXELS: u64 = 100_000_000;
 
@@ -48,8 +50,8 @@ fn visit_iff_chunks(
         *chunk_count = chunk_count
             .checked_add(1)
             .ok_or_else(|| anyhow::anyhow!("DjVu IFF chunk count overflow"))?;
-        if *chunk_count > MAX_DJVU_COMPONENTS {
-            bail!("DjVu document contains too many IFF components");
+        if *chunk_count > MAX_DJVU_CHUNKS {
+            bail!("DjVu document contains too many IFF chunks");
         }
 
         let id: [u8; 4] = body[..4]
