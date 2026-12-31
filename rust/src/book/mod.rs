@@ -13,7 +13,7 @@ pub(crate) mod repair;
 pub mod rtf;
 pub mod txt;
 
-pub(crate) use hash::sha256_hex;
+pub(crate) use hash::{sha256_hex, sha256_hex_of_file};
 
 /// Strip schemes the native reader must not navigate (javascript:, vbscript:,
 /// data:, file:). HTTP(S) links are presented for explicit user confirmation.
