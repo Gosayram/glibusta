@@ -343,6 +343,7 @@ mod tests {
             exth_flags: 0x40,
             first_image_record_index: 0,
             extra_data_flags: 0,
+            fdst_record_index: None,
         }
     }
 

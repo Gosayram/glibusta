@@ -23,6 +23,8 @@ pub(crate) struct MobiHeader {
     pub exth_flags: u32,
     pub first_image_record_index: u32,
     pub extra_data_flags: u32,
+    /// KF8 only: the record with the borders of the text and of its style sheets.
+    pub fdst_record_index: Option<u32>,
 }
 
 pub(crate) struct MobiHeaderParser;
@@ -36,6 +38,7 @@ impl MobiHeaderParser {
     const OUTPUT_LANGUAGE_END: usize = 88;
     const FIRST_IMAGE_RECORD_END: usize = 96;
     const EXTH_FLAGS_END: usize = 116;
+    const FDST_COUNT_END: usize = 184;
     const EXTRA_DATA_FLAGS_END: usize = 228;
 
     pub fn parse(&self, record0: &[u8]) -> Result<MobiHeader> {
@@ -90,6 +93,13 @@ impl MobiHeaderParser {
             0
         };
 
+        // Older versions keep other numbers in these fields.
+        let fdst_record_index = (header_length >= Self::FDST_COUNT_END
+            && reader.u32be(mobi_offset + 20)? >= 8
+            && reader.u32be(mobi_offset + 180)? > 1)
+            .then(|| reader.u32be(mobi_offset + 176))
+            .transpose()?;
+
         Ok(MobiHeader {
             compression: reader.u16be(0)?,
             encryption_type: reader.u16be(12)?,
@@ -105,6 +115,7 @@ impl MobiHeaderParser {
             exth_flags,
             first_image_record_index,
             extra_data_flags,
+            fdst_record_index,
         })
     }
 }

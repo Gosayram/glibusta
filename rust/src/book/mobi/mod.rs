@@ -250,6 +250,9 @@ impl MobiTextExtractor {
             }
             chunks.extend_from_slice(&decompressed);
         }
+        if let Some(end) = main_text_end(full_bytes, palm_db, header, first_text_record_index) {
+            chunks.truncate(end);
+        }
 
         Ok(encoding::decode_text(
             &chunks,
@@ -499,6 +502,25 @@ fn record_bytes<'a>(full_bytes: &'a [u8], palm_db: &PalmDb, index: usize) -> Res
         bail!("Invalid record byte range: {}..{}", start, end);
     }
     Ok(&full_bytes[start..end])
+}
+
+/// The style sheets and drawings of a KF8 book follow its text in the same
+/// stream; the FDST record holds their borders.
+fn main_text_end(
+    full_bytes: &[u8],
+    palm_db: &PalmDb,
+    header: &MobiHeader,
+    first_text_record_index: usize,
+) -> Option<usize> {
+    let index = (first_text_record_index - 1).checked_add(header.fdst_record_index? as usize)?;
+    let reader = BinaryReader::new(record_bytes(full_bytes, palm_db, index).ok()?);
+    if reader.ascii(0, 4).ok()? != "FDST" {
+        return None;
+    }
+    let sections = reader.u32be(4).ok()? as usize;
+    let start = reader.u32be(sections).ok()?;
+    let end = reader.u32be(sections.checked_add(4)?).ok()?;
+    (start == 0 && end > 0).then_some(end as usize)
 }
 
 /// Count the immediately following INDX/TAGX records without interpreting

@@ -2269,6 +2269,25 @@ fn test_mobi_dual_format_prefers_kf8_text_section() {
 }
 
 #[test]
+fn test_kf8_style_sheets_are_not_a_part_of_the_text() {
+    let text = b"<html><body><p>Story</p></body></html>";
+    let css = b"p { margin: 0 }";
+    let length = (text.len() + css.len()) as u32;
+    let mut header = create_mobi_header_record(length, 1, &[]);
+    header[36..40].copy_from_slice(&8u32.to_be_bytes());
+    header[192..196].copy_from_slice(&2u32.to_be_bytes());
+    header[196..200].copy_from_slice(&2u32.to_be_bytes());
+    let mut fdst = b"FDST".to_vec();
+    for value in [12, 2, 0, text.len() as u32, text.len() as u32, length] {
+        fdst.extend_from_slice(&value.to_be_bytes());
+    }
+    let bytes = create_palm_mobi(vec![header, [&text[..], &css[..]].concat(), fdst]);
+    let book = glibusta_core::book::mobi::parse_mobi(&bytes, None).expect("parse KF8");
+    let texts: Vec<_> = book.chapters[0].blocks.iter().map(|b| &b.text).collect();
+    assert_eq!(texts, ["Story"]);
+}
+
+#[test]
 fn test_mobi_invalid_kf8_boundary_falls_back_to_legacy_text() {
     let book =
         glibusta_core::book::mobi::parse_mobi(&create_mobi_with_invalid_kf8_boundary(), None)
