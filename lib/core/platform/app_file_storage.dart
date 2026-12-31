@@ -23,6 +23,23 @@ abstract interface class AppFileStorage {
   Future<Directory> dbDir();
 }
 
+/// Files that the app has left in the temporary folders. Other files there belong
+/// to the system and to the plugins.
+Stream<File> temporaryFiles([List<Directory>? folders]) async* {
+  final seen = <String>{};
+  for (final folder in folders ?? [await getTemporaryDirectory(), Directory.systemTemp]) {
+    if (!seen.add(folder.path) || !await folder.exists()) continue;
+    await for (final entity in folder.list()) {
+      final name = p.basename(entity.path);
+      if (!name.startsWith('glibusta') && !name.startsWith('book_')) continue;
+      if (entity is File) yield entity;
+      if (entity is Directory) {
+        yield* entity.list(recursive: true).where((e) => e is File).cast<File>();
+      }
+    }
+  }
+}
+
 /// Whether [id] names a file or folder right inside its parent. Ids of a backup
 /// file come from outside and must not lead to another folder.
 bool isSinglePathSegment(String id) =>

@@ -60,56 +60,65 @@ void main() {
 
     group('cleanupTempFiles', () {
       test('returns (0, 0) for non-existent directory', () async {
-        final (count, bytes) = await service.cleanupTempFiles('/nonexistent/path');
+        final (count, bytes) = await service.cleanupTempFiles([Directory('/nonexistent/path')]);
         expect(count, 0);
         expect(bytes, 0);
       });
 
       test('deletes files older than 1 hour', () async {
-        final oldFile = File('${tempDir.path}/old_file.txt');
+        final oldFile = File('${tempDir.path}/glibusta-old.txt');
         oldFile.writeAsStringSync('old data');
         oldFile.setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
 
-        final (count, bytes) = await service.cleanupTempFiles(tempDir.path);
+        final (count, bytes) = await service.cleanupTempFiles([tempDir]);
         expect(count, 1);
         expect(bytes, greaterThan(0));
         expect(oldFile.existsSync(), isFalse);
       });
 
       test('preserves files less than 1 hour old', () async {
-        final newFile = File('${tempDir.path}/new_file.txt');
+        final newFile = File('${tempDir.path}/glibusta-new.txt');
         newFile.writeAsStringSync('new data');
 
-        final (count, _) = await service.cleanupTempFiles(tempDir.path);
+        final (count, _) = await service.cleanupTempFiles([tempDir]);
         expect(count, 0);
         expect(newFile.existsSync(), isTrue);
       });
 
+      test('keeps the files of the system and the plugins', () async {
+        final foreign = File('${tempDir.path}/plugin.tmp')..writeAsStringSync('data');
+        foreign.setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
+
+        final (count, _) = await service.cleanupTempFiles([tempDir]);
+        expect(count, 0);
+        expect(foreign.existsSync(), isTrue);
+      });
+
       test('handles empty directory', () async {
-        final (count, bytes) = await service.cleanupTempFiles(tempDir.path);
+        final (count, bytes) = await service.cleanupTempFiles([tempDir]);
         expect(count, 0);
         expect(bytes, 0);
       });
 
       test('deletes files in subdirectories', () async {
-        final subDir = Directory('${tempDir.path}/sub');
+        final subDir = Directory('${tempDir.path}/book_sub');
         subDir.createSync();
         final oldFile = File('${subDir.path}/nested.txt');
         oldFile.writeAsStringSync('nested');
         oldFile.setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 3)));
 
-        final (count, _) = await service.cleanupTempFiles(tempDir.path);
+        final (count, _) = await service.cleanupTempFiles([tempDir]);
         expect(count, 1);
         expect(oldFile.existsSync(), isFalse);
       });
 
       test('reports correct bytes freed', () async {
-        final oldFile = File('${tempDir.path}/data.bin');
+        final oldFile = File('${tempDir.path}/glibusta-data.bin');
         final data = List<int>.filled(1024, 42);
         oldFile.writeAsBytesSync(data);
         oldFile.setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
 
-        final (_, bytes) = await service.cleanupTempFiles(tempDir.path);
+        final (_, bytes) = await service.cleanupTempFiles([tempDir]);
         expect(bytes, 1024);
       });
     });

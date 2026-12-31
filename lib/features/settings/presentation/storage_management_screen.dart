@@ -140,10 +140,8 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
   Future<void> _cleanTemp() async {
     setState(() => _isCleaning = true);
     try {
-      final storage = AppFileStorageImpl();
-      final tempDir = (await storage.tempDir()).path;
       final cleanup = ref.read(smartCleanupServiceProvider);
-      final (count, bytes) = await cleanup.cleanupTempFiles(tempDir);
+      final (count, bytes) = await cleanup.cleanupTempFiles();
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
       unawaited(SmartDialog.showToast(l10n.storageTempCleaned(count, formatBytes(bytes))));

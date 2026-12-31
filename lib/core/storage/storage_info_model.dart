@@ -41,7 +41,10 @@ Future<StorageInfoModel> computeStorageInfo(AppDatabase db) async {
   final coversSize = await _dirSize((await storage.coversDir()).path);
   final cacheSize = await _dirSize((await storage.cacheDir()).path);
   final tempDir = (await storage.tempDir()).path;
-  final tempSize = await _dirSize(tempDir);
+  var tempSize = 0;
+  await for (final file in temporaryFiles()) {
+    tempSize += await file.length();
+  }
   // Covers shown from the network lie beside, in the folder of the image cache.
   final catalogCoversSize =
       await _dirSize((await storage.catalogCoversDir()).path) +

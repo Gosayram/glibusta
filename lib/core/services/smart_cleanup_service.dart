@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import '../database/app_database.dart';
 import '../logging/app_logger.dart';
+import '../platform/app_file_storage.dart';
 import '../utils/format_utils.dart';
 
 class CleanupResult {
@@ -45,21 +46,16 @@ class SmartCleanupService {
   final AppDatabase _db;
   final AppLogger _logger;
 
-  Future<(int count, int bytes)> cleanupTempFiles(String tempDir) async {
+  Future<(int count, int bytes)> cleanupTempFiles([List<Directory>? folders]) async {
     int count = 0;
     int bytes = 0;
     try {
-      final dir = Directory(tempDir);
-      if (!await dir.exists()) return (0, 0);
-
-      await for (final entity in dir.list(recursive: true)) {
-        if (entity is File) {
-          final stat = await entity.stat();
-          if (DateTime.now().difference(stat.modified) > const Duration(hours: 1)) {
-            bytes += stat.size;
-            await entity.delete();
-            count++;
-          }
+      await for (final file in temporaryFiles(folders)) {
+        final stat = await file.stat();
+        if (DateTime.now().difference(stat.modified) > const Duration(hours: 1)) {
+          bytes += stat.size;
+          await file.delete();
+          count++;
         }
       }
     } on Object catch (e) {
