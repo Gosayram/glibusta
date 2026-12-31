@@ -119,6 +119,11 @@ class CompositeBookSource extends BookSource {
         errors.add(ParserFailure('Unexpected error: $e'));
       }
     }
+    if (errors.isNotEmpty) {
+      throw SourceUnavailableFailure(
+        'All sources failed: ${errors.map((e) => e.message).join('; ')}',
+      );
+    }
     return const SearchAuthorsResultPage(authors: []);
   }
 

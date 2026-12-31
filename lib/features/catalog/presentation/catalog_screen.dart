@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
+import '../../../core/config/app_settings.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/tables.dart';
+import '../../../core/http/http_client.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../l10n/generated/app_localizations.dart';
@@ -28,14 +30,15 @@ final _booksCache = <String, CacheEntry<List<Book>>>{};
 
 @riverpod
 Future<List<SearchGenreItem>> categories(Ref ref) async {
-  final cached = _categoriesCache['categories'];
+  final site = ref.watch(appSettingsControllerProvider.select((s) => s.baseUrl));
+  final cached = _categoriesCache[site];
   if (cached != null && !cached.isExpired(_cacheTtl)) return cached.value;
 
   final apiClient = ref.watch(flibustaSourceProvider);
   try {
     final response = await apiClient.getGenreList();
     final result = response.genres;
-    _categoriesCache['categories'] = CacheEntry(result);
+    _categoriesCache[site] = CacheEntry(result);
     return result;
   } on Object catch (e) {
     AppLogger().warning('Genre list failed, using defaults: $e', name: 'Catalog');
@@ -52,7 +55,8 @@ Future<List<SearchGenreItem>> categories(Ref ref) async {
 
 @riverpod
 Future<List<Book>> popularBooks(Ref ref) async {
-  final cached = _booksCache['popular'];
+  final site = ref.watch(appSettingsControllerProvider.select((s) => s.baseUrl));
+  final cached = _booksCache[site];
   if (cached != null && !cached.isExpired(_cacheTtl)) return cached.value;
 
   final apiClient = ref.watch(flibustaSourceProvider);
@@ -61,7 +65,7 @@ Future<List<Book>> popularBooks(Ref ref) async {
     final rawBase = apiClient.dio.options.baseUrl;
     final base = rawBase.endsWith('/') ? rawBase.substring(0, rawBase.length - 1) : rawBase;
     final books = [for (final item in result.books) item.toBook(sourceUrl: '$base/b/${item.id}')];
-    _booksCache['popular'] = CacheEntry(books);
+    _booksCache[site] = CacheEntry(books);
     return books;
   } on Object catch (e) {
     AppLogger().warning('Popular books query failed: $e', name: 'Catalog', error: e);
@@ -91,8 +95,13 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       appBar: AppBar(title: Text(l10n.findTitle), automaticallyImplyLeading: false),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(categoriesProvider);
-          ref.invalidate(popularBooksProvider);
+          HttpClient.forgetPages();
+          _categoriesCache.clear();
+          _booksCache.clear();
+          await [
+            ref.refresh(categoriesProvider.future),
+            ref.refresh(popularBooksProvider.future),
+          ].wait;
         },
         child: RestorableListView(
           restorationId: 'catalog-scroll',

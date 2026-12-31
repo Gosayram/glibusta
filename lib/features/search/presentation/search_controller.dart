@@ -88,6 +88,7 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
       _currentToken = bookToken;
 
       Object? bookError;
+      Object? authorError;
       var booksShown = const <Book>[];
       var authorsShown = const <SearchAuthorResult>[];
 
@@ -124,6 +125,7 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
           return result;
         } on Object catch (e) {
           if (isCancellation(e)) rethrow;
+          authorError = e;
           _logger.warning('Author search failed: $e', name: 'Search', error: e);
           return const SearchAuthorsResultPage(authors: []);
         }
@@ -133,10 +135,11 @@ class SearchControllerNotifier extends _$SearchControllerNotifier {
 
       if (!_isCurrentRequest(generation)) return;
 
-      if (bookResult.books.isEmpty && authorResult.authors.isEmpty && bookError != null) {
+      final searchError = bookError ?? authorError;
+      if (bookResult.books.isEmpty && authorResult.authors.isEmpty && searchError != null) {
         state = state.copyWith(
           isLoading: false,
-          error: bookError.toString(),
+          error: searchError.toString(),
           books: const [],
           authors: const [],
         );

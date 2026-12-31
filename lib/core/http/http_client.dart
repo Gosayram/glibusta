@@ -38,6 +38,9 @@ class HttpClient {
   static final _pages = <String, CacheEntry<String>>{};
   static String? _lastGoodBase;
 
+  /// The user asks for new pages.
+  static void forgetPages() => _pages.clear();
+
   HttpClient(this._dio, {List<String> mirrors = const []})
     : _mirrors = mirrors.isEmpty ? [_dio.options.baseUrl] : mirrors;
 
