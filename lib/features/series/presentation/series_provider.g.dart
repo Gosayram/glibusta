@@ -52,12 +52,7 @@ String _$allSeriesHash() => r'7c15401d7583bbe19132fba2a74d3ef5126a0e6b';
 final seriesDetailProvider = SeriesDetailFamily._();
 
 final class SeriesDetailProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<SeriesDetail?>,
-          SeriesDetail?,
-          FutureOr<SeriesDetail?>
-        >
+    extends $FunctionalProvider<AsyncValue<SeriesDetail?>, SeriesDetail?, FutureOr<SeriesDetail?>>
     with $FutureModifier<SeriesDetail?>, $FutureProvider<SeriesDetail?> {
   SeriesDetailProvider._({
     required SeriesDetailFamily super.from,

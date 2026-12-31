@@ -17,8 +17,7 @@ final libraryBooksProvider = LibraryBooksProvider._();
 /// Tells the library screen that books have changed: invalidate it after a change.
 /// It carries no books, reading all of them only for the news would be slow.
 
-final class LibraryBooksProvider
-    extends $FunctionalProvider<Object, Object, Object>
+final class LibraryBooksProvider extends $FunctionalProvider<Object, Object, Object>
     with $Provider<Object> {
   /// Tells the library screen that books have changed: invalidate it after a change.
   /// It carries no books, reading all of them only for the news would be slow.
@@ -38,8 +37,7 @@ final class LibraryBooksProvider
 
   @$internal
   @override
-  $ProviderElement<Object> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
+  $ProviderElement<Object> $createElement($ProviderPointer pointer) => $ProviderElement(pointer);
 
   @override
   Object create(Ref ref) {
