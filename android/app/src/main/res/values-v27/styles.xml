@@ -5,5 +5,7 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- Flutter shows the focus itself; Android would draw a frame around the whole window. -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
     </style>
 </resources>
