@@ -2151,6 +2151,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
                   final service = ref.read(perBookSettingsServiceProvider);
                   if (hasPerBook) {
                     await service.resetToGlobal(bookId);
+                    await ref.read(readerControllerProvider(bookId)).reloadSettings();
                   } else {
                     await service.saveReadingAppearance(bookId, settings);
                   }
@@ -2178,6 +2179,11 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     final theme = Theme.of(context);
     final hasOverrides = !typo.isEmpty;
 
+    Future<void> removeOwn(Future<void> change) async {
+      await change;
+      if (mounted) await ref.read(readerControllerProvider(bookId)).reloadSettings();
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8, left: 20, right: 20),
       padding: const EdgeInsets.all(12),
@@ -2203,7 +2209,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               ),
               if (hasOverrides)
                 TextButton(
-                  onPressed: () => notifier.reset(),
+                  onPressed: () => removeOwn(notifier.reset()),
                   child: const Text('Сбросить'),
                 ),
             ],
@@ -2228,7 +2234,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               10,
               40,
               (v) => notifier.update(typo.copyWith(fontSize: v)),
-              onClear: () => notifier.update(typo.copyWith(clearFontSize: true)),
+              onClear: () => removeOwn(notifier.update(typo.copyWith(clearFontSize: true))),
               isOverridden: typo.fontSize != null,
             ),
             _buildPerBookSlider(
@@ -2237,7 +2243,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               1.0,
               3.0,
               (v) => notifier.update(typo.copyWith(lineHeight: v)),
-              onClear: () => notifier.update(typo.copyWith(clearLineHeight: true)),
+              onClear: () => removeOwn(notifier.update(typo.copyWith(clearLineHeight: true))),
               isOverridden: typo.lineHeight != null,
             ),
             _buildPerBookSlider(
@@ -2246,7 +2252,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
               0,
               60,
               (v) => notifier.update(typo.copyWith(marginHorizontal: v)),
-              onClear: () => notifier.update(typo.copyWith(clearMarginHorizontal: true)),
+              onClear: () => removeOwn(notifier.update(typo.copyWith(clearMarginHorizontal: true))),
               isOverridden: typo.marginHorizontal != null,
             ),
           ],

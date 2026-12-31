@@ -733,6 +733,42 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('settings removed from a book give way to the common ones at once', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await PerBookSettingsService(
+        PerBookSettingsDao(db),
+      ).saveBookSetting(bookId: 'book-1', key: 'fontSize', value: 30.0);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db)),
+          ],
+          child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(tester.element(find.byType(ReaderScreen)));
+      expect(container.read(readerSettingsProvider).fontSize, 30);
+
+      tester.widget<ReaderBottomBar>(find.byType(ReaderBottomBar)).onAppearance!();
+      await tester.pumpAndSettle();
+      await openSettingsPage(tester, 'Текст');
+      await openSettingsGroup(tester, 'Только для этой книги');
+      final reset = find.text('Сбросить').first;
+      await tester.ensureVisible(reset);
+      await tester.pumpAndSettle();
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(readerSettingsProvider).fontSize,
+        const ReaderSettings().fontSize,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('the search keeps the typed query when the layers above it change', (tester) async {
       await tester.pumpWidget(
         ProviderScope(

@@ -1535,6 +1535,13 @@ final class ReaderController {
     await _autoGenreFont(_bookId);
   }
 
+  /// Shows the common settings again after the own ones of the book are removed.
+  Future<void> reloadSettings() async {
+    if (_layoutDeviceClass case final deviceClass?) {
+      await applyPerBookSettingsForLayout(deviceClass);
+    }
+  }
+
   ReaderLayoutDeviceClass? _layoutDeviceClass;
   int _perBookSettingsRequestVersion = 0;
 
