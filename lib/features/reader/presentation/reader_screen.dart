@@ -2088,6 +2088,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final result = <int, List<TextHighlight>>{};
     if (highlights != null) {
       for (final h in highlights) {
+        // Its text is not found: the old numbers point at other words.
+        if (h.isOrphaned) continue;
         result.putIfAbsent(h.chapterIndex, () => []).add(h);
       }
     }

@@ -140,7 +140,7 @@ class HighlightRepository {
     for (final h in highlights) {
       final blockTexts = chapterBlockTexts[h.chapterIndex];
       if (blockTexts == null || blockTexts.isEmpty) {
-        await _dao.markOrphaned(h.id);
+        await _dao.setOrphaned(h.id, orphaned: true);
         results.add(h.copyWith(isOrphaned: true));
         continue;
       }
@@ -151,7 +151,8 @@ class HighlightRepository {
         if (h.startOffset < blockText.length && h.endOffset <= blockText.length) {
           final actualText = blockText.substring(h.startOffset, h.endOffset);
           if (actualText == h.selectedText) {
-            results.add(h);
+            if (h.isOrphaned) await _dao.setOrphaned(h.id, orphaned: false);
+            results.add(h.copyWith(isOrphaned: false));
             continue;
           }
         }
@@ -162,6 +163,7 @@ class HighlightRepository {
         blockTexts,
         h.selectedText,
         h.blockIndex,
+        h.startOffset,
       );
       if (found != null) {
         await (_db.update(
@@ -185,7 +187,7 @@ class HighlightRepository {
           ),
         );
       } else {
-        await _dao.markOrphaned(h.id);
+        await _dao.setOrphaned(h.id, orphaned: true);
         results.add(h.copyWith(isOrphaned: true));
       }
     }
@@ -197,6 +199,7 @@ class HighlightRepository {
     List<String> blockTexts,
     String selectedText,
     int preferredBlockIndex,
+    int preferredOffset,
   ) {
     // Search from preferred block index outward
     final start = preferredBlockIndex.clamp(0, blockTexts.length - 1);
@@ -207,8 +210,14 @@ class HighlightRepository {
     }
 
     for (final i in indices) {
-      final pos = blockTexts[i].indexOf(selectedText);
-      if (pos >= 0) {
+      final positions = [
+        for (final match in selectedText.allMatches(blockTexts[i])) match.start,
+      ];
+      if (positions.isNotEmpty) {
+        // The same word may stand in a paragraph several times.
+        final pos = positions.reduce(
+          (a, b) => (b - preferredOffset).abs() < (a - preferredOffset).abs() ? b : a,
+        );
         return _ReanchorResult(
           blockIndex: i,
           startOffset: pos,

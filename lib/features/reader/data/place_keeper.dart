@@ -20,7 +20,7 @@ String? placeExcerpt(String text, double part) {
   return '${rest.substring(0, end > 0 ? end : limit)}…';
 }
 
-/// Where a reading place, a bookmark or a note was before the book was parsed anew.
+/// Where a reading place, a bookmark, a note, a quote or a highlight was before the book was parsed anew.
 typedef KeptPlace = ({
   String text,
   int chapter,
@@ -90,6 +90,33 @@ class PlaceKeeper {
         (chapter, paragraph) => (_db.update(_db.notes)..where((t) => t.id.equals(note.id))).write(
           NotesCompanion(chapterIndex: Value(chapter), paragraphIndex: Value(paragraph)),
         ),
+      );
+    }
+    for (final quote in await (_db.select(
+      _db.quotes,
+    )..where((t) => t.bookId.equals(bookId))).get()) {
+      await add(
+        quote.chapterIndex,
+        quote.paragraphIndex,
+        (chapter, paragraph) => (_db.update(_db.quotes)..where((t) => t.id.equals(quote.id))).write(
+          QuotesCompanion(chapterIndex: Value(chapter), paragraphIndex: Value(paragraph)),
+        ),
+      );
+    }
+    for (final mark in await (_db.select(
+      _db.textHighlights,
+    )..where((t) => t.bookId.equals(bookId))).get()) {
+      await add(
+        mark.chapterIndex,
+        mark.blockIndex,
+        (chapter, paragraph) =>
+            (_db.update(_db.textHighlights)..where((t) => t.id.equals(mark.id))).write(
+              TextHighlightsCompanion(
+                chapterId: Value('$chapter'),
+                chapterIndex: Value(chapter),
+                blockIndex: Value(paragraph),
+              ),
+            ),
       );
     }
     return places;

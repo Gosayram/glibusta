@@ -227,48 +227,12 @@ final class ReaderCacheService {
     await _saveSplitCache(bookId, book);
   }
 
-  Future<void> invalidate(
-    String bookId, {
-    bool preserveImages = false,
-  }) async {
-    final bookDir = await _getExistingBookDir(bookId);
+  Future<void> invalidate(String bookId) async {
     try {
-      if (await bookDir.exists() && preserveImages) {
-        final imagesDir = Directory('${bookDir.path}/epub_images');
-        final hasImages = await imagesDir.exists();
-        final backupPath =
-            '${bookDir.path}.epub_images_bak_${DateTime.now().microsecondsSinceEpoch}';
-        final imagesBackup = hasImages ? await imagesDir.rename(backupPath) : null;
-
-        try {
-          await bookDir.delete(recursive: true);
-        } on Object {
-          if (imagesBackup != null) {
-            await imagesBackup.rename('${bookDir.path}/epub_images');
-          }
-          rethrow;
-        }
-
-        if (imagesBackup != null) {
-          await bookDir.create(recursive: true);
-          await imagesBackup.rename('${bookDir.path}/epub_images');
-        }
-      } else if (await bookDir.exists()) {
-        await bookDir.delete(recursive: true);
-      }
-
-      // A stale split-cache manifest must not be bypassed by migrating the
-      // pre-manifest cache back into place on the next open.
-      final legacyCacheFile = await _getLegacyCacheFile(bookId);
-      if (await legacyCacheFile.exists()) {
-        await legacyCacheFile.delete();
-      }
-      _logger.info(
-        'Reader cache invalidated for $bookId (preserveImages=$preserveImages)',
-        name: 'ReaderCache',
-      );
-      _chapterChecksumsByBook.remove(bookId);
-      _chapterCache.removeWhere((key, _) => key.startsWith('$bookId:'));
+      final bookDir = await _getExistingBookDir(bookId);
+      if (await bookDir.exists()) await bookDir.delete(recursive: true);
+      await _forgetText(bookId);
+      _logger.info('Reader cache invalidated for $bookId', name: 'ReaderCache');
     } on Object catch (e) {
       _logger.warning(
         'Failed to invalidate reader cache for $bookId: $e',
@@ -276,6 +240,30 @@ final class ReaderCacheService {
         error: e,
       );
     }
+  }
+
+  /// Deletes the text of an old parsing. The pictures stay: the new parsing has
+  /// already written its own over them.
+  Future<void> dropText(String bookId) async {
+    final bookDir = await _getExistingBookDir(bookId);
+    if (await bookDir.exists()) {
+      // Without the metadata the rest is not taken for a cache.
+      final meta = _getMetadataFile(bookDir);
+      if (await meta.exists()) await meta.delete();
+      await for (final entity in bookDir.list()) {
+        if (entity is File) await entity.delete();
+      }
+    }
+    await _forgetText(bookId);
+  }
+
+  Future<void> _forgetText(String bookId) async {
+    // A stale split-cache manifest must not be bypassed by migrating the
+    // pre-manifest cache back into place on the next open.
+    final legacyCacheFile = await _getLegacyCacheFile(bookId);
+    if (await legacyCacheFile.exists()) await legacyCacheFile.delete();
+    _chapterChecksumsByBook.remove(bookId);
+    _chapterCache.removeWhere((key, _) => key.startsWith('$bookId:'));
   }
 
   Future<NormalizedBook?> getCachedBook(String bookId) async {

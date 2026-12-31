@@ -52,7 +52,7 @@ final class _TestStorage implements AppFileStorage {
 }
 
 void main() {
-  test('invalidate preserves EPUB images outside the deleted cache directory', () async {
+  test('dropping the text keeps the pictures of the book', () async {
     final root = await Directory.systemTemp.createTemp('reader_cache_');
     addTearDown(() => root.delete(recursive: true));
     final service = ReaderCacheService(
@@ -78,11 +78,11 @@ void main() {
     expect(await service.isCacheValid('book', metadata!), isTrue);
 
     final bookDir = await service.getBookDir('book');
-    final image = File('${bookDir.path}/epub_images/cover.jpg');
+    final image = File('${bookDir.path}/docx_images/cover.jpg');
     await image.parent.create(recursive: true);
     await image.writeAsBytes([1, 2, 3]);
 
-    await service.invalidate('book', preserveImages: true);
+    await service.dropText('book');
 
     expect(await image.exists(), isTrue);
     expect(await service.getMetadata('book'), isNull);

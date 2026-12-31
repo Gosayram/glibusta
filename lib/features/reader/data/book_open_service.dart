@@ -288,10 +288,7 @@ class BookOpenService {
 
   Future<ReaderChapter?> loadChapter(String bookId, int index) => cache.getChapter(bookId, index);
 
-  Future<void> invalidateBookCache(
-    String bookId, {
-    bool preserveImages = false,
-  }) => cache.invalidate(bookId, preserveImages: preserveImages);
+  Future<void> invalidateBookCache(String bookId) => cache.invalidate(bookId);
 
   Future<NormalizedBook?> getCachedBook(String bookId) => cache.getCachedBook(bookId);
 
@@ -313,7 +310,6 @@ class BookOpenService {
           name: 'Reader',
         );
         places = await _collectPlaces(bookId);
-        await cache.invalidate(bookId, preserveImages: true);
       } else {
         _logger.info(
           'Cache HIT (split) for $bookId in ${sw.elapsedMilliseconds}ms',
@@ -352,11 +348,11 @@ class BookOpenService {
           name: 'Reader',
         );
         places = await _collectPlaces(bookId);
-        await cache.invalidate(bookId, preserveImages: true);
       }
     }
 
-    final cached = await cache.getCachedBook(bookId);
+    // The whole-book cache of an older version is not newer than a stale split one.
+    final cached = cachedMeta == null ? await cache.getCachedBook(bookId) : null;
     if (cached != null) {
       _logger.info(
         'Cache HIT (legacy) for $bookId in ${sw.elapsedMilliseconds}ms',
@@ -391,8 +387,9 @@ class BookOpenService {
   }
 
   Future<NormalizedBook> _openIntoCache(String bookId, List<KeptPlace> places) async {
+    // The old text goes away only after the places have moved: an opening that is cut
+    // off before that can begin again.
     final book = await openBook(bookId);
-    await cache.putBook(bookId, book);
     try {
       await _places?.restore(places, book);
       await _onParsed?.call(bookId, book);
@@ -403,6 +400,8 @@ class BookOpenService {
         error: e,
       );
     }
+    await cache.dropText(bookId);
+    await cache.putBook(bookId, book);
     await _loadEmbeddedFonts(book, bookId);
     return book;
   }

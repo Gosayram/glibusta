@@ -74,10 +74,10 @@ class HighlightDao extends DatabaseAccessor<AppDatabase> with _$HighlightDaoMixi
   Future<int> deleteHighlightsForBook(String bookId) =>
       (delete(textHighlights)..where((t) => t.bookId.equals(bookId))).go();
 
-  Future<int> markOrphaned(String id) =>
+  Future<int> setOrphaned(String id, {required bool orphaned}) =>
       (update(textHighlights)..where((t) => t.id.equals(id))).write(
         TextHighlightsCompanion(
-          isOrphaned: const Value(true),
+          isOrphaned: Value(orphaned),
           updatedAt: Value(DateTime.now()),
         ),
       );

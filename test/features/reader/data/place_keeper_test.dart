@@ -36,6 +36,31 @@ void main() {
             ),
           );
     }
+    await db
+        .into(db.quotes)
+        .insert(
+          QuotesCompanion.insert(
+            id: 'q',
+            bookId: 'b',
+            chapterIndex: 0,
+            paragraphIndex: 3,
+            selectedText: 'Конец',
+          ),
+        );
+    await db
+        .into(db.textHighlights)
+        .insert(
+          TextHighlightsCompanion.insert(
+            id: 'h',
+            bookId: 'b',
+            chapterId: '0',
+            chapterIndex: 0,
+            blockIndex: 3,
+            startOffset: 0,
+            endOffset: 5,
+            selectedText: 'Конец',
+          ),
+        );
     final keeper = PlaceKeeper(db);
 
     final places = await keeper.collect(
@@ -60,6 +85,10 @@ void main() {
     expect((progress.chapterIndex, progress.paragraphIndex), (1, 1));
     final marks = {for (final m in await db.select(db.bookmarks).get()) m.id: m.paragraphIndex};
     expect(marks, {'kept': 0, 'lost': 1});
+    final quote = await db.select(db.quotes).getSingle();
+    expect((quote.chapterIndex, quote.paragraphIndex), (1, 2));
+    final highlight = await db.select(db.textHighlights).getSingle();
+    expect((highlight.chapterId, highlight.chapterIndex, highlight.blockIndex), ('1', 1, 2));
   });
 
   test('the words of a page start at a whole word and are cut at one', () {
