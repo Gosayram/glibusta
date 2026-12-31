@@ -6,7 +6,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 
 /// LW-11.1/11.2: TTS controller with headphone auto-pause/resume.
 /// ponytail: singleton — single TTS instance shared across app.
-class TtsController {
+/// Listeners hear only of speech that ended by itself: at its end, by an error, by the sleep
+/// timer or because the headphones were removed.
+class TtsController with ChangeNotifier {
   /// Lowest playback-speed multiplier offered by the reader controls.
   static const double minPlaybackRate = 0.5;
 
@@ -65,11 +67,13 @@ class TtsController {
       ..setCompletionHandler(() {
         _isPlaying = false;
         _isPaused = false;
+        notifyListeners();
       })
       ..setErrorHandler((message) {
         debugPrint('TTS failed: $message');
         _isPlaying = false;
         _isPaused = false;
+        notifyListeners();
       });
     _isTtsInitialized = true;
   }
@@ -83,6 +87,7 @@ class TtsController {
       _noisySub = session.becomingNoisyEventStream.listen((_) {
         if (_isPlaying) {
           stop();
+          notifyListeners();
           debugPrint('TTS auto-paused: headphone removed');
         }
       });
@@ -201,6 +206,7 @@ class TtsController {
       _sleepTimer = null;
       _sleepTimerDuration = null;
       stop();
+      notifyListeners();
     });
   }
 
@@ -218,6 +224,7 @@ class TtsController {
   /// Initially scheduled duration for the active sleep timer.
   Duration? get sleepTimerDuration => _sleepTimerDuration;
 
+  @override
   void dispose() {
     cancelSleepTimer();
     _noisySub?.cancel(); // ignore: discarded_futures
@@ -228,5 +235,6 @@ class TtsController {
     }
     _isPlaying = false;
     _isPaused = false;
+    super.dispose();
   }
 }

@@ -165,6 +165,46 @@ void main() {
     verifyNever(() => tts.stop());
   });
 
+  testWidgets('offers to read aloud again after the speech has ended', (tester) async {
+    final tts = _MockFlutterTts();
+    when(() => tts.setLanguage(any())).thenAnswer((_) async {});
+    when(() => tts.setSpeechRate(any())).thenAnswer((_) async {});
+    when(() => tts.speak(any())).thenAnswer((_) async {});
+    when(tts.stop).thenAnswer((_) async {});
+    final controller = TtsController.forTesting(() => tts);
+    addTearDown(controller.dispose);
+    tester.view.physicalSize = const Size(2400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ReaderSelectionToolbar(
+              bookId: 'book-1',
+              chapterIndex: 0,
+              paragraphIndex: 0,
+              selectedText: 'Selected text',
+              ttsController: controller,
+              onDismiss: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Озвучить'));
+    await tester.pump();
+    expect(find.text('Пауза'), findsOneWidget);
+
+    final onEnd =
+        verify(() => tts.setCompletionHandler(captureAny())).captured.single as void Function();
+    onEnd();
+    await tester.pump();
+    expect(find.text('Озвучить'), findsOneWidget);
+    expect(find.text('Остановить'), findsNothing);
+  });
+
   testWidgets('starts and cancels a sleep timer from the selection toolbar', (tester) async {
     final tts = _MockFlutterTts();
     final controller = TtsController.forTesting(() => tts);

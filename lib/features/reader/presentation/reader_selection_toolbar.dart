@@ -72,7 +72,16 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
   void initState() {
     super.initState();
     _selectedText = _withoutSoftHyphens(widget.selectedText);
+    _ttsController.addListener(_onSpeechEnded);
   }
+
+  @override
+  void dispose() {
+    _ttsController.removeListener(_onSpeechEnded);
+    super.dispose();
+  }
+
+  void _onSpeechEnded() => setState(() {});
 
   @override
   void didUpdateWidget(covariant ReaderSelectionToolbar oldWidget) {
