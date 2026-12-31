@@ -75,15 +75,23 @@ class SmartCleanupService {
       final dir = Directory(cacheDir);
       if (!await dir.exists()) return 0;
 
-      await for (final entity in dir.list(recursive: true)) {
-        if (entity is File) {
+      bool isOld(FileStat stat) =>
+          DateTime.now().difference(stat.modified) > const Duration(days: 7);
+
+      await for (final entity in dir.list()) {
+        if (entity is Directory) {
+          // A parsed book: its pictures weigh more than the text, and one is of
+          // no use without the other. It goes whole or stays whole.
+          final files = await entity.list(recursive: true).where((e) => e is File).toList();
+          final stats = await Future.wait(files.map((file) => file.stat()));
+          if (stats.isEmpty || !stats.every(isOld)) continue;
+          await entity.delete(recursive: true);
+          count += files.length;
+        } else if (entity is File) {
           final ext = p.extension(entity.path).toLowerCase();
-          if (ext == '.json' || ext == '.tmp' || ext == '.cache') {
-            final stat = await entity.stat();
-            if (DateTime.now().difference(stat.modified) > const Duration(days: 7)) {
-              await entity.delete();
-              count++;
-            }
+          if ((ext == '.json' || ext == '.tmp' || ext == '.cache') && isOld(await entity.stat())) {
+            await entity.delete();
+            count++;
           }
         }
       }

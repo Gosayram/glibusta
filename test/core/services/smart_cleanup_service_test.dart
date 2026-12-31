@@ -157,6 +157,23 @@ void main() {
         expect(count, 1);
       });
 
+      test('a parsed book goes with its pictures or stays whole', () async {
+        void book(String id, {required int textDays}) {
+          for (final (name, days) in [('meta.json', textDays), ('docx_images/1.png', 10)]) {
+            File('${cacheDir.path}/$id/$name')
+              ..createSync(recursive: true)
+              ..setLastModifiedSync(DateTime.now().subtract(Duration(days: days)));
+          }
+        }
+
+        book('old', textDays: 10);
+        book('fresh', textDays: 1);
+
+        expect(await service.cleanupCacheFiles(cacheDir.path), 2);
+        expect(Directory('${cacheDir.path}/old').existsSync(), isFalse);
+        expect(File('${cacheDir.path}/fresh/docx_images/1.png').existsSync(), isTrue);
+      });
+
       test('preserves non-cache file types even when old', () async {
         final log = File('${cacheDir.path}/log.txt');
         log.writeAsStringSync('');
