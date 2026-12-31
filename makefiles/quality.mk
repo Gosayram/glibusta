@@ -99,17 +99,22 @@ diagnostics-strict: require-flutter require-python ## Summarize diagnostics and 
 .PHONY: test test-dart test-dart-coverage test-live test-native test-rust
 test: test-dart test-rust ## Run deterministic Dart and Rust tests
 
-test-dart: rust-build-release require-flutter ## Run deterministic Dart tests (offline)
-	@$(PRINT_STEP) "Running deterministic Dart tests"
-	FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=$(CURDIR)/rust/target/release \
-		$(FLUTTER_TEST) --exclude-tags='live || native'
+# The debug library builds faster, checks overflows and shares its cache with `cargo test`.
+RUN_DART_TESTS := FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=$(CURDIR)/rust/target/debug \
+	$(FLUTTER_TEST) --concurrency=4 --exclude-tags='live || native'
 
-test-dart-coverage: rust-build-release require-flutter ## Run deterministic Dart tests and write coverage/report artifacts
+.PHONY: test-dart-prepare
+test-dart-prepare: require-rust require-flutter require-python
+	cd rust && cargo build --locked --lib
+	$(PYTHON) scripts/bundle_tests.py
+
+test-dart: test-dart-prepare ## Run deterministic Dart tests (offline)
+	@$(PRINT_STEP) "Running deterministic Dart tests"
+	$(RUN_DART_TESTS) test/.bundle/*.dart
+
+test-dart-coverage: test-dart-prepare ## Run deterministic Dart tests and write coverage/lcov.info
 	@$(PRINT_STEP) "Running deterministic Dart tests with coverage"
-	@mkdir -p build/test-results
-	FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR=$(CURDIR)/rust/target/release \
-		$(FLUTTER_TEST) --coverage --file-reporter=json:build/test-results/dart-tests.json \
-		--exclude-tags='live || native'
+	$(RUN_DART_TESTS) --coverage test/.bundle/*.dart
 
 test-live: require-flutter ## Run opt-in live Dart tests
 	@$(PRINT_STEP) "Running live Dart tests"
@@ -171,7 +176,7 @@ rust-bloat: ## Analyze Rust binary size breakdown
 drift-schema-check: require-dart ## Regenerate Drift schema and verify no diff
 	@$(PRINT_STEP) "Checking Drift schema consistency"
 	$(DART) run drift_dev schema dump lib/core/database/app_database.dart schema/
-	@test -z "$$(git status --porcelain -- schema/)" || (echo "Schema drift detected! Run: dart run drift_dev schema dump" && exit 1)
+	@test -z "$$(git status --porcelain -- schema/)" || (echo "Schema drift detected! Commit the files written to schema/" && exit 1)
 
 .PHONY: rust-size
 rust-size: ## Show Rust binary sizes

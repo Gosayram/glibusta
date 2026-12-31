@@ -124,6 +124,7 @@ app.*.symbols
 
 # Custome ignore folders
 test_results/
+test/.bundle/
 .firecrawl/
 docs/
 .key-generate.conf

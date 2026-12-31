@@ -103,7 +103,7 @@ class _TwoChapterBookOpenService extends _FakeBookOpenService {
 }
 
 void main() {
-  setUpAll(TestWidgetsFlutterBinding.ensureInitialized);
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   Widget wrapInApp(Widget child, {ReaderSettings? initialSettings}) {
     return ProviderScope(
