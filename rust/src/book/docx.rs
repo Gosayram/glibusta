@@ -125,7 +125,9 @@ fn decode_docx_xml(bytes: &[u8], forced_encoding: Option<&str>) -> String {
     let encoding = forced_encoding
         .or(bom_encoding)
         .or_else(|| utf16_encoding_without_bom(bytes))
-        .or_else(|| xml_declared_encoding(bytes).filter(is_supported_encoding))
+        .or_else(|| {
+            crate::book::encoding::xml_declared_encoding(bytes).filter(is_supported_encoding)
+        })
         .unwrap_or_else(|| detect_encoding(bytes));
 
     decode_bytes(bytes, encoding)
@@ -141,30 +143,6 @@ fn utf16_encoding_without_bom(bytes: &[u8]) -> Option<&'static str> {
 
 fn is_supported_encoding(label: &&str) -> bool {
     encoding_rs::Encoding::for_label_no_replacement(label.as_bytes()).is_some()
-}
-
-/// Extract a declared encoding from the bounded ASCII XML declaration. UTF-16
-/// declarations without a BOM are handled before this because their bytes are
-/// not ASCII-compatible.
-fn xml_declared_encoding(bytes: &[u8]) -> Option<&str> {
-    let declaration_end = bytes
-        .get(..bytes.len().min(1024))?
-        .windows(2)
-        .position(|window| window == b"?>")?;
-    let declaration = std::str::from_utf8(&bytes[..declaration_end]).ok()?;
-    let lower = declaration.to_ascii_lowercase();
-    let encoding_start = lower.find("encoding")? + "encoding".len();
-    let value = declaration[encoding_start..]
-        .trim_start()
-        .strip_prefix('=')?
-        .trim_start();
-    let quote = value.chars().next()?;
-    if quote != '\'' && quote != '\"' {
-        return None;
-    }
-    let value = &value[quote.len_utf8()..];
-    let end = value.find(quote)?;
-    Some(&value[..end])
 }
 
 #[derive(Default, Deserialize)]
@@ -384,6 +362,9 @@ fn parse_notes(
             Ok(Event::Text(ref value)) if in_text => {
                 current_text.push_str(&value.xml10_content().unwrap_or_default());
             }
+            Ok(Event::GeneralRef(ref value)) if in_text => {
+                current_text.push_str(&crate::book::encoding::decode_general_ref(value));
+            }
             Ok(Event::End(ref element)) if element.local_name().as_ref() == b"t" => {
                 in_text = false;
             }
@@ -596,6 +577,8 @@ fn parse_document_xml_with_hyperlinks(
     let mut current_table_cell = String::new();
     let mut pending_list_items: Vec<ReaderBlock> = Vec::new();
     let mut element_depth = 0usize;
+    // Paragraphs that wait for the end of a text box inside them.
+    let mut outer_paragraphs = Vec::new();
 
     loop {
         match reader.read_event() {
@@ -604,6 +587,10 @@ fn parse_document_xml_with_hyperlinks(
                     anyhow::bail!("DOCX XML parse error: unclosed elements");
                 }
                 break;
+            }
+            // The same text box or picture again, for old programs.
+            Ok(Event::Start(ref e)) if e.local_name().as_ref() == b"Fallback" => {
+                reader.read_to_end(e.name())?;
             }
             Ok(Event::Start(ref e)) => {
                 element_depth += 1;
@@ -632,6 +619,25 @@ fn parse_document_xml_with_hyperlinks(
                         current_table_cell.clear();
                     }
                     "p" if in_body => {
+                        if in_paragraph {
+                            outer_paragraphs.push((
+                                std::mem::take(&mut rich_spans),
+                                std::mem::take(&mut current_span_text),
+                                std::mem::take(&mut current_span_bold),
+                                std::mem::take(&mut current_span_italic),
+                                std::mem::take(&mut current_span_superscript),
+                                std::mem::take(&mut current_span_subscript),
+                                std::mem::take(&mut current_span_strikethrough),
+                                std::mem::take(&mut current_span_href),
+                                std::mem::take(&mut current_note_ref),
+                                std::mem::take(&mut current_image_assets),
+                                std::mem::take(&mut pstyle_val),
+                                std::mem::take(&mut paragraph_is_numbered),
+                                std::mem::take(&mut paragraph_numbering_id),
+                                std::mem::take(&mut paragraph_numbering_level),
+                                std::mem::take(&mut in_run),
+                            ));
+                        }
                         in_paragraph = true;
                         current_text.clear();
                         rich_spans.clear();
@@ -931,6 +937,26 @@ fn parse_document_xml_with_hyperlinks(
                         current_span_text.clear();
                         current_span_href = None;
                         current_note_ref = None;
+                        if let Some(outer) = outer_paragraphs.pop() {
+                            (
+                                rich_spans,
+                                current_span_text,
+                                current_span_bold,
+                                current_span_italic,
+                                current_span_superscript,
+                                current_span_subscript,
+                                current_span_strikethrough,
+                                current_span_href,
+                                current_note_ref,
+                                current_image_assets,
+                                pstyle_val,
+                                paragraph_is_numbered,
+                                paragraph_numbering_id,
+                                paragraph_numbering_level,
+                                in_run,
+                            ) = outer;
+                            in_paragraph = true;
+                        }
                     }
                     "hyperlink" if in_paragraph => current_span_href = None,
                     "tc" if table_depth == 1 && in_table_cell => {
@@ -1031,6 +1057,7 @@ fn parse_document_xml_with_hyperlinks(
                     },
                     "tab" if in_run => current_span_text.push('\t'),
                     "br" if in_run => current_span_text.push('\n'),
+                    "noBreakHyphen" if in_run => current_span_text.push('-'),
                     _ => {}
                 }
             }
@@ -1162,6 +1189,17 @@ mod tests {
         }
         zip.finish().unwrap();
         bytes.into_inner()
+    }
+
+    #[test]
+    fn a_text_box_is_read_once_and_does_not_cut_its_paragraph() {
+        let shape = "<w:txbxContent><w:p><w:r><w:t>Box</w:t></w:r></w:p></w:txbxContent>";
+        let xml = format!(
+            r#"<w:document xmlns:w="w" xmlns:mc="mc"><w:body><w:p><w:r><w:t>Before </w:t></w:r><w:r><mc:AlternateContent><mc:Choice>{shape}</mc:Choice><mc:Fallback>{shape}</mc:Fallback></mc:AlternateContent></w:r><w:r><w:b/><w:t>after</w:t></w:r></w:p></w:body></w:document>"#
+        );
+        let (blocks, _) = parse_document_xml(&xml).expect("parse DOCX text box");
+        let texts: Vec<_> = blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(texts, ["Box", "Before after"]);
     }
 
     #[test]
@@ -1854,7 +1892,7 @@ mod tests {
         zip.start_file("word/footnotes.xml", options)
             .expect("start footnotes XML");
         zip.write_all(
-            br#"<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:id="-1"><w:p><w:r><w:t>separator</w:t></w:r></w:p></w:footnote><w:footnote w:id="1"><w:p><w:r><w:t>Footnote text</w:t></w:r></w:p></w:footnote></w:footnotes>"#,
+            br#"<w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnote w:id="-1"><w:p><w:r><w:t>separator</w:t></w:r></w:p></w:footnote><w:footnote w:id="1"><w:p><w:r><w:t>Footnote &amp; text</w:t></w:r></w:p></w:footnote></w:footnotes>"#,
         )
         .expect("write footnotes XML");
         zip.finish().expect("finish DOCX archive");
@@ -1866,7 +1904,7 @@ mod tests {
             book.metadata
                 .as_ref()
                 .and_then(|metadata| metadata["footnotes"]["1"].as_str()),
-            Some("Footnote text")
+            Some("Footnote & text")
         );
     }
 

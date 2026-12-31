@@ -77,6 +77,36 @@ pub(crate) fn attr_eq(e: &BytesStart<'_>, name: &[u8], expected: &[u8]) -> bool 
         .is_some_and(|attr| attr.value.as_ref() == expected)
 }
 
+pub(crate) fn is_utf16_label(label: &str) -> bool {
+    encoding_rs::Encoding::for_label(label.as_bytes()).is_some_and(|encoding| {
+        encoding == encoding_rs::UTF_16LE || encoding == encoding_rs::UTF_16BE
+    })
+}
+
+/// Extract an ASCII XML declaration encoding without scanning an unbounded
+/// resource. A declaration that can be read this way is not in UTF-16, whatever
+/// it says.
+pub(crate) fn xml_declared_encoding(bytes: &[u8]) -> Option<&str> {
+    let declaration_end = bytes
+        .get(..bytes.len().min(1024))?
+        .windows(2)
+        .position(|window| window == b"?>")?;
+    let declaration = std::str::from_utf8(&bytes[..declaration_end]).ok()?;
+    let lower = declaration.to_ascii_lowercase();
+    let encoding_start = lower.find("encoding")? + "encoding".len();
+    let value = declaration[encoding_start..]
+        .trim_start()
+        .strip_prefix('=')?
+        .trim_start();
+    let quote = value.chars().next()?;
+    if quote != '\'' && quote != '\"' {
+        return None;
+    }
+    let value = &value[quote.len_utf8()..];
+    let end = value.find(quote)?;
+    Some(&value[..end]).filter(|label| !is_utf16_label(label))
+}
+
 pub(crate) fn decode_bytes(bytes: &[u8], encoding_name: &str) -> String {
     let encoding = if encoding_name.eq_ignore_ascii_case("utf-8") {
         encoding_rs::UTF_8
@@ -125,4 +155,17 @@ pub(crate) fn detect_encoding(bytes: &[u8]) -> &'static str {
     detector.feed(bytes, true);
     let encoding = detector.guess(None, chardetng::Utf8Detection::Allow);
     encoding.name()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_readable_declaration_is_never_utf16() {
+        let declared = super::xml_declared_encoding;
+        assert_eq!(declared(b"<?xml version='1.0' encoding='UTF-16'?>"), None);
+        assert_eq!(
+            declared(b"<?xml version='1.0' encoding='windows-1251'?>"),
+            Some("windows-1251")
+        );
+    }
 }

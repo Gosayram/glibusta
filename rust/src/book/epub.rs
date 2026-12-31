@@ -4,7 +4,7 @@ use crate::api::models::{
 use crate::book::archive::ZipFile;
 use crate::book::encoding::{
     attr_eq, decode_bytes, decode_general_ref, get_class_attr_arena, get_normalized_xml_attr,
-    get_xml_attr,
+    get_xml_attr, xml_declared_encoding,
 };
 use crate::book::nested_parent;
 use anyhow::{Context, Result, bail};
@@ -36,29 +36,6 @@ fn decode_epub_xml(bytes: &[u8], forced_encoding: Option<&str>) -> String {
     });
 
     decode_bytes(bytes, encoding.unwrap_or("utf-8"))
-}
-
-/// Extract an ASCII XML declaration encoding without scanning an unbounded
-/// resource. UTF-16 declarations are covered by their mandatory BOM above.
-fn xml_declared_encoding(bytes: &[u8]) -> Option<&str> {
-    let declaration_end = bytes
-        .get(..bytes.len().min(1024))?
-        .windows(2)
-        .position(|window| window == b"?>")?;
-    let declaration = std::str::from_utf8(&bytes[..declaration_end]).ok()?;
-    let lower = declaration.to_ascii_lowercase();
-    let encoding_start = lower.find("encoding")? + "encoding".len();
-    let value = declaration[encoding_start..]
-        .trim_start()
-        .strip_prefix('=')?
-        .trim_start();
-    let quote = value.chars().next()?;
-    if quote != '\'' && quote != '\"' {
-        return None;
-    }
-    let value = &value[quote.len_utf8()..];
-    let end = value.find(quote)?;
-    Some(&value[..end])
 }
 
 fn encryption_algorithm(e: &quick_xml::events::BytesStart<'_>) -> Option<String> {
@@ -2064,6 +2041,84 @@ fn is_text_container(tag: &[u8]) -> bool {
     )
 }
 
+fn is_void_element(tag: &[u8]) -> bool {
+    matches!(tag, b"img" | b"image" | b"hr")
+}
+
+/// Elements that become a block of their own.
+fn is_block_element(tag: &[u8]) -> bool {
+    matches!(
+        tag,
+        b"p" | b"pre"
+            | b"dt"
+            | b"dd"
+            | b"blockquote"
+            | b"h1"
+            | b"h2"
+            | b"h3"
+            | b"h4"
+            | b"h5"
+            | b"h6"
+    )
+}
+
+fn break_cell_line(cell: &mut String) {
+    if !cell.trim().is_empty() && !cell.ends_with('\n') {
+        cell.push('\n');
+    }
+}
+
+fn push_list_item(items: &mut Vec<String>, text: &mut String) {
+    let item = text.trim();
+    if !item.is_empty() {
+        items.push(item.to_string());
+    }
+    text.clear();
+}
+
+fn flush_list(
+    blocks: &mut Vec<ReaderBlock>,
+    items: &mut Vec<String>,
+    text: &mut String,
+    index: &mut i32,
+    ordered: bool,
+) {
+    push_list_item(items, text);
+    if items.is_empty() {
+        return;
+    }
+    let block = |index: i32, text: String, block_type: BlockType| ReaderBlock {
+        index,
+        text,
+        block_type,
+        image_url: None,
+        note_ref: None,
+        rich_spans: None,
+        heading_level: None,
+        ordered: None,
+        list_items: None,
+        table_rows: None,
+        image_alt: None,
+        text_indent: None,
+        text_align: None,
+        note_id: None,
+        page_break_before: false,
+        page_break_inside_avoid: false,
+        has_drop_cap: false,
+    };
+    let mut list = block(*index, items.join("\n"), BlockType::List);
+    list.ordered = Some(ordered);
+    list.list_items = Some(
+        items
+            .drain(..)
+            .enumerate()
+            .map(|(i, item)| block(*index + i as i32, item, BlockType::Paragraph))
+            .collect(),
+    );
+    blocks.push(list);
+    *index += 1;
+}
+
 /// Blocks, next block index, page breaks, ids with their block, and whether
 /// the whole document was read.
 type ParsedXhtml = (
@@ -2088,6 +2143,8 @@ fn parse_xhtml_to_blocks(
     reader.config_mut().allow_dangling_amp = true;
     let mut blocks: Vec<ReaderBlock> = Vec::new();
     let mut page_breaks: Vec<usize> = Vec::new();
+    // Blocks that already have the rules of their tag and class.
+    let mut styled: Vec<usize> = Vec::new();
     // Every id with the index of the block it is in, or that follows it.
     let mut ids: Vec<(String, usize)> = Vec::new();
     let mut current_text = String::new();
@@ -2118,6 +2175,7 @@ fn parse_xhtml_to_blocks(
     let mut table_rows: Vec<Vec<String>> = Vec::new();
     let mut current_row: Vec<String> = Vec::new();
     let mut in_table = false;
+    let mut table_depth = 0usize;
 
     // List state
     let mut in_list = false;
@@ -2130,7 +2188,13 @@ fn parse_xhtml_to_blocks(
     const H_TAGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
     loop {
-        match reader.read_event() {
+        let event = match reader.read_event() {
+            // `<img></img>` is the same as `<img/>`.
+            Ok(Event::Start(e)) if is_void_element(e.local_name().as_ref()) => Ok(Event::Empty(e)),
+            Ok(Event::End(ref e)) if is_void_element(e.local_name().as_ref()) => continue,
+            event => event,
+        };
+        match event {
             Ok(Event::Eof) => break,
             Ok(Event::Start(ref e)) => {
                 let local_name = e.local_name();
@@ -2159,8 +2223,31 @@ fn parse_xhtml_to_blocks(
                         None,
                     );
                 }
+                // A list is cut where a block starts inside it, to keep the order.
+                if in_list && !in_block && !in_table && (is_block_element(name) || name == b"table")
+                {
+                    flush_list(
+                        &mut blocks,
+                        &mut list_items,
+                        &mut span_text,
+                        &mut block_index,
+                        list_ordered,
+                    );
+                }
                 match name {
                     b"body" => in_body = true,
+                    // A cell has one text, everything in it goes there.
+                    b"table" if in_table => {
+                        table_depth += 1;
+                        break_cell_line(&mut span_text);
+                    }
+                    b"td" | b"th" | b"tr" if in_table && table_depth > 1 => {
+                        break_cell_line(&mut span_text);
+                    }
+                    b"ul" | b"ol" | b"li" if in_table => break_cell_line(&mut span_text),
+                    _ if in_table && !in_block && is_block_element(name) => {
+                        break_cell_line(&mut span_text);
+                    }
                     b"aside" if in_body => {
                         if attr_eq(e, b"epub:type", b"footnote") || attr_eq(e, b"type", b"footnote")
                         {
@@ -2205,11 +2292,6 @@ fn parse_xhtml_to_blocks(
                                 href: None,
                                 line_break: true,
                             });
-                        }
-                    }
-                    b"p" | b"pre" if in_table && !in_block => {
-                        if !span_text.trim().is_empty() {
-                            span_text.push('\n');
                         }
                     }
                     b"p" | b"pre" | b"dt" | b"dd" if in_body => {
@@ -2336,6 +2418,7 @@ fn parse_xhtml_to_blocks(
                         // The open block ends here, or its text would be added twice.
                         in_block = false;
                         in_table = true;
+                        table_depth = 1;
                         table_rows.clear();
                     }
                     b"tr" if in_table => {
@@ -2347,11 +2430,7 @@ fn parse_xhtml_to_blocks(
                     }
                     b"ul" | b"ol" if in_list && !in_block => {
                         // The text of the outer item before its nested list.
-                        let t = span_text.trim().to_string();
-                        if !t.is_empty() {
-                            list_items.push(t);
-                        }
-                        span_text.clear();
+                        push_list_item(&mut list_items, &mut span_text);
                         list_depth += 1;
                         // Numbers would count nested items too.
                         list_ordered = false;
@@ -2379,13 +2458,17 @@ fn parse_xhtml_to_blocks(
                         span_text.clear();
                         // The open block ends here, or its text would be added twice.
                         in_block = false;
-                        in_list = true;
-                        list_items.clear();
-                        list_depth = 1;
-                        list_ordered = name == b"ol";
+                        if in_list {
+                            list_depth += 1;
+                        } else {
+                            in_list = true;
+                            list_items.clear();
+                            list_depth = 1;
+                            list_ordered = name == b"ol";
+                        }
                     }
-                    b"li" if in_list => {
-                        span_text.clear();
+                    b"li" if in_list && !in_block => {
+                        push_list_item(&mut list_items, &mut span_text);
                         rich_spans.clear();
                     }
                     // Inline formatting tags
@@ -2541,6 +2624,9 @@ fn parse_xhtml_to_blocks(
                 }
                 match name {
                     b"body" => in_body = false,
+                    _ if in_table && !in_block && (is_block_element(name) || name == b"li") => {
+                        break_cell_line(&mut span_text);
+                    }
                     b"div" | b"section" if verse_depth > 0 => verse_depth -= 1,
                     b"aside" if in_block && block_type == BlockType::Footnote => {
                         flush_rich_span(
@@ -2630,8 +2716,9 @@ fn parse_xhtml_to_blocks(
                             });
                             if let Some(cls) = block_class {
                                 if let Some(last) = blocks.last_mut() {
-                                    apply_css_props(last, "p", Some(cls), css);
-                                    apply_css_props(last, "pre", Some(cls), css);
+                                    let tag = if in_pre { "pre" } else { "p" };
+                                    apply_css_props(last, tag, Some(cls), css);
+                                    styled.push(blocks.len() - 1);
                                 }
                                 if css_has_drop_cap(css, "p", Some(cls)) {
                                     if let Some(last) = blocks.last_mut() {
@@ -2759,6 +2846,7 @@ fn parse_xhtml_to_blocks(
                                     if let Some(cls) = block_class {
                                         if let Some(last) = blocks.last_mut() {
                                             apply_css_props(last, htag, Some(cls), css);
+                                            styled.push(blocks.len() - 1);
                                         }
                                         // MD-1.4: track page-break-before on headings
                                         if css_has_page_break(css, htag, Some(cls)) {
@@ -2851,6 +2939,7 @@ fn parse_xhtml_to_blocks(
                             if let Some(cls) = block_class {
                                 if let Some(last) = blocks.last_mut() {
                                     apply_css_props(last, "blockquote", Some(cls), css);
+                                    styled.push(blocks.len() - 1);
                                 }
                             }
                             block_index += 1;
@@ -2867,12 +2956,30 @@ fn parse_xhtml_to_blocks(
                         block_inline_style = None;
                         blockquote_depth = blockquote_depth.saturating_sub(1);
                     }
-                    b"td" | b"th" if in_table => {
+                    b"td" | b"th" if in_table && table_depth == 1 => {
                         let t = span_text.trim().to_string();
                         current_row.push(t);
                         span_text.clear();
                     }
-                    b"tr" if in_table => {
+                    b"caption" if in_table && table_depth == 1 => {
+                        std::mem::swap(&mut current_text, &mut span_text);
+                        flush_block(
+                            &mut blocks,
+                            &mut current_text,
+                            &mut rich_spans,
+                            &mut block_index,
+                            BlockType::Paragraph,
+                            None,
+                            None,
+                        );
+                        current_text.clear();
+                        span_text.clear();
+                    }
+                    b"table" if in_table && table_depth > 1 => {
+                        table_depth -= 1;
+                        break_cell_line(&mut span_text);
+                    }
+                    b"tr" if in_table && table_depth == 1 => {
                         if !current_row.is_empty() {
                             table_rows.push(current_row.clone());
                             current_row.clear();
@@ -2909,63 +3016,19 @@ fn parse_xhtml_to_blocks(
                             table_rows.clear();
                         }
                     }
-                    b"li" if in_list => {
-                        let t = span_text.trim().to_string();
-                        if !t.is_empty() {
-                            list_items.push(t);
-                        }
-                        span_text.clear();
+                    b"li" if in_list && !in_block && !in_table => {
+                        push_list_item(&mut list_items, &mut span_text);
                     }
-                    b"ul" | b"ol" if in_list && list_depth > 1 => list_depth -= 1,
-                    b"ul" | b"ol" if in_list => {
+                    b"ul" | b"ol" if in_list && !in_table && list_depth > 1 => list_depth -= 1,
+                    b"ul" | b"ol" if in_list && !in_table => {
                         in_list = false;
-                        if !list_items.is_empty() {
-                            let text = list_items.join("\n");
-                            let items = list_items
-                                .iter()
-                                .enumerate()
-                                .map(|(i, item)| ReaderBlock {
-                                    index: block_index + i as i32,
-                                    text: item.clone(),
-                                    block_type: BlockType::Paragraph,
-                                    image_url: None,
-                                    note_ref: None,
-                                    rich_spans: None,
-                                    heading_level: None,
-                                    ordered: None,
-                                    list_items: None,
-                                    table_rows: None,
-                                    image_alt: None,
-                                    text_indent: None,
-                                    text_align: None,
-                                    note_id: None,
-                                    page_break_before: false,
-                                    page_break_inside_avoid: false,
-                                    has_drop_cap: false,
-                                })
-                                .collect();
-                            blocks.push(ReaderBlock {
-                                index: block_index,
-                                text,
-                                block_type: BlockType::List,
-                                image_url: None,
-                                note_ref: None,
-                                rich_spans: None,
-                                heading_level: None,
-                                ordered: Some(list_ordered),
-                                list_items: Some(items),
-                                table_rows: None,
-                                image_alt: None,
-                                text_indent: None,
-                                text_align: None,
-                                note_id: None,
-                                page_break_before: false,
-                                page_break_inside_avoid: false,
-                                has_drop_cap: false,
-                            });
-                            block_index += 1;
-                            list_items.clear();
-                        }
+                        flush_list(
+                            &mut blocks,
+                            &mut list_items,
+                            &mut span_text,
+                            &mut block_index,
+                            list_ordered,
+                        );
                     }
                     // Inline formatting end tags
                     b"strong" | b"b" if in_block => {
@@ -3168,7 +3231,10 @@ fn parse_xhtml_to_blocks(
 
     // CRT-1.11: apply CSS tag-based selectors to all blocks
     // ponytail: no class tracking in post-process; only tag selectors apply here
-    for block in &mut blocks {
+    for (index, block) in blocks.iter_mut().enumerate() {
+        if styled.binary_search(&index).is_ok() {
+            continue;
+        }
         let tag = match block.block_type {
             BlockType::Paragraph => "p",
             BlockType::Heading => {
@@ -3257,57 +3323,6 @@ fn flush_rich_span(
         href: href.clone(),
         line_break: false,
     });
-}
-
-#[allow(dead_code)]
-fn push_block(
-    blocks: &mut Vec<ReaderBlock>,
-    text: String,
-    block_type: BlockType,
-    heading_level: Option<i32>,
-    note_id: Option<String>,
-    rich_spans: Option<Vec<RichSpan>>,
-    class: Option<&str>,
-    css: &HashMap<String, HashMap<String, String>>,
-    index: &mut i32,
-) {
-    if text.is_empty() && rich_spans.is_none() {
-        return;
-    }
-    let tag = match block_type {
-        BlockType::Paragraph => "p",
-        BlockType::Heading => "h1",
-        BlockType::Quote => "blockquote",
-        BlockType::Epigraph => "blockquote",
-        BlockType::Poem => "p",
-        BlockType::Cite => "cite",
-        BlockType::List => "ul",
-        BlockType::Table => "table",
-        BlockType::Separator => "hr",
-        _ => "p",
-    };
-    let mut block = ReaderBlock {
-        index: *index,
-        text,
-        block_type,
-        image_url: None,
-        note_ref: None,
-        rich_spans,
-        heading_level,
-        ordered: None,
-        list_items: None,
-        table_rows: None,
-        image_alt: None,
-        text_indent: None,
-        text_align: None,
-        note_id,
-        page_break_before: false,
-        page_break_inside_avoid: false,
-        has_drop_cap: false,
-    };
-    apply_css_props(&mut block, tag, class, css);
-    blocks.push(block);
-    *index += 1;
 }
 
 fn flush_block(
@@ -3462,6 +3477,66 @@ mod tests {
         resolve_toc_entries,
     };
     use crate::api::models::BlockType;
+
+    fn block_texts(
+        body: &str,
+        css: &std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    ) -> Vec<super::ReaderBlock> {
+        parse_xhtml_to_blocks(&format!("<html><body>{body}</body></html>"), 0, css).0
+    }
+
+    #[test]
+    fn mixed_lists_and_cells_lose_no_text() {
+        let texts = |body: &str| -> Vec<String> {
+            block_texts(body, &Default::default())
+                .into_iter()
+                .map(|block| block.text)
+                .collect()
+        };
+        assert_eq!(
+            texts("<ul><li>One</li><li>A<p>B</p>C</li><li>D<h3>E</h3></li></ul><p>F</p>"),
+            ["One\nA", "B", "C\nD", "E", "F"]
+        );
+        assert_eq!(
+            texts(
+                "<table><caption>Name</caption><tr><td>a<h3>b</h3>c</td><td><ul><li>d</li><li>e</li></ul></td></tr></table>"
+            ),
+            ["Name", "a\nb\nc | d\ne"]
+        );
+        assert_eq!(
+            texts(
+                "<table><tr><td>a</td><td>x<table><tr><td>b</td><td>c</td></tr></table></td></tr></table><p>z</p>"
+            ),
+            ["a | x\nb\nc", "z"]
+        );
+        assert_eq!(
+            texts("<ul><li>a<table><tr><td>b</td></tr></table></li><li>c</li></ul>"),
+            ["a", "b", "c"]
+        );
+    }
+
+    #[test]
+    fn a_picture_with_a_closing_tag_is_shown() {
+        let blocks = block_texts(
+            r#"<p>a</p><img src="a.png"></img><p>b</p>"#,
+            &Default::default(),
+        );
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[1].image_url.as_deref(), Some("a.png"));
+    }
+
+    #[test]
+    fn a_class_wins_over_its_tag() {
+        let rule = |align: &str| [("text-align".to_string(), align.to_string())].into();
+        let css = [
+            ("p".to_string(), rule("justify")),
+            (".c".to_string(), rule("center")),
+        ]
+        .into();
+        let blocks = block_texts(r#"<p class="c">a</p><p>b</p>"#, &css);
+        assert_eq!(blocks[0].text_align.as_deref(), Some("center"));
+        assert_eq!(blocks[1].text_align.as_deref(), Some("justify"));
+    }
 
     #[test]
     fn extract_title_handles_br_in_heading() {

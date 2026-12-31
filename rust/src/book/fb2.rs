@@ -1496,6 +1496,7 @@ fn binary_data_uri(data: &str, declared_media_type: Option<&String>) -> String {
 }
 
 const FB2_BINARY_REFERENCE_PREFIX: &str = "fb2-binary:";
+const MAX_REPEATED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 
 fn fb2_binary_reference(key: &str) -> Option<String> {
     (!key.is_empty()).then(|| format!("{FB2_BINARY_REFERENCE_PREFIX}{key}"))
@@ -1508,16 +1509,26 @@ fn resolve_fb2_binary_references(
     binaries: &std::collections::HashMap<String, String>,
     binary_media_types: &std::collections::HashMap<String, String>,
 ) {
+    // The first use of a picture is bounded by the file, every other one copies it.
+    let mut used = std::collections::HashSet::new();
+    let mut repeated_bytes = 0usize;
     for block in chapters.iter_mut().flat_map(|chapter| &mut chapter.blocks) {
-        let Some(reference) = block.image_url.as_deref() else {
+        let Some(key) = block
+            .image_url
+            .as_deref()
+            .and_then(|reference| reference.strip_prefix(FB2_BINARY_REFERENCE_PREFIX))
+        else {
             continue;
         };
-        let Some(key) = reference.strip_prefix(FB2_BINARY_REFERENCE_PREFIX) else {
-            continue;
-        };
-        block.image_url = binaries
-            .get(key)
-            .map(|data| binary_data_uri(data, binary_media_types.get(key)));
+        let picture = binaries.get_key_value(key).filter(|(key, data)| {
+            if used.insert(key.as_str()) {
+                return true;
+            }
+            repeated_bytes = repeated_bytes.saturating_add(data.len());
+            repeated_bytes <= MAX_REPEATED_IMAGE_BYTES
+        });
+        block.image_url =
+            picture.map(|(key, data)| binary_data_uri(data, binary_media_types.get(key)));
     }
 }
 
@@ -1672,7 +1683,9 @@ fn detect_fb2_encoding(bytes: &[u8]) -> String {
                 let quote = *q;
                 if let Some(end) = after[1..].iter().position(|&b| b == quote) {
                     let label = std::str::from_utf8(&after[1..1 + end]).unwrap_or("utf-8");
-                    if encoding_rs::Encoding::for_label_no_replacement(label.as_bytes()).is_some() {
+                    if encoding_rs::Encoding::for_label_no_replacement(label.as_bytes()).is_some()
+                        && !crate::book::encoding::is_utf16_label(label)
+                    {
                         if label.eq_ignore_ascii_case("utf-8")
                             && std::str::from_utf8(bytes).is_err()
                         {
@@ -1826,6 +1839,30 @@ fn flush_fb2_block(
 mod tests {
     use super::{MAX_FB2_SECTION_DEPTH, max_base64_image_size, parse_fb2};
     use crate::api::models::BlockType;
+
+    #[test]
+    fn one_picture_used_many_times_does_not_fill_the_memory() {
+        let data = "A".repeat(4 * 1024 * 1024);
+        let images = r##"<image l:href="#p"/>"##.repeat(100);
+        let xml = format!(
+            r#"<FictionBook xmlns:l="x"><body><section>{images}</section></body><binary id="p" content-type="image/png">{data}</binary></FictionBook>"#
+        );
+        let book = parse_fb2(xml.as_bytes(), None).expect("book");
+        let shown = book
+            .chapters
+            .iter()
+            .flat_map(|chapter| &chapter.blocks)
+            .filter(|block| block.image_url.is_some())
+            .count();
+        assert_eq!(shown, 33);
+    }
+
+    #[test]
+    fn a_wrong_utf16_declaration_does_not_break_the_book() {
+        let xml = r#"<?xml version="1.0" encoding="utf-16"?><FictionBook><body><section><p>Plain</p></section></body></FictionBook>"#;
+        let book = parse_fb2(xml.as_bytes(), None).expect("book");
+        assert_eq!(book.chapters[0].blocks[0].text, "Plain");
+    }
 
     #[test]
     fn accepts_schema_ordered_root_children() {
