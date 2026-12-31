@@ -101,20 +101,45 @@ class SmartCleanupService {
     final orphans = <String>[];
     try {
       final books = await _db.select(_db.savedBooks).get();
-      final dbPaths = books.map((b) => b.filePath).toSet();
+      final downloads = await _db.select(_db.downloads).get();
+      // By name: the folder of the app may have another path after a restore.
+      final known = {
+        for (final book in books) p.basename(book.filePath),
+        for (final download in downloads) p.basename(download.targetPath ?? ''),
+      };
 
       final dir = Directory(booksDir);
       if (!await dir.exists()) return [];
 
       await for (final entity in dir.list(recursive: true)) {
-        if (entity is File && !dbPaths.contains(entity.path)) {
-          orphans.add(entity.path);
-        }
+        if (entity is! File || known.contains(p.basename(entity.path))) continue;
+        // A book that is being added now has a file before it has a record.
+        final age = DateTime.now().difference((await entity.stat()).modified);
+        if (age > const Duration(hours: 1)) orphans.add(entity.path);
       }
     } on Object catch (e) {
       _logger.warning('Orphan detection failed: $e', name: 'Cleanup');
     }
     return orphans;
+  }
+
+  /// Deletes those of [paths] that are still in no record.
+  Future<(int count, int bytes)> deleteOrphanFiles(String booksDir, List<String> paths) async {
+    var count = 0;
+    var bytes = 0;
+    final orphans = await findOrphanFiles(booksDir);
+    for (final path in paths.where(orphans.contains)) {
+      try {
+        final file = File(path);
+        final size = await file.length();
+        await file.delete();
+        bytes += size;
+        count++;
+      } on Object catch (e) {
+        _logger.warning('Orphan file is not deleted: $e', name: 'Cleanup', error: e);
+      }
+    }
+    return (count, bytes);
   }
 
   Future<List<HeavyBook>> findHeavyBooks({

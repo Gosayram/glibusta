@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
+import 'package:glibusta/core/database/tables.dart' show DownloadStatusDb;
 import 'package:glibusta/core/logging/app_logger.dart';
 import 'package:glibusta/core/services/smart_cleanup_service.dart';
 import 'package:glibusta/core/storage/storage_info_model.dart';
@@ -42,12 +44,13 @@ void main() {
   });
 
   group('SmartCleanupService - filesystem methods', () {
+    late AppDatabase db;
     late SmartCleanupService service;
     late Directory tempDir;
     late Directory cacheDir;
 
     setUp(() {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      db = AppDatabase.forTesting(NativeDatabase.memory());
       service = SmartCleanupService(db, AppLogger());
       tempDir = Directory.systemTemp.createTempSync('cleanup_test_temp_');
       cacheDir = Directory.systemTemp.createTempSync('cleanup_test_cache_');
@@ -220,9 +223,50 @@ void main() {
       test('finds files not in DB', () async {
         final orphanFile = File('${tempDir.path}/orphan.epub');
         orphanFile.writeAsStringSync('book data');
+        orphanFile.setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
 
         final orphans = await service.findOrphanFiles(tempDir.path);
         expect(orphans, contains(orphanFile.path));
+      });
+
+      test('deletes only old files that no book and no download has', () async {
+        File old(String name) => File('${tempDir.path}/$name')
+          ..writeAsStringSync('data')
+          ..setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
+        final orphan = old('orphan.epub');
+        final book = old('book.epub');
+        final download = old('download.epub');
+        final fresh = File('${tempDir.path}/fresh.epub')..writeAsStringSync('data');
+        await db
+            .into(db.savedBooks)
+            .insert(
+              SavedBooksCompanion.insert(
+                id: 'b',
+                title: 'B',
+                filePath: const Value('/before/restore/book.epub'),
+              ),
+            );
+        await db
+            .into(db.downloads)
+            .insert(
+              DownloadsCompanion.insert(
+                id: 'd',
+                bookId: 'd',
+                format: 'epub',
+                sourceUrl: 'https://lib.example/d',
+                targetPath: Value(download.path),
+                status: DownloadStatusDb.completed,
+              ),
+            );
+
+        final (count, bytes) = await service.deleteOrphanFiles(
+          tempDir.path,
+          [orphan.path, book.path, download.path, fresh.path],
+        );
+
+        expect((count, bytes), (1, 4));
+        expect(orphan.existsSync(), isFalse);
+        expect([book, download, fresh].every((file) => file.existsSync()), isTrue);
       });
 
       test('returns empty for empty directory', () async {

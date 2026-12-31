@@ -180,7 +180,7 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
     if (orphans.isEmpty) {
       unawaited(SmartDialog.showToast(l10n.storageNoOrphans));
     } else {
-      await showDialog<void>(
+      final delete = await showDialog<bool>(
         context: context,
         builder: (BuildContext ctx) => AlertDialog(
           title: Text('Лишние файлы (${orphans.length})'),
@@ -202,9 +202,22 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Закрыть')),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Удалить навсегда'),
+            ),
           ],
         ),
       );
+      if (delete != true) return;
+      final (count, bytes) = await cleanup.deleteOrphanFiles(booksDir, orphans);
+      unawaited(
+        SmartDialog.showToast(
+          'Удалено файлов: $count из ${orphans.length} (${formatBytes(bytes)})',
+        ),
+      );
+      if (mounted) ref.invalidate(storageInfoProvider);
     }
   }
 
