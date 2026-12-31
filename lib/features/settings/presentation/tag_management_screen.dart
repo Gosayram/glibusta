@@ -40,11 +40,16 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
                   Icon(
                     Icons.label_outline,
                     size: 64,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Нет тегов'),
-                  const SizedBox(height: 8),
+                  Text(
+                    'Нет тегов',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   FilledButton.tonal(
                     onPressed: () => _showCreateTagDialog(context),
                     child: const Text('Создать тег'),

@@ -1,10 +1,11 @@
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes Б';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} КБ';
-  if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} МБ';
-  }
-  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} ГБ';
+  final (value, unit) = switch (bytes) {
+    < 1024 * 1024 => ((bytes / 1024).toStringAsFixed(1), 'КБ'),
+    < 1024 * 1024 * 1024 => ((bytes / (1024 * 1024)).toStringAsFixed(1), 'МБ'),
+    _ => ((bytes / (1024 * 1024 * 1024)).toStringAsFixed(2), 'ГБ'),
+  };
+  return '${value.replaceFirst('.', ',')} $unit';
 }
 
 /// The form of a Russian noun after [count]: 1 книга, 2 книги, 5 книг, 21 книга.

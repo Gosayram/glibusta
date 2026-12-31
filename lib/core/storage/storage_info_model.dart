@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 
@@ -38,9 +39,13 @@ Future<StorageInfoModel> computeStorageInfo(AppDatabase db) async {
   final dbSize = await dbFile.exists() ? await dbFile.length() : 0;
   final booksSize = await _dirSize((await storage.booksDir()).path);
   final coversSize = await _dirSize((await storage.coversDir()).path);
-  final catalogCoversSize = await _dirSize((await storage.catalogCoversDir()).path);
   final cacheSize = await _dirSize((await storage.cacheDir()).path);
-  final tempSize = await _dirSize((await storage.tempDir()).path);
+  final tempDir = (await storage.tempDir()).path;
+  final tempSize = await _dirSize(tempDir);
+  // Covers shown from the network lie beside, in the folder of the image cache.
+  final catalogCoversSize =
+      await _dirSize((await storage.catalogCoversDir()).path) +
+      await _dirSize(p.join(p.dirname(tempDir), DefaultCacheManager.key));
 
   const downloadDir = '/storage/emulated/0/Download/Glibusta';
   final downloadSize = await _dirSize(downloadDir);
