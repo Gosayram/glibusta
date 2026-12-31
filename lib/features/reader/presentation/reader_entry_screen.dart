@@ -14,7 +14,9 @@ import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../library/domain/book_file_repository.dart';
 import '../data/online_read_service.dart';
 import '../data/parsers/format_detector.dart';
+import '../data/reader_colors.dart';
 import '../domain/reader.dart';
+import 'color_preset_provider.dart';
 import 'djvu_reader_screen.dart';
 import 'pdf_reader_screen.dart';
 import 'reader_providers.dart';
@@ -109,11 +111,45 @@ class _ReaderEntryScreenState extends ConsumerState<ReaderEntryScreen> {
           );
         }
         if (format.canReadInApp) {
-          return ReaderScreen(bookId: data.bookId, initialPosition: widget.initialPosition);
+          return ReaderPanelTheme(
+            child: ReaderScreen(bookId: data.bookId, initialPosition: widget.initialPosition),
+          );
         }
         return const _ReaderOpenError(message: 'Формат не поддерживается');
       },
     );
+  }
+}
+
+/// Sheets and dialogs over a dark page are dark in a light app too: a white one
+/// blinds at night. They take the theme from above the reader when they open.
+class ReaderPanelTheme extends ConsumerWidget {
+  const ReaderPanelTheme({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (theme, presetId, eink) = ref.watch(
+      readerSettingsProvider.select((s) => (s.theme, s.activeColorPresetId, s.eink)),
+    );
+    final preset = ref
+        .watch(colorPresetListProvider)
+        .value
+        ?.where((preset) => preset.id == presetId)
+        .firstOrNull;
+    final page =
+        preset?.backgroundColor ??
+        // "System" follows the app, so there is nothing to change.
+        (theme == ReaderTheme.system ? null : ReaderColors.forTheme(theme).scaffold);
+    final dark =
+        !eink &&
+        page != null &&
+        ThemeData.estimateBrightnessForColor(page) == Brightness.dark &&
+        Theme.of(context).brightness == Brightness.light;
+    // The app's own dark theme, with its dynamic colours and contrast.
+    final darkTheme = dark ? context.findAncestorWidgetOfExactType<MaterialApp>()?.darkTheme : null;
+    return Theme(data: darkTheme ?? Theme.of(context), child: child);
   }
 }
 
