@@ -421,6 +421,8 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        // The keyboard and a large print leave little room.
+        scrollable: true,
         title: const Text('Заметка'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -467,7 +469,7 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
       ),
     );
 
-    if (result != null && context.mounted) {
+    if (result != null && result.trim().isNotEmpty && context.mounted) {
       final db = ref.read(databaseProvider);
       try {
         await db
@@ -501,6 +503,7 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Цитата'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

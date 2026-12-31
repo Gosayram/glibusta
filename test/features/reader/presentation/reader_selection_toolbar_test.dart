@@ -323,6 +323,36 @@ void main() {
     expect(find.text('Онлайн-словарь'), findsNothing);
   });
 
+  testWidgets('a long quote fits above the keyboard', (tester) async {
+    tester.view
+      ..physicalSize = const Size(1600, 600)
+      ..devicePixelRatio = 1
+      ..viewInsets = const FakeViewPadding(bottom: 250);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            resizeToAvoidBottomInset: false,
+            body: ReaderSelectionToolbar(
+              bookId: 'book-1',
+              chapterIndex: 0,
+              paragraphIndex: 0,
+              selectedText: 'Долгая цитата. ' * 200,
+              onDismiss: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Цитата'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Сохранить'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('offers an accessible highlight color palette before saving', (tester) async {
     final semantics = tester.ensureSemantics();
 
