@@ -536,24 +536,3 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     _isApplyingTransientProfile = false;
   }
 }
-
-@riverpod
-class ReadingProgressNotifier extends _$ReadingProgressNotifier {
-  @override
-  ReadingProgress? build() {
-    return null;
-  }
-
-  @override
-  bool updateShouldNotify(ReadingProgress? previous, ReadingProgress? next) {
-    if (previous == null || next == null) return previous != next;
-    return previous.position.chapterIndex != next.position.chapterIndex ||
-        previous.position.paragraphIndex != next.position.paragraphIndex ||
-        (previous.position.localOffset - next.position.localOffset).abs() > 0.5 ||
-        previous.totalPages != next.totalPages;
-  }
-
-  void updateProgress(ReadingProgress progress) {
-    state = progress;
-  }
-}

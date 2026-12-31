@@ -157,34 +157,6 @@ class CompositeBookSource extends BookSource {
   }
 
   @override
-  Future<List<BookFormat>> getAvailableFormats(String bookId) async {
-    final errors = <AppFailure>[];
-    for (final source in sources) {
-      try {
-        final formats = await source.getAvailableFormats(bookId);
-        if (formats.isNotEmpty) return formats;
-      } on AppFailure catch (e) {
-        _logger?.warning(
-          'GetAvailableFormats failed ($bookId, ${source.runtimeType}): ${e.message}',
-          name: 'CompositeSource',
-          error: e,
-        );
-        errors.add(e);
-      } on Object catch (e, st) {
-        if (isCancellation(e)) rethrow;
-        _logger?.warning(
-          'GetAvailableFormats unexpected error ($bookId): $e',
-          name: 'CompositeSource',
-          error: e,
-          st: st,
-        );
-        errors.add(ParserFailure('Unexpected error: $e'));
-      }
-    }
-    return const [];
-  }
-
-  @override
   Future<String> getDownloadUrl(String bookId, BookFormat format) async {
     final errors = <AppFailure>[];
     for (final source in sources) {

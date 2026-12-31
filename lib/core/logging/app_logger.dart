@@ -78,6 +78,7 @@ class AppLogger {
   final _controller = StreamController<LogEntry>.broadcast();
   final List<void Function(LogEntry)> _listeners = [];
 
+  // ignore: cancel_subscriptions, it lives as long as the app
   static StreamSubscription<LogRecord>? _rootLogSubscription;
 
   Stream<LogEntry> get stream => _controller.stream;
@@ -92,7 +93,7 @@ class AppLogger {
   void ensureRootLogListener() {
     if (_rootLogSubscription != null) return;
     Logger.root.level = Level.ALL;
-    // ignore: cancel_subscriptions - process-lifetime singleton; see disposeRootLogListener.
+    // ignore: cancel_subscriptions, it lives as long as the app
     _rootLogSubscription = Logger.root.onRecord.listen((record) {
       log(
         record.level.name,
@@ -102,12 +103,6 @@ class AppLogger {
         stackTrace: record.stackTrace,
       );
     });
-  }
-
-  /// Releases the process-wide logging subscription during an explicit shutdown.
-  static Future<void> disposeRootLogListener() async {
-    await _rootLogSubscription?.cancel();
-    _rootLogSubscription = null;
   }
 
   void log(

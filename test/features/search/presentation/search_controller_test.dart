@@ -256,9 +256,6 @@ class _DelayedFailingBookSource extends BookSource {
   Future<BookDetails> getBookDetails(String bookId) => Future.error(UnimplementedError());
 
   @override
-  Future<List<BookFormat>> getAvailableFormats(String bookId) async => const [];
-
-  @override
   Future<String> getDownloadUrl(String bookId, BookFormat format) =>
       Future.error(UnimplementedError());
 }
@@ -295,9 +292,6 @@ class _SuccessfulBookSource extends BookSource {
 
   @override
   Future<BookDetails> getBookDetails(String bookId) => Future.error(UnimplementedError());
-
-  @override
-  Future<List<BookFormat>> getAvailableFormats(String bookId) async => const [];
 
   @override
   Future<String> getDownloadUrl(String bookId, BookFormat format) =>

@@ -107,24 +107,6 @@ class DownloadRepositoryImpl implements DownloadRepository {
   }
 
   @override
-  Future<void> registerInLibrary({
-    required String bookId,
-    required String bookTitle,
-    required String format,
-    required String filePath,
-  }) async {
-    await _db
-        .into(_db.savedBooks)
-        .insertOnConflictUpdate(
-          SavedBooksCompanion.insert(
-            id: bookId,
-            title: bookTitle,
-            filePath: Value(filePath),
-          ),
-        );
-  }
-
-  @override
   Future<void> linkToLibrary(String taskId, String bookId) async {
     final book = await _db.bookDao.getBookById(bookId);
     if (book == null) return;

@@ -19,7 +19,9 @@ final class SmartCollectionsProvider
           List<SmartCollection>,
           FutureOr<List<SmartCollection>>
         >
-    with $FutureModifier<List<SmartCollection>>, $FutureProvider<List<SmartCollection>> {
+    with
+        $FutureModifier<List<SmartCollection>>,
+        $FutureProvider<List<SmartCollection>> {
   SmartCollectionsProvider._()
     : super(
         from: null,
@@ -46,4 +48,4 @@ final class SmartCollectionsProvider
   }
 }
 
-String _$smartCollectionsHash() => r'2bc914fae1d14903f9d362f7f5d168a6ac370907';
+String _$smartCollectionsHash() => r'5b7b99fbd7331cd619fe1772a8e629517ca42f03';

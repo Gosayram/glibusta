@@ -11,14 +11,12 @@ class _QueuedTask<T> {
     required this.message,
     required this.task,
     required this.completer,
-    this.successMessage,
   });
 
   final BackgroundTaskType type;
   final String message;
   final Future<T> Function() task;
   final Completer<T> completer;
-  final String Function(T result)? successMessage;
 }
 
 class TaskQueueService {
@@ -42,7 +40,6 @@ class TaskQueueService {
     required BackgroundTaskType type,
     required String message,
     required Future<T> Function() task,
-    String Function(T result)? successMessage,
   }) {
     final completer = Completer<T>();
     final queued = _QueuedTask<T>(
@@ -50,7 +47,6 @@ class TaskQueueService {
       message: message,
       task: task,
       completer: completer,
-      successMessage: successMessage,
     );
     _queue.add(queued as _QueuedTask<Object?>);
     _logger.info(
@@ -73,8 +69,7 @@ class TaskQueueService {
     final taskId = _notifier.start(queued.type, queued.message);
     try {
       final result = await queued.task();
-      final msg = queued.successMessage?.call(result);
-      _notifier.complete(taskId, msg);
+      _notifier.complete(taskId);
       queued.completer.complete(result);
     } on Object catch (e, st) {
       _notifier.fail(taskId, e.toString());

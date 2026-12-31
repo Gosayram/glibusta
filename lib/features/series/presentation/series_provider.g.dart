@@ -46,13 +46,18 @@ final class AllSeriesProvider
   }
 }
 
-String _$allSeriesHash() => r'3c1478133921383eb1463670b0b5f753c1949684';
+String _$allSeriesHash() => r'7c15401d7583bbe19132fba2a74d3ef5126a0e6b';
 
 @ProviderFor(seriesDetail)
 final seriesDetailProvider = SeriesDetailFamily._();
 
 final class SeriesDetailProvider
-    extends $FunctionalProvider<AsyncValue<SeriesDetail?>, SeriesDetail?, FutureOr<SeriesDetail?>>
+    extends
+        $FunctionalProvider<
+          AsyncValue<SeriesDetail?>,
+          SeriesDetail?,
+          FutureOr<SeriesDetail?>
+        >
     with $FutureModifier<SeriesDetail?>, $FutureProvider<SeriesDetail?> {
   SeriesDetailProvider._({
     required SeriesDetailFamily super.from,

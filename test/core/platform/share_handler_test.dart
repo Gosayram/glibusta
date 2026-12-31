@@ -15,7 +15,6 @@ class FakeTaskQueueService extends Fake implements TaskQueueService {
     required BackgroundTaskType type,
     required String message,
     required Future<T> Function() task,
-    String Function(T result)? successMessage,
   }) => task();
 }
 

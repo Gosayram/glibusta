@@ -18,13 +18,6 @@ abstract class DownloadRepository {
   Future<void> cancelDownload(String taskId);
   Future<void> removeDownload(String taskId);
 
-  Future<void> registerInLibrary({
-    required String bookId,
-    required String bookTitle,
-    required String format,
-    required String filePath,
-  });
-
   /// Points a finished download at the library copy of the book, whose id
   /// differs from the id in the catalogue.
   Future<void> linkToLibrary(String taskId, String bookId);

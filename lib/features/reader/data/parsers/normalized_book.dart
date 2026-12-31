@@ -535,34 +535,6 @@ TextAlign? _parseTextAlign(dynamic raw) {
   );
 }
 
-/// Extract CSS color (fg: prefix) from raw text_align value.
-String? parseCssColor(dynamic raw) {
-  if (raw is! String) return null;
-  return _extractProp(raw, 'fg');
-}
-
-/// Extract CSS background-color (bg: prefix) from raw text_align value.
-String? parseCssBgColor(dynamic raw) {
-  if (raw is! String) return null;
-  return _extractProp(raw, 'bg');
-}
-
-/// Extract CSS line-height (lh: prefix) from raw text_align value.
-double? parseCssLineHeight(dynamic raw) {
-  if (raw is! String) return null;
-  final v = _extractProp(raw, 'lh');
-  if (v == null) return null;
-  return double.tryParse(v);
-}
-
-/// Extract CSS font-weight (fw: prefix) from raw text_align value.
-int? parseCssFontWeight(dynamic raw) {
-  if (raw is! String) return null;
-  final v = _extractProp(raw, 'fw');
-  if (v == null) return null;
-  return int.tryParse(v);
-}
-
 /// Signature for a block transformer hook.
 /// Plugins can register transformers to modify blocks before rendering.
 /// Return null to skip the block entirely, or a modified/new block.

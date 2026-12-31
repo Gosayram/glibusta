@@ -41,7 +41,8 @@ final class ReaderSettingsNotifierProvider
   }
 }
 
-String _$readerSettingsNotifierHash() => r'454ebe54ec6af84699d3aaf7a0f72df0abf1119f';
+String _$readerSettingsNotifierHash() =>
+    r'454ebe54ec6af84699d3aaf7a0f72df0abf1119f';
 
 abstract class _$ReaderSettingsNotifier extends $Notifier<ReaderSettings> {
   ReaderSettings build();
@@ -54,58 +55,6 @@ abstract class _$ReaderSettingsNotifier extends $Notifier<ReaderSettings> {
             as $ClassProviderElement<
               AnyNotifier<ReaderSettings, ReaderSettings>,
               ReaderSettings,
-              Object?,
-              Object?
-            >;
-    return element.handleCreate(ref, build);
-  }
-}
-
-@ProviderFor(ReadingProgressNotifier)
-final readingProgressProvider = ReadingProgressNotifierProvider._();
-
-final class ReadingProgressNotifierProvider
-    extends $NotifierProvider<ReadingProgressNotifier, ReadingProgress?> {
-  ReadingProgressNotifierProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'readingProgressProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$readingProgressNotifierHash();
-
-  @$internal
-  @override
-  ReadingProgressNotifier create() => ReadingProgressNotifier();
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(ReadingProgress? value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<ReadingProgress?>(value),
-    );
-  }
-}
-
-String _$readingProgressNotifierHash() => r'78ab1521caae67849152f0b424b3ac9ecd2a8181';
-
-abstract class _$ReadingProgressNotifier extends $Notifier<ReadingProgress?> {
-  ReadingProgress? build();
-  @$mustCallSuper
-  @override
-  WhenComplete runBuild() {
-    final ref = this.ref as $Ref<ReadingProgress?, ReadingProgress?>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<ReadingProgress?, ReadingProgress?>,
-              ReadingProgress?,
               Object?,
               Object?
             >;

@@ -13,9 +13,7 @@ import '../../core/services/task_queue_service.dart';
 import '../../features/library/data/book_import_service.dart';
 import '../../features/reader/data/parsers/format_detector.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../models/book.dart';
 import 'book_drop_zone.dart';
-import 'macos_right_panel.dart';
 
 class AdaptiveNavigation extends StatelessWidget {
   const AdaptiveNavigation({
@@ -318,8 +316,6 @@ class MacOSShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final Book? selectedBook = ref.watch(selectedBookForPanelProvider);
-
     return Scaffold(
       body: BookDropZone(
         onBooksDropped: (paths) => _handleDrop(context, ref, paths),
@@ -343,15 +339,7 @@ class MacOSShell extends ConsumerWidget {
             Expanded(
               child: FocusTraversalGroup(
                 policy: ReadingOrderTraversalPolicy(),
-                child: Row(
-                  children: [
-                    Expanded(child: navigationShell),
-                    if (selectedBook != null) ...[
-                      const VerticalDivider(width: 1),
-                      const MacOSRightPanel(),
-                    ],
-                  ],
-                ),
+                child: navigationShell,
               ),
             ),
           ],

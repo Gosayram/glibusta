@@ -70,12 +70,6 @@ class FlibustaHtmlSource extends BookSource {
   }
 
   @override
-  Future<List<BookFormat>> getAvailableFormats(String bookId) async {
-    final details = await getBookDetails(bookId);
-    return details.availableFormats;
-  }
-
-  @override
   Future<String> getDownloadUrl(String bookId, BookFormat format) async {
     return '${client.sites.first}/b/$bookId/${format.name}';
   }

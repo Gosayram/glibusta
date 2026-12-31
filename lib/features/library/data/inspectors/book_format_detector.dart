@@ -7,14 +7,6 @@ final class BookFormatDetector {
     return _detectByMagicBytes(bytes);
   }
 
-  BookFormat detectFromBytes({required List<int> bytes, String? path}) {
-    if (path != null) {
-      final byExtension = detectBookFormat(path);
-      if (byExtension != BookFormat.unknown) return byExtension;
-    }
-    return _detectByMagicBytes(bytes);
-  }
-
   BookFormat _detectByMagicBytes(List<int> bytes) {
     if (bytes.length < 4) return BookFormat.unknown;
 

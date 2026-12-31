@@ -19,7 +19,9 @@ final class CategoriesProvider
           List<SearchGenreItem>,
           FutureOr<List<SearchGenreItem>>
         >
-    with $FutureModifier<List<SearchGenreItem>>, $FutureProvider<List<SearchGenreItem>> {
+    with
+        $FutureModifier<List<SearchGenreItem>>,
+        $FutureProvider<List<SearchGenreItem>> {
   CategoriesProvider._()
     : super(
         from: null,
@@ -46,13 +48,18 @@ final class CategoriesProvider
   }
 }
 
-String _$categoriesHash() => r'6592cdd0cc9d4f06121cc9164b2aecbc9d7d112a';
+String _$categoriesHash() => r'c26a0839e1b4759b6097b1d676bc110da2e00432';
 
 @ProviderFor(popularBooks)
 final popularBooksProvider = PopularBooksProvider._();
 
 final class PopularBooksProvider
-    extends $FunctionalProvider<AsyncValue<List<Book>>, List<Book>, FutureOr<List<Book>>>
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<Book>>,
+          List<Book>,
+          FutureOr<List<Book>>
+        >
     with $FutureModifier<List<Book>>, $FutureProvider<List<Book>> {
   PopularBooksProvider._()
     : super(
@@ -79,4 +86,4 @@ final class PopularBooksProvider
   }
 }
 
-String _$popularBooksHash() => r'84b80e31b2dbdcddad37af65884c5032b1e93c9f';
+String _$popularBooksHash() => r'721e696a0094ddcaafbd2e2d32ee9109c6d991e3';

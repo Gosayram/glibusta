@@ -14,9 +14,7 @@ abstract class AppSettings with _$AppSettings {
     required String baseUrl,
     @Default([]) List<String> defaultMirrors,
     @Default([]) List<String> customMirrors,
-    @Default(Duration(seconds: 30)) Duration requestTimeout,
     @Default(3) int maxConcurrentDownloads,
-    @Default(false) bool enableLogging,
   }) = _AppSettings;
   const AppSettings._();
 

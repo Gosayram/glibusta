@@ -17,7 +17,6 @@ final class NetworkState {
   final bool isMetered;
 
   bool get canDownload => kind != NetworkKind.offline;
-  bool get shouldAskBeforeLargeDownload => isMetered;
 }
 
 NetworkState mapConnectivity(List<ConnectivityResult> results) {
