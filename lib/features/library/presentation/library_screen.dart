@@ -269,18 +269,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _invalidateAndReload(WidgetRef ref) {
+    ref
+      ..invalidate(continueReadingProvider)
+      ..invalidate(pinnedBooksListProvider);
     unawaited(_refresh());
   }
 
   @override
   Widget build(BuildContext context) {
     // The list is loaded in pages, so a change made elsewhere has to reload it.
-    ref.listen(libraryBooksProvider, (_, _) {
-      ref
-        ..invalidate(continueReadingProvider)
-        ..invalidate(pinnedBooksListProvider);
-      unawaited(_refresh());
-    });
+    ref.listen(libraryBooksProvider, (_, _) => _invalidateAndReload(ref));
     // Keeps the books of the chosen filters at hand for [_visibleBooks].
     if (_selectedCollectionId case final id?) ref.watch(collectionBookIdsProvider(id));
     if (_selectedTagId case final id?) ref.watch(bookIdsWithTagProvider(id));
