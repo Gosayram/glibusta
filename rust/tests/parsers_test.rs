@@ -2813,3 +2813,62 @@ fn test_comic_info_title_keeps_entities() {
     assert_eq!(book.title, "Tom & Jerry");
     assert_eq!(book.chapters.len(), 1);
 }
+
+#[test]
+fn test_epub_names_its_series_in_both_versions() {
+    let calibre = r#"<meta name="calibre:series" content="Cycle &amp; Co"/>
+        <meta name="calibre:series_index" content="2.0"/>"#;
+    let epub3 = r##"<meta property="belongs-to-collection" id="c1">Cycle &amp; Co</meta>
+        <meta refines="#c1" property="collection-type">series</meta>
+        <meta refines="#c1" property="group-position">2</meta>"##;
+    for (series, number) in [(calibre, "2.0"), (epub3, "2")] {
+        let opf = format!(
+            r#"<?xml version="1.0"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Book</dc:title>{series}</metadata>
+  <manifest><item id="c" href="chapter1.xhtml" media-type="application/xhtml+xml"/></manifest>
+  <spine><itemref idref="c"/></spine>
+</package>"#
+        );
+        let book = glibusta_core::book::epub::parse_epub(
+            &create_epub_with_opf(true, opf.as_bytes()),
+            None,
+        )
+        .unwrap();
+        let metadata = book.metadata.unwrap();
+        assert_eq!(metadata["series"], "Cycle & Co");
+        assert_eq!(metadata["number"], number);
+    }
+}
+
+#[test]
+fn test_epub_finds_a_chapter_with_an_ampersand_in_its_file_name() {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let mut zip = zip::ZipWriter::new(&mut buf);
+    let options = zip::write::FileOptions::<()>::default();
+    for (name, text) in [
+        (
+            "META-INF/container.xml",
+            r#"<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>"#,
+        ),
+        (
+            "content.opf",
+            r#"<package><metadata><title>Book</title></metadata>
+<manifest><item id="c" href="War&amp;Peace.xhtml" media-type="application/xhtml+xml"/></manifest>
+<spine><itemref idref="c"/></spine></package>"#,
+        ),
+        (
+            "War&Peace.xhtml",
+            "<html><body><p>Well, Prince.</p></body></html>",
+        ),
+    ] {
+        zip.start_file(name, options).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+
+    let book = glibusta_core::book::epub::parse_epub(&buf.into_inner(), None).unwrap();
+
+    assert_eq!(book.chapters.len(), 1);
+    assert_eq!(book.chapters[0].blocks[0].text, "Well, Prince.");
+}

@@ -452,6 +452,21 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
         if let Some(orient) = rendition_orientation {
             obj["rendition:orientation"] = serde_json::json!(orient);
         }
+        let series = [
+            ("calibre:series", "calibre:series_index"),
+            ("belongs-to-collection", "group-position"),
+        ];
+        for (name, number) in series {
+            if let Some(name) = metadata
+                .get(name)
+                .map(|n| n.trim())
+                .filter(|n| !n.is_empty())
+            {
+                obj["series"] = serde_json::json!(name);
+                obj["number"] = serde_json::json!(metadata.get(number));
+                break;
+            }
+        }
         Some(obj)
     };
 
@@ -638,6 +653,22 @@ type OpfResult = (
     Option<String>, // ncx_id from <spine toc="...">
 );
 
+/// `<meta name="…" content="…"/>` of EPUB 2: the cover and the series.
+fn insert_named_meta(metadata: &mut HashMap<String, String>, name: &str, content: &str) {
+    let key = match name {
+        "cover" => "cover-id",
+        "calibre:series" | "calibre:series_index" => name,
+        _ => return,
+    };
+    metadata.insert(key.to_string(), content.to_string());
+}
+
+/// `<meta property="…">text</meta>` of EPUB 3 that the book needs.
+fn is_text_property(property: &str) -> bool {
+    property.starts_with("rendition:")
+        || matches!(property, "belongs-to-collection" | "group-position")
+}
+
 fn parse_opf(text: &str) -> Result<OpfResult> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().trim_text(false);
@@ -713,16 +744,14 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
                             let name = get_xml_attr(e, b"name");
                             let content = get_xml_attr(e, b"content");
                             if let Some(ref n) = name {
-                                if n == "cover" {
-                                    if let Some(c) = &content {
-                                        metadata.insert("cover-id".to_string(), c.clone());
-                                    }
+                                if let Some(c) = &content {
+                                    insert_named_meta(&mut metadata, n, c);
                                 }
                             }
                             // LW-8.1: EPUB3 rendition properties (<meta property="rendition:*">)
                             let property = get_xml_attr(e, b"property");
                             if let Some(ref prop) = property {
-                                if prop.starts_with("rendition:") {
+                                if is_text_property(prop) {
                                     if let Some(c) = content {
                                         metadata.insert(prop.clone(), c);
                                     } else {
@@ -846,7 +875,9 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
                         if in_rendition_meta && tag == "meta" {
                             let val = current_text.trim().to_string();
                             if !val.is_empty() {
-                                metadata.insert(current_rendition_prop.clone(), val);
+                                metadata
+                                    .entry(current_rendition_prop.clone())
+                                    .or_insert(val);
                             }
                             in_rendition_meta = false;
                             current_rendition_prop.clear();
@@ -904,9 +935,7 @@ fn parse_opf(text: &str) -> Result<OpfResult> {
                     let name = get_xml_attr(e, b"name");
                     let content = get_xml_attr(e, b"content");
                     if let (Some(n), Some(c)) = (name, content) {
-                        if n == "cover" {
-                            metadata.insert("cover-id".to_string(), c);
-                        }
+                        insert_named_meta(&mut metadata, &n, &c);
                     }
                     // LW-8.1: self-closing rendition property
                     let property = get_xml_attr(e, b"property");

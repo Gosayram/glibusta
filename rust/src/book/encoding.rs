@@ -4,9 +4,14 @@ use quick_xml::XmlVersion;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::BytesStart;
 
+/// The value with its entities resolved: `A&amp;B.xhtml` names the file `A&B.xhtml`.
+/// A value with a broken entity stays as it is.
 pub(crate) fn get_xml_attr(e: &BytesStart<'_>, name: &[u8]) -> Option<String> {
     let attr = e.try_get_attribute(name).ok()??;
-    Some(String::from_utf8_lossy(&attr.value).into_owned())
+    Some(match attr.normalized_value(XmlVersion::Implicit1_0) {
+        Ok(value) => value.into_owned(),
+        Err(_) => String::from_utf8_lossy(&attr.value).into_owned(),
+    })
 }
 
 /// Resolve XML character entities before a value is used as a URI or path.
