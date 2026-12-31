@@ -22,7 +22,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: PdfReaderScreen(filePath: path)));
 
-    expect(find.text('Файл не найден: $path'), findsOneWidget);
+    expect(find.text('Файл не найден'), findsOneWidget);
   });
 
   testWidgets(
@@ -51,13 +51,13 @@ void main() {
 
       expect(find.byKey(const Key('fake-pdf-viewer')), findsOneWidget);
       expect(
-        find.text('В PDF не найден извлекаемый текст. Поиск и копирование недоступны.'),
+        find.text('Это скан: искать и копировать текст нельзя'),
         findsOneWidget,
       );
       expect(tester.widget<IconButton>(find.byIcon(Icons.search)).onPressed, isNull);
       expect(isPdfTextSelectionEnabled(PdfTextAvailability.unavailable), isFalse);
       expect(
-        find.bySemanticsLabel('В PDF не найден извлекаемый текст. Поиск и копирование недоступны.'),
+        find.bySemanticsLabel('Это скан: искать и копировать текст нельзя'),
         findsOneWidget,
       );
     },
@@ -182,6 +182,34 @@ void main() {
     await tester.pump();
     await swipe(-300);
     expect(find.text('1 / 3'), findsOneWidget);
+  });
+
+  testWidgets('the page number of a DjVu book opens any page', (tester) async {
+    final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DjvuReaderScreen(
+          filePath: file.path,
+          pageCountLoader: (_) async => 300,
+          thumbnailLoader: ({required path, required pageIndex, required maxWidth}) async =>
+              _transparentPng,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 / 300'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '301');
+    await tester.tap(find.text('Перейти'));
+    await tester.pumpAndSettle();
+    expect(find.text('Введите число от 1 до 300'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '250');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('250 / 300'), findsOneWidget);
   });
 
   testWidgets('a document opens at the page where it was closed', (tester) async {

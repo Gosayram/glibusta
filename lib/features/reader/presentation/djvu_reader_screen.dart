@@ -8,6 +8,7 @@ import '../../../core/logging/app_logger.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../src/rust/api/api/api.dart' as rust_api;
 import 'djvu_zoom.dart';
+import 'go_to_page_dialog.dart';
 
 /// Loads the number of pages in a DjVu document.
 typedef DjvuPageCountLoader = Future<int> Function(String path);
@@ -161,6 +162,15 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
     unawaited(_renderPage(page));
   }
 
+  Future<void> _askPage() async {
+    final page = await showGoToPageDialog(
+      context,
+      currentPage: _currentPage,
+      pageCount: _totalPages,
+    );
+    if (page != null && mounted) _goToPage(page);
+  }
+
   /// A swipe turns the page; on an enlarged one it only moves the picture.
   void _onSwipeEnd(ScaleEndDetails details) {
     final speed = details.velocity.pixelsPerSecond;
@@ -284,7 +294,13 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
                     tooltip: 'Предыдущая страница',
                     onPressed: _currentPage > 1 ? () => _goToPage(_currentPage - 1) : null,
                   ),
-                  Text('$_currentPage / $_totalPages'),
+                  Tooltip(
+                    message: 'Перейти к странице',
+                    child: TextButton(
+                      onPressed: _askPage,
+                      child: Text('$_currentPage / $_totalPages'),
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.chevron_right),
                     tooltip: 'Следующая страница',
