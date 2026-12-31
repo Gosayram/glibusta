@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/utils/format_utils.dart';
 import '../data/reading_trend.dart';
 
 /// A compact local-only visualisation of daily reading time.
@@ -19,7 +20,8 @@ class ReadingTrendChart extends StatelessWidget {
     );
     final total = trend.fold<int>(0, (current, day) => current + day.minutes);
     final activeDays = trend.where((day) => day.minutes > 0).length;
-    final activeDaysLabel = activeDays == 1 ? '1 активный день' : '$activeDays активных дней';
+    final activeDaysLabel =
+        '$activeDays ${pluralRu(activeDays, 'активный день', 'активных дня', 'активных дней')}';
     final totalHours = total ~/ 60;
     final totalMins = total % 60;
     final totalLabel = totalHours > 0

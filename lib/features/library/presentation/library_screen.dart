@@ -935,7 +935,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(file.path)],
-        text: 'Экспорт данных: ${selectedBooks.length} книг',
+        text:
+            'Экспорт данных: ${selectedBooks.length} '
+            "${pluralRu(selectedBooks.length, 'книга', 'книги', 'книг')}",
       ),
     );
     if (!mounted) return;
