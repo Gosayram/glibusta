@@ -325,6 +325,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _isHorizontalDrag = false;
   bool _edgeSwipeActive = false;
 
+  /// The pages follow the finger by themselves; this is a swipe on the margins
+  /// of a wide screen.
+  void _handleMarginSwipe(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity.abs() < kMinFlingVelocity) return;
+    (velocity < 0) == _ctrl.isRtl ? _ctrl.scrollToPrevious() : _ctrl.scrollToNext();
+  }
+
   void _handleHorizontalDragStart(DragStartDetails details) {
     _dragStartX = details.globalPosition.dx;
     _isHorizontalDrag = false;
@@ -1476,6 +1484,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               : null,
           onHorizontalDragEnd: _canInteract && settings.horizontalGesture != HorizontalGesture.off
               ? _handleHorizontalDragEnd
+              : _canInteract && _ctrl.effectiveMode == ReaderMode.paginated
+              ? _handleMarginSwipe
               : null,
           onLongPress:
               _canInteract &&

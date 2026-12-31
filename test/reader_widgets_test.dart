@@ -867,6 +867,14 @@ void main() {
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(controller.state.currentPosition.paragraphIndex, next);
 
+      // A swipe that begins on the margin turns the page too.
+      await tester.flingFrom(const Offset(20, 400), const Offset(200, 0), 1000);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(controller.state.currentPosition.paragraphIndex, 0);
+      await tester.flingFrom(const Offset(1180, 400), const Offset(-200, 0), 1000);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(controller.state.currentPosition.paragraphIndex, next);
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });

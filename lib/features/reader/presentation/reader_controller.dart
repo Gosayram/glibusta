@@ -1288,11 +1288,6 @@ final class ReaderController {
     ); // MD-24.3: 48dp min
     const snapMargin = 20.0; // ponytail: magnetic edge snapping
 
-    // LW-7.2: RTL swap — in manga RTL, left=next, right=prev
-    final bookTextDirection = _state.metadata?.metadata?['textDirection'];
-    final isRtl =
-        settings.textDirection == ReaderTextDirection.rtl ||
-        (settings.textDirection == ReaderTextDirection.auto && bookTextDirection == 'rtl');
     final leftAction = isRtl ? scrollToNext : scrollToPrevious;
     final rightAction = isRtl ? scrollToPrevious : scrollToNext;
 
@@ -1304,6 +1299,13 @@ final class ReaderController {
       toggleUi();
     }
   }
+
+  /// LW-7.2: RTL swap — in manga RTL, left=next, right=prev
+  bool get isRtl => switch (_ref.read(readerSettingsProvider).textDirection) {
+    ReaderTextDirection.rtl => true,
+    ReaderTextDirection.auto => _state.metadata?.metadata?['textDirection'] == 'rtl',
+    _ => false,
+  };
 
   void handleDoubleTap() {
     final settings = _ref.read(readerSettingsProvider);
