@@ -206,10 +206,12 @@ class ReadingStatsScreen extends ConsumerWidget {
                               color: Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
                             const SizedBox(width: 12),
-                            Text(
-                              'Пока нет данных о чтении',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            Expanded(
+                              child: Text(
+                                'Пока нет данных о чтении',
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
                           ],
@@ -507,6 +509,7 @@ class _MilestoneRow extends StatelessWidget {
           Icon(unlocked ? Icons.workspace_premium_outlined : Icons.flag_outlined, color: color),
           const SizedBox(width: 12),
           Expanded(
+            flex: 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -523,9 +526,12 @@ class _MilestoneRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          Text(
-            milestone.progressLabel,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+          Flexible(
+            child: Text(
+              milestone.progressLabel,
+              textAlign: TextAlign.end,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+            ),
           ),
         ],
       ),
@@ -733,13 +739,14 @@ class _GoalCard extends ConsumerWidget {
                             : Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Цель на сегодня',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          'Цель на сегодня',
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      const Spacer(),
                       if (isMet)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -777,8 +784,9 @@ class _GoalCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 12,
                     children: [
                       Text(
                         progressMessage,
@@ -806,17 +814,21 @@ class _GoalCard extends ConsumerWidget {
                             : Theme.of(context).colorScheme.primary,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Ритм за неделю',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          'Ритм за неделю',
+                          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      const Spacer(),
-                      Text(
-                        '${weeklyProgress.completedMinutes} из ${weeklyProgress.targetMinutes} мин',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      Flexible(
+                        child: Text(
+                          '${weeklyProgress.completedMinutes} из ${weeklyProgress.targetMinutes} мин',
+                          textAlign: TextAlign.end,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -1009,7 +1021,7 @@ class _WeeklyGoalChart extends ConsumerWidget {
         }
 
         final days = List<int>.generate(7, (i) {
-          final day = todayStart.subtract(Duration(days: 6 - i));
+          final day = DateTime(now.year, now.month, now.day - 6 + i);
           return dailyMinutesMap[day] ?? 0;
         });
         final maxMinutes = days.cast<int>().fold<int>(0, (a, b) => b > a ? b : a);
@@ -1077,25 +1089,23 @@ class _WeeklyGoalChart extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Row(
+                Wrap(
+                  spacing: 12,
                   children: [
-                    Container(width: 12, height: 12, color: Theme.of(context).colorScheme.tertiary),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Цель достигнута',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 12,
-                      height: 12,
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Не достигнута',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
+                    for (final (color, label) in [
+                      (Theme.of(context).colorScheme.tertiary, 'Цель достигнута'),
+                      (Theme.of(context).colorScheme.surfaceContainerHighest, 'Не достигнута'),
+                    ])
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          Container(width: 12, height: 12, color: color),
+                          Flexible(
+                            child: Text(label, style: Theme.of(context).textTheme.labelSmall),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ],

@@ -67,6 +67,23 @@ void main() {
       expect(find.text('Статистика'), findsOneWidget);
     });
 
+    testWidgets('the goals fit a narrow screen with a large print', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(320, 6000);
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        buildTestWidget(goal: const ReadingGoal(dailyMinutes: 60, isEnabled: true)),
+      );
+      await tester.pump();
+
+      expect(find.text('Цель на сегодня'), findsOneWidget);
+      expect(find.text('Цель достигнута'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('shows summary cards section', (tester) async {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
