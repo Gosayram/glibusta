@@ -149,9 +149,12 @@ class AuthException implements Exception {
 /// If successful, retries the original request; otherwise passes the error.
 class SessionRefreshInterceptor extends Interceptor {
   final Ref _ref;
+
+  /// Given by its provider: a provider must not read itself.
+  final Dio _dio;
   Completer<bool>? _pendingRefresh;
 
-  SessionRefreshInterceptor(this._ref);
+  SessionRefreshInterceptor(this._ref, this._dio);
 
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
@@ -198,14 +201,12 @@ class SessionRefreshInterceptor extends Interceptor {
     ErrorInterceptorHandler handler,
   ) async {
     try {
-      final response = await _ref
-          .read(dioProvider)
-          .fetch<dynamic>(
-            options.copyWith(
-              headers: options.headers,
-              extra: {...options.extra, 'sessionRefreshed': true},
-            ),
-          );
+      final response = await _dio.fetch<dynamic>(
+        options.copyWith(
+          headers: options.headers,
+          extra: {...options.extra, 'sessionRefreshed': true},
+        ),
+      );
       handler.resolve(response);
     } on DioException catch (e) {
       handler.next(e);

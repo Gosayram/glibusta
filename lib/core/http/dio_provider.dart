@@ -42,7 +42,7 @@ Dio dio(Ref ref) {
   dio.interceptors.addAll([
     const _UserAgentInterceptor(),
     AuthInterceptor(ref),
-    SessionRefreshInterceptor(ref),
+    SessionRefreshInterceptor(ref, dio),
     LoggingInterceptor(),
     ErrorMappingInterceptor(),
     _RetryInterceptor(dio: dio, logger: logger, maxRetries: 3),
