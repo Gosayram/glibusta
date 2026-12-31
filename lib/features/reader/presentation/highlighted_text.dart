@@ -28,6 +28,8 @@ class HighlightedText extends StatefulWidget {
   final List<TextSpan>? spans;
   final double firstLineIndent;
 
+  static Color? colorOf(String name) => _HighlightedTextState.colorMap[name];
+
   @override
   State<HighlightedText> createState() => _HighlightedTextState();
 }
@@ -37,7 +39,7 @@ class _HighlightedTextState extends State<HighlightedText> {
   Size _lastSize = Size.zero;
   TextDirection? _lastTextDirection;
 
-  static const _colorMap = <String, Color>{
+  static const colorMap = <String, Color>{
     'yellow': Color(0x40FFEB3B),
     'green': Color(0x404CAF50),
     'blue': Color(0x402196F3),
@@ -88,7 +90,7 @@ class _HighlightedTextState extends State<HighlightedText> {
           painter: _HighlightBlockPainter(
             highlights: widget.highlights,
             textPainter: _textPainter!,
-            colorMap: _colorMap,
+            colorMap: _HighlightedTextState.colorMap,
             textStart: widget.firstLineIndent > 0 ? 1 : 0,
           ),
           child: _buildText(),

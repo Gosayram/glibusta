@@ -82,7 +82,7 @@ void main() {
       expect(textFinder, findsOneWidget);
     });
 
-    testWidgets('uses left alignment and softWrap false', (tester) async {
+    testWidgets('uses left alignment and wraps long lines', (tester) async {
       final blocks = [
         const ReaderBlock(
           index: 0,
@@ -109,7 +109,7 @@ void main() {
         ),
       );
       expect(text.textAlign, TextAlign.left);
-      expect(text.softWrap, isFalse);
+      expect(text.softWrap, isNot(isFalse));
     });
   });
 
@@ -178,7 +178,7 @@ void main() {
       expect(padding.end, greaterThan(0));
     });
 
-    testWidgets('uses softWrap false to preserve line breaks', (tester) async {
+    testWidgets('keeps its lines and wraps the long ones', (tester) async {
       final blocks = [
         const ReaderBlock(
           index: 0,
@@ -204,7 +204,7 @@ void main() {
           (w) => w is Text && w.data?.contains('Line one') == true,
         ),
       );
-      expect(text.softWrap, isFalse);
+      expect(text.softWrap, isNot(isFalse));
     });
 
     testWidgets('respects block textAlign override', (tester) async {

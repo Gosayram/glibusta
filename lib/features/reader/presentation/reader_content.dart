@@ -10,12 +10,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../app/router.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/platform/adaptive_context.dart';
+import '../../../core/platform/file_picker_service.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/parsers/quiz_parser.dart';
 import '../data/reader_colors.dart';
@@ -476,7 +476,6 @@ Widget _buildReaderBlock(
     TextStyle style,
     TextAlign align, {
     List<RichSpan>? richSpans,
-    bool softWrap = true,
   }) => highlights.isEmpty
       ? _readerHighlightedText(
           ctx,
@@ -484,7 +483,6 @@ Widget _buildReaderBlock(
           style,
           align,
           richSpans: richSpans,
-          softWrap: softWrap,
         )
       : HighlightedText(
           text: block.text,
@@ -542,7 +540,7 @@ Widget _buildReaderBlock(
           block.textAlign ?? TextAlign.end,
         ),
       );
-    // HG-16.3: poems preserve line structure — no text wrapping
+    // HG-16.3: poems preserve line structure; a line longer than the screen wraps
     case BlockType.poem:
       return Container(
         margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 2),
@@ -550,7 +548,6 @@ Widget _buildReaderBlock(
         child: text(
           style.copyWith(fontStyle: FontStyle.italic),
           block.textAlign ?? TextAlign.center,
-          softWrap: false,
           richSpans: block.richSpans,
         ),
       );
@@ -574,15 +571,17 @@ Widget _buildReaderBlock(
     case BlockType.textAuthor:
       return Padding(
         padding: EdgeInsetsDirectional.only(top: s.paragraphSpacing, start: s.margin),
-        child: _readerHighlightedText(
+        child: _readerPartText(
           ctx,
-          '— ${block.text}',
+          block.text,
           style.copyWith(
             fontSize: s.fontSize * 0.9,
             fontStyle: FontStyle.italic,
             color: (style.color ?? Colors.black).withValues(alpha: 0.6),
           ),
           TextAlign.end,
+          highlights,
+          prefix: '— ',
           richSpans: block.richSpans,
         ),
       );
@@ -693,13 +692,13 @@ Widget _buildReaderBlock(
         ),
       );
     case BlockType.table:
-      return _readerTableBlock(block, s, style);
+      return _readerTableBlock(block, s, style, highlights);
     case BlockType.list:
-      return _readerListBlock(ctx, block, textAlign);
+      return _readerListBlock(ctx, block, textAlign, highlights);
     case BlockType.listItem:
       return Padding(
         padding: EdgeInsetsDirectional.only(start: s.margin, bottom: s.paragraphSpacing * 0.5),
-        child: _readerHighlightedText(ctx, '• ${block.text}', style, textAlign),
+        child: _readerPartText(ctx, block.text, style, textAlign, highlights, prefix: '• '),
       );
     case BlockType.preformatted:
       return Padding(
@@ -710,7 +709,6 @@ Widget _buildReaderBlock(
             fontSize: s.fontSize * 0.9,
           ),
           TextAlign.left,
-          softWrap: false,
           richSpans: block.richSpans,
         ),
       );
@@ -872,7 +870,6 @@ Widget _readerHighlightedText(
   TextAlign textAlign, {
   List<RichSpan>? richSpans,
   double firstLineIndent = 0,
-  bool softWrap = true,
 }) {
   final locale = ctx.hyphenationLocale ?? _hyphenationLocale(ctx.settings.hyphenation, null);
   final query = ctx.highlightQuery?.trim();
@@ -892,7 +889,6 @@ Widget _readerHighlightedText(
         TextSpan(children: spans),
         textAlign: textAlign,
         locale: locale,
-        softWrap: softWrap,
       );
     }
     if (ctx.settings.bionicReading) {
@@ -904,7 +900,6 @@ Widget _readerHighlightedText(
         TextSpan(children: spans),
         textAlign: textAlign,
         locale: locale,
-        softWrap: softWrap,
       );
     }
     if (firstLineIndent > 0) {
@@ -918,7 +913,6 @@ Widget _readerHighlightedText(
         style: style,
         textAlign: textAlign,
         locale: locale,
-        softWrap: softWrap,
       );
     }
     return Text(
@@ -927,7 +921,6 @@ Widget _readerHighlightedText(
       style: style,
       textAlign: textAlign,
       locale: locale,
-      softWrap: softWrap,
     );
   }
   return Text.rich(
@@ -936,7 +929,6 @@ Widget _readerHighlightedText(
     ),
     textAlign: textAlign,
     locale: locale,
-    softWrap: softWrap,
   );
 }
 
@@ -1365,44 +1357,26 @@ class _ImageActionsSheet extends StatelessWidget {
   }
 
   Future<void> _saveToDevice(ScaffoldMessengerState messenger) async {
+    var message = 'Изображение сохранено';
     try {
-      final uri = Uri.tryParse(imageUrl);
-      final isDataUri = imageUrl.toLowerCase().startsWith('data:');
-
-      if (isDataUri) {
-        final data = imageUrl.split(',');
-        if (data.length != 2) {
-          messenger.showSnackBar(
-            const SnackBar(content: Text('Не удалось сохранить изображение')),
-          );
-          return;
-        }
-        final bytes = base64Decode(data.last);
-        final mime = RegExp(r'^data:image/([^;,]+)', caseSensitive: false).firstMatch(data.first);
-        final ext = mime?.group(1)?.toLowerCase() ?? 'png';
-        final dir = await getApplicationDocumentsDirectory();
-        final file = File('${dir.path}/glibusta-$ext');
-        await file.writeAsBytes(bytes, flush: true);
-      } else if (uri?.scheme == 'file' || uri == null || !uri.isAbsolute) {
-        final path = uri?.scheme == 'file' ? uri!.path : imageUrl;
-        final file = File(path);
-        final dir = await getApplicationDocumentsDirectory();
-        final ext = path.split('.').last;
-        await file.copy('${dir.path}/glibusta-image.$ext');
+      final image = await _shareableImageFile(imageUrl);
+      if (image == null) {
+        message = 'Сохранение доступно только для локальных изображений';
       } else {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Сохранение доступно только для локальных изображений')),
+        final (file, isTemporary) = image;
+        final extension = file.path.split('.').last.toLowerCase();
+        final isSaved = await BookFilePicker().saveBytes(
+          'glibusta-${DateTime.now().millisecondsSinceEpoch}.$extension',
+          await file.readAsBytes(),
+          'image/${extension == 'jpg' ? 'jpeg' : extension}',
         );
-        return;
+        if (isTemporary) await file.delete();
+        if (!isSaved) return;
       }
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Изображение сохранено')),
-      );
     } on Object {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Не удалось сохранить изображение')),
-      );
+      message = 'Не удалось сохранить изображение';
     }
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _copyUrl(ScaffoldMessengerState messenger) async {
@@ -1726,7 +1700,76 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
   }
 }
 
-Widget _readerTableBlock(ReaderBlock block, ReaderSettings settings, TextStyle baseStyle) {
+/// The highlights of a block that touch its part from [start], counted from there.
+List<TextHighlight> _highlightsOfPart(List<TextHighlight> highlights, int start, int length) => [
+  for (final h in highlights)
+    if (start >= 0 && h.endOffset > start && h.startOffset < start + length)
+      h.copyWith(
+        startOffset: math.max(h.startOffset - start, 0),
+        endOffset: math.min(h.endOffset - start, length),
+      ),
+];
+
+/// A text with [prefix], which is not a part of the text of the book.
+Widget _readerPartText(
+  ReaderCtx ctx,
+  String text,
+  TextStyle style,
+  TextAlign align,
+  List<TextHighlight> highlights, {
+  String prefix = '',
+  List<RichSpan>? richSpans,
+}) => highlights.isEmpty
+    ? _readerHighlightedText(ctx, '$prefix$text', style, align, richSpans: richSpans)
+    : HighlightedText(
+        text: '$prefix$text',
+        style: style,
+        textAlign: align,
+        highlights: [
+          for (final h in highlights)
+            h.copyWith(
+              startOffset: h.startOffset + prefix.length,
+              endOffset: h.endOffset + prefix.length,
+            ),
+        ],
+      );
+
+/// A cell cannot be a [HighlightedText]: the table asks for its width first.
+Widget _tableCellText(String text, TextStyle style, List<TextHighlight> highlights) {
+  if (highlights.isEmpty) return Text(text, style: style);
+  final sorted = [...highlights]..sort((a, b) => a.startOffset.compareTo(b.startOffset));
+  final spans = <TextSpan>[];
+  var current = 0;
+  for (final h in sorted) {
+    final start = math.max(h.startOffset, current);
+    if (h.endOffset <= start) continue;
+    spans
+      ..add(TextSpan(text: text.substring(current, start)))
+      ..add(
+        TextSpan(
+          text: text.substring(start, h.endOffset),
+          style: TextStyle(backgroundColor: HighlightedText.colorOf(h.color)),
+        ),
+      );
+    current = h.endOffset;
+  }
+  return Text.rich(
+    TextSpan(
+      children: [
+        ...spans,
+        TextSpan(text: text.substring(current)),
+      ],
+    ),
+    style: style,
+  );
+}
+
+Widget _readerTableBlock(
+  ReaderBlock block,
+  ReaderSettings settings,
+  TextStyle baseStyle,
+  List<TextHighlight> highlights,
+) {
   final rows = block.tableRows;
   if (rows == null || rows.isEmpty) return const SizedBox.shrink();
   final columnCount = rows.fold(
@@ -1736,6 +1779,14 @@ Widget _readerTableBlock(ReaderBlock block, ReaderSettings settings, TextStyle b
   if (columnCount == 0) return const SizedBox.shrink();
   final cellStyle = baseStyle.copyWith(fontSize: settings.fontSize * 0.9);
   final headerStyle = cellStyle.copyWith(fontWeight: FontWeight.bold);
+  var searchFrom = 0;
+  Widget cellText(String cell, TextStyle style) {
+    if (highlights.isEmpty || cell.isEmpty) return Text(cell, style: style);
+    final start = block.text.indexOf(cell, searchFrom);
+    if (start >= 0) searchFrom = start + cell.length;
+    return _tableCellText(cell, style, _highlightsOfPart(highlights, start, cell.length));
+  }
+
   return Padding(
     padding: EdgeInsets.symmetric(vertical: settings.paragraphSpacing),
     child: SingleChildScrollView(
@@ -1752,7 +1803,7 @@ Widget _readerTableBlock(ReaderBlock block, ReaderSettings settings, TextStyle b
                 final cell = columnIndex < entry.value.length ? entry.value[columnIndex] : '';
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  child: Text(cell, style: isHeader ? headerStyle : cellStyle),
+                  child: cellText(cell, isHeader ? headerStyle : cellStyle),
                 );
               },
             ),
@@ -1763,11 +1814,25 @@ Widget _readerTableBlock(ReaderBlock block, ReaderSettings settings, TextStyle b
   );
 }
 
-Widget _readerListBlock(ReaderCtx ctx, ReaderBlock block, TextAlign textAlign) {
+Widget _readerListBlock(
+  ReaderCtx ctx,
+  ReaderBlock block,
+  TextAlign textAlign,
+  List<TextHighlight> highlights,
+) {
   final items = block.listItems;
   if (items == null || items.isEmpty) return const SizedBox.shrink();
   final isOrdered = block.ordered ?? false;
   final style = ctx.style;
+  final starts = <int>[];
+  if (highlights.isNotEmpty) {
+    var searchFrom = 0;
+    for (final item in items) {
+      final start = block.text.indexOf(item.text, searchFrom);
+      if (start >= 0) searchFrom = start + item.text.length;
+      starts.add(start);
+    }
+  }
   return Padding(
     padding: EdgeInsets.symmetric(vertical: ctx.settings.paragraphSpacing),
     child: ListView.builder(
@@ -1784,11 +1849,14 @@ Widget _readerListBlock(ReaderCtx ctx, ReaderBlock block, TextAlign textAlign) {
             children: [
               Text('$bullet ', style: style),
               Expanded(
-                child: _readerHighlightedText(
+                child: _readerPartText(
                   ctx,
                   item.text,
                   style,
                   textAlign,
+                  highlights.isEmpty
+                      ? const []
+                      : _highlightsOfPart(highlights, starts[index], item.text.length),
                   richSpans: item.richSpans,
                 ),
               ),
@@ -2097,12 +2165,6 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     return ((page - margin.horizontal) / letter).floor().clamp(1, 30);
   }
 
-  bool _isFixedLayout() {
-    final meta = widget.metadata.metadata;
-    if (meta == null) return false;
-    return meta['isFixedLayout'] == true || meta['rendition:layout'] == 'pre-paginated';
-  }
-
   // Scroll mode is a lazy list that grows up and down from the row [_anchor]: its
   // offset 0 is the top of that row. So opening a book, a new font size and chapters
   // that come and go never depend on the heights of rows that were not laid out yet.
@@ -2119,6 +2181,8 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   double _topOffset = 0;
   double _topHeight = 0;
   (int, int) _reported = (0, 0);
+  double _reportedPart = 0;
+  Timer? _partTimer;
   final _sinceReport = Stopwatch()..start();
   bool _isScrollHandled = false;
   bool _hasScrollEnded = false;
@@ -2129,7 +2193,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   @override
   void initState() {
     super.initState();
-    _openAt(widget.initialPage, widget.initialParagraph);
+    _openAt(widget.initialPage, widget.initialParagraph, widget.initialPart);
   }
 
   @override
@@ -2137,16 +2201,41 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     super.didUpdateWidget(oldWidget);
     final place = (widget.initialPage, widget.initialParagraph);
     final isJump =
-        place != (oldWidget.initialPage, oldWidget.initialParagraph) && place != _reported;
-    if (isJump || oldWidget.settings.mode != widget.settings.mode) _openAt(place.$1, place.$2);
+        (place != (oldWidget.initialPage, oldWidget.initialParagraph) ||
+            widget.initialPart != oldWidget.initialPart) &&
+        (place != _reported || (widget.initialPart - _reportedPart).abs() > 0.001);
+    if (isJump || oldWidget.settings.mode != widget.settings.mode) {
+      _openAt(place.$1, place.$2, widget.initialPart);
+    }
   }
 
-  void _openAt(int chapter, int paragraph) {
+  @override
+  void dispose() {
+    _partTimer?.cancel();
+    super.dispose();
+  }
+
+  void _openAt(int chapter, int paragraph, double part) {
     _reported = (chapter, paragraph);
+    _reportedPart = part;
     _anchorTo(
-      paragraph > 0 ? (chapter, paragraph) : (chapter == 0 ? -1 : chapter, -1),
+      paragraph > 0 || part > 0 ? (chapter, paragraph) : (chapter == 0 ? -1 : chapter, -1),
       0,
     );
+    if (part > 0) _showPartOfAnchor(part);
+  }
+
+  /// The height of the row is known only after its layout.
+  void _showPartOfAnchor(double part) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.scrollController.hasClients) return;
+      for (final (:row, :top, :height) in _laidOutRows()) {
+        if (top == 0 && (row.chapter, row.block) == _anchor) {
+          widget.scrollController.jumpTo(part * height);
+          return;
+        }
+      }
+    });
   }
 
   void _anchorTo((int, int) row, double offset) {
@@ -2261,11 +2350,17 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
       final place = (chapter, math.max(math.min(_top.$2, last), 0));
       if (place != _reported) {
         final isNewChapter = place.$1 != _reported.$1;
-        _reported = place;
-        widget.onFocusPositionChanged?.call(place.$1, place.$2);
+        _reportPlace(place);
         if (isNewChapter) widget.onPageChanged?.call(place.$1);
       }
       if (hasReachedEnd) widget.onEndReached?.call();
+    }
+    // A long paragraph is read for minutes; not on every frame of auto scrolling.
+    if (_reported == _top && _partOf(_top) != _reportedPart) {
+      _partTimer ??= Timer(const Duration(milliseconds: 500), () {
+        _partTimer = null;
+        if (_reported == _top) _reportPlace(_top);
+      });
     }
     if (!hasEnded) return;
     if (_snaps) _snapToChapter();
@@ -2273,6 +2368,15 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     // Chapters may have waited for the end of scrolling.
     if (!mapEquals(_chapters, _rowChapters)) setState(() {});
   }
+
+  void _reportPlace((int, int) place) {
+    _reported = place;
+    _reportedPart = _partOf(place);
+    widget.onFocusPositionChanged?.call(place.$1, place.$2, part: _reportedPart);
+  }
+
+  double _partOf((int, int) place) =>
+      place == _top && _topHeight > 0 ? (_topOffset / _topHeight).clamp(0.0, 1.0) : 0.0;
 
   /// The rows on screen with their places: the list above the anchor counts upwards.
   Iterable<({_ScrollRow row, double top, double height})> _laidOutRows() sync* {
@@ -2339,19 +2443,14 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     _anchorTo(_top, 0);
     if (part == 0) return;
     // Inside a paragraph longer than the screen its start is too far away.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !widget.scrollController.hasClients) return;
-      for (final (row: _, :top, :height) in _laidOutRows()) {
-        if (top == 0) widget.scrollController.jumpTo(part * height);
-      }
-    });
+    _showPartOfAnchor(part);
   }
 
   @override
   Widget build(BuildContext context) {
     final settings = widget.settings;
     // LW-8.1: fixed-layout override — each spine item is a full page
-    if (_isFixedLayout()) {
+    if (widget.metadata.isFixedLayout) {
       return _FixedLayoutBody(
         metadata: widget.metadata,
         loadedChapters: _chapters,
@@ -2359,6 +2458,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         initialPage: widget.initialPage,
         onTap: widget.onTap,
         onPageChanged: widget.onPageChanged,
+        onEndReached: widget.onEndReached,
         pageTurns: widget.pageTurns,
       );
     }
@@ -3529,7 +3629,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
             ps * 2 +
             24;
       case BlockType.poem:
-        return _measureBlockHeight(block, settings, colors, width - 48, textScaler) + ps * 4;
+        return _measureBlockHeight(block, settings, colors, width - settings.margin, textScaler) +
+            ps * 4;
       case BlockType.cite:
         return _measureBlockHeight(block, settings, colors, width - 40, textScaler) + ps + 16;
       case BlockType.textAuthor:
@@ -4179,6 +4280,7 @@ class _FixedLayoutBody extends StatefulWidget {
     required this.initialPage,
     this.onTap,
     this.onPageChanged,
+    this.onEndReached,
     this.pageTurns,
   });
 
@@ -4188,6 +4290,7 @@ class _FixedLayoutBody extends StatefulWidget {
   final int initialPage;
   final void Function(TapUpDetails)? onTap;
   final void Function(int page)? onPageChanged;
+  final VoidCallback? onEndReached;
   final Stream<int>? pageTurns;
 
   @override
@@ -4210,7 +4313,10 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
     _pageController = PageController(initialPage: _clampPage(widget.initialPage));
     _pageTurnsSub = widget.pageTurns?.listen((step) {
       if (!_pageController.hasClients) return;
-      _pageController.jumpToPage(_clampPage((_pageController.page?.round() ?? 0) + step));
+      final page = (_pageController.page?.round() ?? 0) + step;
+      // A book of one page has no page to turn to.
+      if (page >= widget.metadata.chapterCount) widget.onEndReached?.call();
+      _pageController.jumpToPage(_clampPage(page));
     });
   }
 
@@ -4245,7 +4351,10 @@ class _FixedLayoutBodyState extends State<_FixedLayoutBody> {
       ),
       child: PageView.builder(
         controller: _pageController,
-        onPageChanged: widget.onPageChanged,
+        onPageChanged: (page) {
+          widget.onPageChanged?.call(page);
+          if (page == widget.metadata.chapterCount - 1) widget.onEndReached?.call();
+        },
         itemCount: widget.metadata.chapterCount,
         itemBuilder: (_, index) {
           final chapter = widget.loadedChapters[index];
@@ -4403,12 +4512,18 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
   late (int, int) _place = (widget.initialChapterIndex, widget.initialParagraphIndex);
   bool _playing = false;
   Timer? _timer;
+  late final AppLifecycleListener _lifecycle;
 
   bool get _isReady => _words.isNotEmpty && widget.loadedChapters.containsKey(_place.$1);
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onHide: () {
+        if (_playing) _togglePlay();
+      },
+    );
     _buildWords();
     _wordIndex = _firstWordAt(_place);
   }
@@ -4494,6 +4609,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _timer?.cancel();
     super.dispose();
   }

@@ -124,6 +124,10 @@ class NormalizedBookMetadata {
   final Map<String, dynamic>? metadata;
   final Map<String, Uint8List> fonts;
 
+  /// Every chapter is one page of the publisher's own design.
+  bool get isFixedLayout =>
+      metadata?['isFixedLayout'] == true || metadata?['rendition:layout'] == 'pre-paginated';
+
   const NormalizedBookMetadata({
     required this.id,
     required this.title,
