@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/library/data/book_repository_impl.dart';
@@ -165,6 +166,20 @@ void main() {
   });
 
   group('Library multi-select', () {
+    testWidgets('a book is pinned and unpinned by its right-click menu', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(_buildTestWidget(_testBooks()));
+      await tester.pumpAndSettle();
+
+      for (final (item, isPinned) in [('Закрепить', true), ('Открепить', false)]) {
+        await tester.tap(find.byType(BookCard).first, buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(item));
+        await tester.pumpAndSettle();
+        expect(find.text('Закреплённые'), isPinned ? findsOneWidget : findsNothing);
+      }
+    });
+
     testWidgets('long-press enters selection mode', (tester) async {
       final books = _testBooks();
       await tester.pumpWidget(_buildTestWidget(books));

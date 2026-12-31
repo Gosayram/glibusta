@@ -36,6 +36,8 @@ class BookCard extends StatefulWidget {
   final VoidCallback? onEditMetadata;
   final VoidCallback? onAddToCollection;
 
+  final bool isPinned;
+  final VoidCallback? onTogglePin;
   const BookCard({
     super.key,
     this.useHero = true,
@@ -48,6 +50,8 @@ class BookCard extends StatefulWidget {
     this.onEditMetadata,
     this.onAddToCollection,
   });
+    this.isPinned = false,
+    this.onTogglePin,
 
   @override
   State<BookCard> createState() => _BookCardState();
@@ -297,6 +301,16 @@ class _BookCardState extends State<BookCard> {
           title: const Text('Статус'),
           dense: true,
           contentPadding: EdgeInsets.zero,
+        ),
+      if (widget.onTogglePin != null)
+        PopupMenuItem<VoidCallback>(
+          value: widget.onTogglePin,
+          child: ListTile(
+            leading: Icon(widget.isPinned ? Icons.push_pin : Icons.push_pin_outlined),
+            title: Text(widget.isPinned ? 'Открепить' : 'Закрепить'),
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+          ),
         ),
       ),
       if (widget.onEditMetadata != null)

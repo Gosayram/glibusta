@@ -1622,6 +1622,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             onEditMetadata: () => _showEditMetadata(context, ref, book),
             onAddToCollection: () => _showCollectionPicker(context, ref, book),
           ),
+            isPinned: ref.watch(pinnedBooksProvider).value?.contains(book.id) ?? false,
+            onTogglePin: () => unawaited(ref.read(pinnedBooksProvider.notifier).toggle(book.id)),
         );
       },
     );
