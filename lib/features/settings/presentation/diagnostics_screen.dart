@@ -21,7 +21,6 @@ import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/storage/storage_info_model.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
-import '../../reader/data/parsers/format_detector.dart';
 
 class DiagnosticsScreen extends ConsumerStatefulWidget {
   const DiagnosticsScreen({super.key});
@@ -395,9 +394,9 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
     try {
       final allBooks = await (db.select(db.savedBooks)).get();
       totalBooks = allBooks.length;
-      final allDownloads = await (db.select(db.downloads)).get();
-      fb2Count = allDownloads.where((d) => formatFromDbString(d.format) == BookFormat.fb2).length;
-      epubCount = allDownloads.where((d) => formatFromDbString(d.format) == BookFormat.epub).length;
+      bool has(SavedBook book, String format) => book.filePath.toLowerCase().endsWith('.$format');
+      fb2Count = allBooks.where((b) => has(b, 'fb2')).length;
+      epubCount = allBooks.where((b) => has(b, 'epub')).length;
     } on Object catch (_) {
       dbOk = false;
     }
@@ -581,9 +580,10 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/glibusta-logs-$dateFile.txt');
       await file.writeAsString(report);
-      await SharePlus.instance.share(
+      final result = await SharePlus.instance.share(
         ShareParams(files: [XFile(file.path)], subject: 'Glibusta Logs $dateStr'),
       );
+      if (result.status != ShareResultStatus.success) return;
     } on Object catch (_) {
       await Clipboard.setData(ClipboardData(text: report));
       if (!context.mounted) return;
