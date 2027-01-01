@@ -65,7 +65,8 @@ Future<List<Book>> popularBooks(Ref ref) async {
     final rawBase = apiClient.dio.options.baseUrl;
     final base = rawBase.endsWith('/') ? rawBase.substring(0, rawBase.length - 1) : rawBase;
     final books = [for (final item in result.books) item.toBook(sourceUrl: '$base/b/${item.id}')];
-    _booksCache[site] = CacheEntry(books);
+    // An empty list kept here would make "try again" useless.
+    if (books.isNotEmpty) _booksCache[site] = CacheEntry(books);
     return books;
   } on Object catch (e) {
     AppLogger().warning('Popular books query failed: $e', name: 'Catalog', error: e);
@@ -229,10 +230,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Источник не отвечает', style: theme.textTheme.titleMedium),
+            Text('Список сейчас недоступен', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              'Проверьте интернет или укажите другое зеркало в настройках.',
+              'Проверьте интернет, попробуйте позже или укажите другое зеркало.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
