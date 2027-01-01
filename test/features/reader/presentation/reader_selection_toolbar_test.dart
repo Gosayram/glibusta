@@ -1,8 +1,11 @@
 import 'dart:ui' show SemanticsAction;
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/services/tts_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_selection_toolbar.dart';
 import 'package:material_ui/material_ui.dart';
@@ -458,5 +461,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(speech.isPaused, isFalse);
     expect(find.byType(IconButton), findsNothing);
+  });
+
+  testWidgets('a note starts empty and keeps the words it is about', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [databaseProvider.overrideWithValue(db)],
+        child: MaterialApp(
+          navigatorObservers: [FlutterSmartDialog.observer],
+          builder: FlutterSmartDialog.init(),
+          home: Scaffold(
+            body: ReaderSelectionToolbar(
+              bookId: 'book-1',
+              chapterIndex: 0,
+              paragraphIndex: 0,
+              selectedText: 'Selected text',
+              onDismiss: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Заметка'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+    await tester.enterText(find.byType(TextField), 'My thought');
+    await tester.tap(find.text('Сохранить'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    final note = await tester.runAsync(() => db.select(db.notes).getSingle());
+    expect(note!.content, '«Selected text»\n\nMy thought');
+    // The toast goes away by its own timer.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }

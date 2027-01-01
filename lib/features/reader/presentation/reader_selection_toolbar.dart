@@ -456,7 +456,8 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
   }
 
   Future<void> _addNote(BuildContext context) async {
-    final textController = TextEditingController(text: _selectedText);
+    final quoted = _selectedText?.trim() ?? '';
+    final textController = TextEditingController();
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -508,7 +509,12 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
       ),
     );
 
-    if (result != null && result.trim().isNotEmpty && context.mounted) {
+    // A note has one text, so what it is about goes on top of it.
+    final content = [
+      if (quoted.isNotEmpty) '«$quoted»',
+      if (result != null && result.trim().isNotEmpty) result.trim(),
+    ].join('\n\n');
+    if (result != null && content.isNotEmpty && context.mounted) {
       final db = ref.read(databaseProvider);
       try {
         await db
@@ -519,7 +525,7 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                 bookId: widget.bookId,
                 chapterIndex: widget.chapterIndex,
                 paragraphIndex: widget.paragraphIndex,
-                content: result,
+                content: content,
               ),
             );
         if (context.mounted) {
