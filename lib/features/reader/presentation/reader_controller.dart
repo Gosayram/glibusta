@@ -1309,20 +1309,25 @@ final class ReaderController {
       return;
     }
 
+    // The text that scrolls is moved by the finger: a tap would lose the line.
+    if (!settings.tapTurnsPages || effectiveMode == ReaderMode.continuous) {
+      toggleUi();
+      return;
+    }
+
     final width = size.width;
     final x = details.globalPosition.dx;
     final zoneWidth = (width * settings.tapZoneWidth).clamp(
       48.0,
       double.infinity,
     ); // MD-24.3: 48dp min
-    const snapMargin = 20.0; // ponytail: magnetic edge snapping
 
     final leftAction = isRtl ? scrollToNext : scrollToPrevious;
     final rightAction = isRtl ? scrollToPrevious : scrollToNext;
 
-    if (x < zoneWidth + snapMargin) {
+    if (x < zoneWidth) {
       leftAction();
-    } else if (x > width - zoneWidth - snapMargin) {
+    } else if (x > width - zoneWidth) {
       rightAction();
     } else {
       toggleUi();

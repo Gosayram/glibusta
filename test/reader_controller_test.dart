@@ -445,30 +445,47 @@ void main() {
       expect(ctrl.isBookmarkHere(mark), isTrue);
     });
 
-    testWidgets('a tap at the edge of a wide window turns the page', (tester) async {
-      final ctrl = await createController(
-        tester,
-        'long-book',
-        bookOpenService: _LongBookOpenService(db),
-      );
-      final turns = <int>[];
-      ctrl.pageTurns.listen(turns.add);
-      await tester.runAsync(() async {
-        await ctrl.loadBook();
-        // The text column is narrower than the window.
-        ctrl.handleTap(
-          TapUpDetails(
-            kind: PointerDeviceKind.touch,
-            globalPosition: const Offset(1190, 400),
-            localPosition: const Offset(810, 400),
-          ),
-          const Size(1200, 800),
+    for (final (name, settings, expected) in [
+      ('a tap at the edge shows the panels', const ReaderSettings(), <int>[]),
+      // The text column is narrower than the window.
+      (
+        'a tap at the edge of a wide window turns the page when it is switched on',
+        const ReaderSettings(tapTurnsPages: true),
+        [1],
+      ),
+      (
+        'a tap never moves the text that scrolls',
+        const ReaderSettings(tapTurnsPages: true, mode: ReaderMode.continuous),
+        <int>[],
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        final ctrl = await createController(
+          tester,
+          'long-book',
+          bookOpenService: _LongBookOpenService(db),
+          settings: settings,
         );
-        ctrl.dispose();
-        await Future<void>.delayed(const Duration(milliseconds: 100));
+        final turns = <int>[];
+        ctrl.pageTurns.listen(turns.add);
+        await tester.runAsync(() async {
+          await ctrl.loadBook();
+          final panels = ctrl.state.uiVisible;
+          ctrl.handleTap(
+            TapUpDetails(
+              kind: PointerDeviceKind.touch,
+              globalPosition: const Offset(1190, 400),
+              localPosition: const Offset(810, 400),
+            ),
+            const Size(1200, 800),
+          );
+          expect(ctrl.state.uiVisible, expected.isEmpty ? !panels : panels);
+          ctrl.dispose();
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        });
+        expect(turns, expected);
       });
-      expect(turns, [1]);
-    });
+    }
 
     testWidgets('focus mode opens with reader chrome hidden', (tester) async {
       final ctrl = await createController(

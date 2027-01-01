@@ -943,9 +943,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final controller = ProviderScope.containerOf(
-        tester.element(find.byType(ReaderScreen)),
-      ).read(readerControllerProvider('book-1'));
+      final container = ProviderScope.containerOf(tester.element(find.byType(ReaderScreen)));
+      // The screen reads the stored settings when it opens.
+      container.read(readerSettingsProvider.notifier).updateTapTurnsPages(true);
+      final controller = container.read(readerControllerProvider('book-1'));
       expect(tester.getRect(find.byType(ReaderContentBody)).right, lessThan(1190));
       expect(controller.state.currentPosition.paragraphIndex, 0);
 
@@ -967,9 +968,16 @@ void main() {
       await tester.flingFrom(const Offset(20, 400), const Offset(200, 0), 1000);
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(controller.state.currentPosition.paragraphIndex, 0);
-      await tester.flingFrom(const Offset(1180, 400), const Offset(-200, 0), 1000);
+      await tester.flingFrom(const Offset(1170, 400), const Offset(-200, 0), 1000);
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(controller.state.currentPosition.paragraphIndex, next);
+
+      // From the very edge it opens the contents and leaves the page.
+      final place = controller.state.currentPosition.paragraphIndex;
+      await tester.flingFrom(const Offset(1190, 400), const Offset(-200, 0), 1000);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('Закладки'), findsOneWidget);
+      expect(controller.state.currentPosition.paragraphIndex, place);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();

@@ -529,8 +529,14 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
     required bool isEink,
   }) {
     return _page([
-      _section(
-        'Листание касанием',
+      _buildToggleRow(
+        'Касание слева и справа листает',
+        Icons.touch_app_outlined,
+        settings.tapTurnsPages,
+        notifier.updateTapTurnsPages,
+        isEink: isEink,
+      ),
+      if (settings.tapTurnsPages)
         _buildSliderRow(
           'Ширина боковой зоны',
           settings.tapZoneWidth,
@@ -538,7 +544,6 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
           0.5,
           notifier.updateTapZoneWidth,
         ),
-      ),
       _section('Двойной тап', _buildDoubleTapActionRow(settings, notifier)),
       _section('Долгое нажатие', _buildLongPressActionRow(settings, notifier)),
       _buildToggleRow(

@@ -190,6 +190,25 @@ void main() {
         expect(loaded.customNightHour, 22);
       });
 
+      test('settings of an older version get the new gestures', () async {
+        SharedPreferences.setMockInitialValues({
+          'reader_settings':
+              '{"verticalSwipeBrightness":true,"doubleTapAction":"toggleUI",'
+              '"tapZoneWidth":0.33,"fontSize":24}',
+        });
+        expect(await ReaderSettingsPersistence.load(), const ReaderSettings(fontSize: 24));
+
+        // What the reader chose after that stays.
+        const chosen = ReaderSettings(
+          verticalSwipeBrightness: true,
+          doubleTapAction: DoubleTapAction.toggleUI,
+          tapTurnsPages: true,
+          tapZoneWidth: 0.33,
+        );
+        await ReaderSettingsPersistence.save(chosen);
+        expect(await ReaderSettingsPersistence.load(), chosen);
+      });
+
       test('round-trips every reader setting', () async {
         const settings = ReaderSettings(
           marginTop: 1,

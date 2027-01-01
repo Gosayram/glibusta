@@ -409,6 +409,10 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     state = state.copyWith(restoreLastPosition: restore);
   }
 
+  void updateTapTurnsPages(bool enabled) {
+    state = state.copyWith(tapTurnsPages: enabled);
+  }
+
   void updateTapZoneWidth(double width) {
     state = state.copyWith(tapZoneWidth: width.clamp(0.1, 0.5));
   }

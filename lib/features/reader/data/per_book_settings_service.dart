@@ -228,6 +228,7 @@ ReaderSettings mergeReaderSettings(ReaderSettings global, Map<String, dynamic> o
       HorizontalGestureScroll.values,
       global.horizontalGestureScroll,
     ),
+    tapTurnsPages: _boolOverride(overrides, 'tapTurnsPages', global.tapTurnsPages),
     tapZoneWidth: _doubleOverride(overrides, 'tapZoneWidth', global.tapZoneWidth),
     fullScreenMode: _enumOverride(
       overrides,

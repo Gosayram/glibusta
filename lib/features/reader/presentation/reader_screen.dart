@@ -324,7 +324,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   // Horizontal swipe for page turns
   double _dragStartX = 0;
   bool _isHorizontalDrag = false;
-  bool _edgeSwipeActive = false;
 
   /// The pages follow the finger by themselves; this is a swipe on the margins
   /// of a wide screen.
@@ -337,8 +336,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _handleHorizontalDragStart(DragStartDetails details) {
     _dragStartX = details.globalPosition.dx;
     _isHorizontalDrag = false;
-    const edgeZone = 30.0;
-    _edgeSwipeActive = details.globalPosition.dx < edgeZone;
   }
 
   void _handleHorizontalDragUpdate(DragUpdateDetails details) {
@@ -349,27 +346,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _handleHorizontalDragEnd(DragEndDetails details) {
-    if (!_isHorizontalDrag) return;
+    // The text that scrolls goes up and down only.
+    if (!_isHorizontalDrag || _ctrl.effectiveMode == ReaderMode.continuous) return;
     final settings = ref.read(readerSettingsProvider);
     final screenWidth = MediaQuery.sizeOf(context).width;
 
-    const edgeZone = 30.0;
     final deltaX = details.globalPosition.dx - _dragStartX;
-
-    // MD-21.1: right-edge swipe → add bookmark
-    if (_dragStartX > screenWidth - edgeZone && deltaX < -40) {
-      unawaited(HapticFeedback.mediumImpact());
-      _ctrl.addBookmark();
-      return;
-    }
-
-    // MD-17.1: left-edge swipe → back navigation
-    if (_edgeSwipeActive && deltaX > 80) {
-      unawaited(HapticFeedback.mediumImpact());
-      if (_ctrl.popLinkPosition()) return;
-      if (context.mounted) _exitReader();
-      return;
-    }
 
     final sensitivity = switch (settings.horizontalGestureScroll) {
       HorizontalGestureScroll.half => 0.5,
@@ -380,7 +362,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final velocity = details.primaryVelocity ?? 0;
 
     if (deltaX.abs() > threshold || velocity.abs() > 500) {
-      if (_edgeSwipeActive && deltaX > 0) return;
       final isForward = deltaX < 0 || velocity < 0;
       final isInverted = settings.horizontalGesture == HorizontalGesture.inverse;
       if (isForward != isInverted) {
@@ -972,6 +953,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
           child: content,
         ),
+        // A swipe from the right edge opens the contents; taps go through to the page.
+        if (readerState.metadata != null)
+          Positioned(
+            key: const ValueKey('reader-contents-edge'),
+            top: 0,
+            right: 0,
+            bottom: 0,
+            width: 20,
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onHorizontalDragEnd: (details) {
+                if (_canInteract && details.localPosition.dx < -20) _showToc(readerState);
+              },
+            ),
+          ),
         _buildEdgeFadeOverlay(settings),
         _buildVerticalGestureFeedback(settings),
         if (_shouldShowProgressBar(settings, readerState))
@@ -1474,7 +1471,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           onVerticalDragUpdate: _canInteract && settings.verticalSwipeBrightness
               ? _handleVerticalDragUpdate
               : null,
-          onVerticalDragEnd: _canInteract ? _handleVerticalDragEnd : null,
+          onVerticalDragEnd: _canInteract && settings.verticalSwipeBrightness
+              ? _handleVerticalDragEnd
+              : null,
           onDoubleTap: _canInteract && settings.doubleTapAction != DoubleTapAction.disabled
               ? _ctrl.handleDoubleTap
               : null,

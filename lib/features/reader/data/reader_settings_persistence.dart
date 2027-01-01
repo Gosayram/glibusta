@@ -22,6 +22,13 @@ class ReaderSettingsPersistence {
     if (json == null) return const ReaderSettings();
     try {
       final map = jsonDecode(json) as Map<String, dynamic>;
+      // Settings from before pages were turned by swipes only: every value was
+      // saved, so the old defaults would stay for good.
+      if (!map.containsKey('tapTurnsPages')) {
+        map.remove('verticalSwipeBrightness');
+        if (map['doubleTapAction'] == DoubleTapAction.toggleUI.name) map.remove('doubleTapAction');
+        if (map['tapZoneWidth'] == 0.33) map.remove('tapZoneWidth');
+      }
       return ReaderSettings(
         theme: ReaderTheme.values.firstWhere(
           (e) => e.name == map['theme'],
@@ -105,13 +112,13 @@ class ReaderSettingsPersistence {
           orElse: () => ReaderTextDirection.auto,
         ),
         readerWidth: (_num(map['readerWidth']))?.toDouble() ?? 820.0,
-        verticalSwipeBrightness: map['verticalSwipeBrightness'] as bool? ?? true,
+        verticalSwipeBrightness: map['verticalSwipeBrightness'] as bool? ?? false,
         pageTurnHaptic: map['pageTurnHaptic'] as bool? ?? false,
         twoFingerChapterNavigation: map['twoFingerChapterNavigation'] as bool? ?? false,
         volumeButtonsEnabled: map['volumeButtonsEnabled'] as bool? ?? false,
         doubleTapAction: DoubleTapAction.values.firstWhere(
           (e) => e.name == map['doubleTapAction'],
-          orElse: () => DoubleTapAction.toggleUI,
+          orElse: () => DoubleTapAction.disabled,
         ),
         longPressAction: LongPressAction.values.firstWhere(
           (e) => e.name == map['longPressAction'],
@@ -158,7 +165,8 @@ class ReaderSettingsPersistence {
           (e) => e.name == map['horizontalGestureScroll'],
           orElse: () => HorizontalGestureScroll.half,
         ),
-        tapZoneWidth: (_num(map['tapZoneWidth']))?.toDouble() ?? 0.33,
+        tapTurnsPages: map['tapTurnsPages'] as bool? ?? false,
+        tapZoneWidth: (_num(map['tapZoneWidth']))?.toDouble() ?? 0.3,
         fullScreenMode: FullScreenMode.values.firstWhere(
           (e) => e.name == map['fullScreenMode'],
           orElse: () => FullScreenMode.immersive,
@@ -298,6 +306,7 @@ class ReaderSettingsPersistence {
     'restoreLastPosition': settings.restoreLastPosition,
     'horizontalGesture': settings.horizontalGesture.name,
     'horizontalGestureScroll': settings.horizontalGestureScroll.name,
+    'tapTurnsPages': settings.tapTurnsPages,
     'tapZoneWidth': settings.tapZoneWidth,
     'fullScreenMode': settings.fullScreenMode.name,
     'customCss': settings.customCss,
