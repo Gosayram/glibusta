@@ -176,9 +176,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ? baseUrl.substring(0, baseUrl.length - 1)
                           : baseUrl;
                       final uri = Uri.parse('$base/user/register');
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      // Not canLaunchUrl: Android 11 and newer hide the browsers from it.
+                      var opened = false;
+                      try {
+                        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                      } on Object {
+                        // The message below says it.
                       }
+                      if (!opened) unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
                     },
                     child: const WholeWordsText('Нет аккаунта? Зарегистрироваться'),
                   ),
