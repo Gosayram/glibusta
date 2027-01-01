@@ -147,7 +147,7 @@ class DownloadTile extends ConsumerWidget {
           )
         else
           IconButton(
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Icons.playlist_remove),
             tooltip: 'Убрать из списка',
             onPressed: () => queue.remove(task.id),
           ),
