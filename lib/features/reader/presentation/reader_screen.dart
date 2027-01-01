@@ -1041,14 +1041,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                             : null,
                         onBookmark: () => _ctrl.toggleBookmark(),
                         onBookInfo: () => _showBookStats(context, readerState),
-                        onKaraoke: () {
-                          final chapter =
-                              readerState.loadedChapters[readerState.currentPosition.chapterIndex];
-                          if (chapter?.smilEntries != null && chapter!.smilEntries!.isNotEmpty) {
-                            unawaited(_startKaraoke(context, readerState, chapter));
-                          } else {
-                            _showKaraokeUnavailable(context);
-                          }
+                        // Only a chapter that has timings of its speech offers the button.
+                        onKaraoke: switch (readerState.loadedChapters[readerState
+                            .currentPosition
+                            .chapterIndex]) {
+                          final chapter? when chapter.smilEntries?.isNotEmpty ?? false =>
+                            () => unawaited(_startKaraoke(context, readerState, chapter)),
+                          _ => null,
                         },
                         onFontIncrease: () {
                           final newSize = (settings.fontSize + 1.0).clamp(
