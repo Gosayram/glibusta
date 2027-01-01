@@ -17,10 +17,10 @@ enum InfoSlotMode {
 class ReadingInfoModel {
   const ReadingInfoModel({
     this.headerLeft = InfoSlotMode.none,
-    this.headerCenter = InfoSlotMode.chapterTitle,
-    this.headerRight = InfoSlotMode.time,
+    this.headerCenter = InfoSlotMode.none,
+    this.headerRight = InfoSlotMode.none,
     this.footerLeft = InfoSlotMode.bookProgress,
-    this.footerCenter = InfoSlotMode.none,
+    this.footerCenter = InfoSlotMode.time,
     this.footerRight = InfoSlotMode.chapterProgress,
     this.fontSize = 12.0,
     this.margin = 20.0, // The side margin of the text.
@@ -71,10 +71,10 @@ class ReadingInfoModel {
   factory ReadingInfoModel.fromJson(Map<String, dynamic> json) {
     return ReadingInfoModel(
       headerLeft: _safeSlot(json, 'headerLeft', 0),
-      headerCenter: _safeSlot(json, 'headerCenter', 1),
-      headerRight: _safeSlot(json, 'headerRight', 5),
+      headerCenter: _safeSlot(json, 'headerCenter', 0),
+      headerRight: _safeSlot(json, 'headerRight', 0),
       footerLeft: _safeSlot(json, 'footerLeft', 3),
-      footerCenter: _safeSlot(json, 'footerCenter', 0),
+      footerCenter: _safeSlot(json, 'footerCenter', 5),
       footerRight: _safeSlot(json, 'footerRight', 2),
       fontSize: (json['fontSize'] as num?)?.toDouble() ?? 12.0,
       margin: (json['margin'] as num?)?.toDouble() ?? 20.0,

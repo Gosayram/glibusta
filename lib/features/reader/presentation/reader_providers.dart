@@ -187,26 +187,27 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   /// untouched so this is safe to use as a quick recovery from an unsuitable
   /// font or spacing configuration.
   void resetTypography() {
+    const defaults = ReaderSettings();
     state = state.copyWith(
-      fontSize: 18,
-      noteFontSize: null,
-      lineHeight: 1.6,
-      margin: 20,
-      marginTop: 20,
-      marginBottom: 20,
-      marginLeft: 20,
-      marginRight: 20,
-      separateMargins: false,
-      font: ReaderFont.literata,
-      paragraphSpacing: 20,
-      letterSpacing: 0,
-      wordSpacing: 0,
-      fontWeightDelta: 0,
-      textAlign: ReaderTextAlign.left,
-      paragraphFirstLineIndent: 16,
-      paragraphIndentMode: ParagraphIndentMode.firstLine,
-      oldStyleFigures: false,
-      smallCaps: false,
+      fontSize: defaults.fontSize,
+      noteFontSize: defaults.noteFontSize,
+      lineHeight: defaults.lineHeight,
+      margin: defaults.margin,
+      marginTop: defaults.marginTop,
+      marginBottom: defaults.marginBottom,
+      marginLeft: defaults.marginLeft,
+      marginRight: defaults.marginRight,
+      separateMargins: defaults.separateMargins,
+      font: defaults.font,
+      paragraphSpacing: defaults.paragraphSpacing,
+      letterSpacing: defaults.letterSpacing,
+      wordSpacing: defaults.wordSpacing,
+      fontWeightDelta: defaults.fontWeightDelta,
+      textAlign: defaults.textAlign,
+      paragraphFirstLineIndent: defaults.paragraphFirstLineIndent,
+      paragraphIndentMode: defaults.paragraphIndentMode,
+      oldStyleFigures: defaults.oldStyleFigures,
+      smallCaps: defaults.smallCaps,
     );
   }
 

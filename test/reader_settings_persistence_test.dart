@@ -16,11 +16,11 @@ void main() {
         final settings = await ReaderSettingsPersistence.load();
         expect(settings.theme, ReaderTheme.system);
         expect(settings.mode, ReaderMode.paginated);
-        expect(settings.fontSize, 18.0);
-        expect(settings.lineHeight, 1.6);
+        expect(settings.fontSize, 16.0);
+        expect(settings.lineHeight, 1.5);
         expect(settings.margin, 20.0);
         expect(settings.font, ReaderFont.literata);
-        expect(settings.paragraphSpacing, 20.0);
+        expect(settings.paragraphSpacing, 0.0);
         expect(settings.letterSpacing, 0.0);
         expect(settings.textAlign, ReaderTextAlign.left);
         expect(settings.autoThemeMode, AutoThemeMode.off);
@@ -48,7 +48,7 @@ void main() {
         expect(loaded.lineHeight, 1.7);
         expect(loaded.margin, 24.0);
         expect(loaded.font, ReaderFont.literata);
-        expect(loaded.paragraphSpacing, 20.0);
+        expect(loaded.paragraphSpacing, 0.0);
         expect(loaded.letterSpacing, 0.5);
         expect(loaded.textAlign, ReaderTextAlign.left);
         expect(loaded.autoThemeMode, AutoThemeMode.sunset);
@@ -77,7 +77,7 @@ void main() {
 
         final settings = await ReaderSettingsPersistence.load();
         expect(settings.theme, ReaderTheme.system);
-        expect(settings.fontSize, 18.0);
+        expect(settings.fontSize, 16.0);
       });
 
       test('returns defaults for missing fields in saved data', () async {
@@ -89,8 +89,8 @@ void main() {
 
         final settings = await ReaderSettingsPersistence.load();
         expect(settings.theme, ReaderTheme.paper);
-        expect(settings.fontSize, 18.0); // default
-        expect(settings.lineHeight, 1.6); // default
+        expect(settings.fontSize, 16.0); // default
+        expect(settings.lineHeight, 1.5); // default
         expect(settings.scrollbarIndicator, isTrue); // default
       });
 
@@ -161,7 +161,7 @@ void main() {
         const settings = ReaderSettings(
           theme: ReaderTheme.sepia,
           twoPageEnabled: true,
-          fontSize: 16.0,
+          fontSize: 15.0,
           lineHeight: 1.3,
           margin: 8.0,
           paragraphSpacing: 4.0,
@@ -178,7 +178,7 @@ void main() {
         expect(loaded.theme, ReaderTheme.sepia);
         expect(loaded.mode, ReaderMode.paginated);
         expect(loaded.twoPageEnabled, isTrue);
-        expect(loaded.fontSize, 16.0);
+        expect(loaded.fontSize, 15.0);
         expect(loaded.lineHeight, 1.3);
         expect(loaded.margin, 8.0);
         expect(loaded.font, ReaderFont.literata);
@@ -204,6 +204,36 @@ void main() {
           doubleTapAction: DoubleTapAction.toggleUI,
           tapTurnsPages: true,
           tapZoneWidth: 0.33,
+        );
+        await ReaderSettingsPersistence.save(chosen);
+        expect(await ReaderSettingsPersistence.load(), chosen);
+      });
+
+      test('the old look becomes closer, a chosen one stays', () async {
+        Future<ReaderSettings> load(Map<String, Object> saved) async {
+          SharedPreferences.setMockInitialValues({'reader_settings': jsonEncode(saved)});
+          return ReaderSettingsPersistence.load();
+        }
+
+        const old = {
+          'fontSize': 18.0,
+          'lineHeight': 1.6,
+          'paragraphSpacing': 20.0,
+          'paragraphFirstLineIndent': 16.0,
+          'paragraphIndentMode': 'firstLine',
+        };
+        expect(await load(old), const ReaderSettings());
+        expect(await load({...old, 'fontSize': 24.0}), const ReaderSettings(fontSize: 24));
+
+        // Paragraphs without an indent would run together without the gap.
+        final plain = await load({...old, 'paragraphFirstLineIndent': 0.0});
+        expect((plain.fontSize, plain.paragraphSpacing), (18, 20));
+
+        const chosen = ReaderSettings(
+          fontSize: 18,
+          lineHeight: 1.6,
+          paragraphSpacing: 20,
+          paragraphFirstLineIndent: 16,
         );
         await ReaderSettingsPersistence.save(chosen);
         expect(await ReaderSettingsPersistence.load(), chosen);

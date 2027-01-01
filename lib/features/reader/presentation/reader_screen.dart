@@ -944,7 +944,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           padding: isFocusMode
               ? EdgeInsets.zero
               : EdgeInsets.only(
-                  top: max(32, insets.top + (hasHeader ? _infoBarHeight(context) : 0)),
+                  top: hasHeader ? max(32, insets.top + _infoBarHeight(context)) : insets.top + 8,
                   bottom:
                       insets.bottom +
                       (_hasInfoBar(settings, _ReadingInfoPosition.footer)
@@ -1243,40 +1243,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               icon: Icons.chevron_right,
               label: 'Следующая страница',
               onTap: _goToNextPage,
-            ),
-          ),
-        // MD-6.1/15.1: sticky header — breadcrumb "Book / Chapter" persists while bars hidden
-        if (!isFocusMode && !hasHeader && !readerState.uiVisible && readerState.metadata != null)
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 4,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                // MD-15.2: tap breadcrumb → open TOC
-                onTap: () => _showToc(readerState),
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: _pageColors(settings).scaffold,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    // MD-15.1: breadcrumb path "Book › Chapter"
-                    '${readerState.metadata!.title}  ›  ${readerState.chapterTitle(readerState.currentPosition.chapterIndex)}',
-                    style: TextStyle(
-                      color: _pageColors(settings).text.withValues(alpha: 0.85),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
             ),
           ),
         if (readerState.isSearchOpen && readerState.metadata != null)

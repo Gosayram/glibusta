@@ -9,11 +9,11 @@ void main() {
       const config = ReadingInfoModel.defaults;
 
       expect(config.headerLeft, InfoSlotMode.none);
-      expect(config.headerCenter, InfoSlotMode.chapterTitle);
-      expect(config.headerRight, InfoSlotMode.time);
+      expect(config.headerCenter, InfoSlotMode.none);
+      expect(config.headerRight, InfoSlotMode.none);
 
       expect(config.footerLeft, InfoSlotMode.bookProgress);
-      expect(config.footerCenter, InfoSlotMode.none);
+      expect(config.footerCenter, InfoSlotMode.time);
       expect(config.footerRight, InfoSlotMode.chapterProgress);
     });
 
@@ -54,7 +54,7 @@ void main() {
     test('serialisation preserves independent header/footer values', () {
       const config = ReadingInfoModel(
         headerLeft: InfoSlotMode.battery,
-        headerCenter: InfoSlotMode.none,
+        headerCenter: InfoSlotMode.streak,
         headerRight: InfoSlotMode.remainingBook,
         footerLeft: InfoSlotMode.time,
         footerCenter: InfoSlotMode.chapterTitle,

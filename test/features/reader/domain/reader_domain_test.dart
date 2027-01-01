@@ -115,13 +115,27 @@ void main() {
       const settings = ReaderSettings();
       expect(settings.theme, ReaderTheme.system);
       expect(settings.mode, ReaderMode.paginated);
-      expect(settings.fontSize, 18.0);
-      expect(settings.lineHeight, 1.6);
+      expect(settings.fontSize, 16.0);
+      expect(settings.lineHeight, 1.5);
       expect(settings.margin, 20.0);
       expect(settings.font, ReaderFont.literata);
       expect(settings.autoThemeMode, AutoThemeMode.off);
       expect(settings.keepScreenAwake, isTrue);
       expect(settings.restoreLastPosition, isTrue);
+    });
+
+    test('headings keep their space when paragraphs have no gap', () {
+      const close = ReaderSettings();
+      expect(close.paragraphGap, 0);
+      expect(close.blockSpacing, close.fontSize);
+      expect(
+        close.copyWith(paragraphIndentMode: ParagraphIndentMode.emptyLine).paragraphGap,
+        greaterThan(0),
+      );
+      expect(
+        close.copyWith(paragraphIndentMode: ParagraphIndentMode.asInBook).paragraphGap,
+        greaterThan(0),
+      );
     });
 
     test('copyWith works', () {
@@ -132,7 +146,7 @@ void main() {
       );
       expect(updated.fontSize, 24.0);
       expect(updated.theme, ReaderTheme.dark);
-      expect(updated.lineHeight, 1.6);
+      expect(updated.lineHeight, 1.5);
     });
   });
 

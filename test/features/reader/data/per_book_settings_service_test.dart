@@ -150,7 +150,7 @@ void main() {
       {
         'theme': 'sepia',
         'fontSize': 21,
-        'lineHeight': 1.6,
+        'lineHeight': 1.5,
         'margin': 20.0,
         'marginTop': 20.0,
         'marginBottom': 20.0,
@@ -158,12 +158,12 @@ void main() {
         'marginRight': 20.0,
         'separateMargins': false,
         'font': 'mono',
-        'paragraphSpacing': 20.0,
+        'paragraphSpacing': 0.0,
         'letterSpacing': 0.0,
         'wordSpacing': 0.0,
         'fontWeightDelta': 0.0,
         'textAlign': 'left',
-        'paragraphFirstLineIndent': 16.0,
+        'paragraphFirstLineIndent': 24.0,
         'paragraphIndentMode': 'emptyLine',
       },
     );

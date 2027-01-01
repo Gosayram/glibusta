@@ -165,7 +165,9 @@ EdgeInsets _effectiveMargin(ReaderSettings s, ReaderMode mode, {double screenWid
       right: _resolveMargin(s.marginRight, pct, screenWidth),
     );
   }
-  return EdgeInsets.all(_resolveMargin(s.margin, pct, screenWidth));
+  // Lines need air at the sides; above and below there is the edge of the screen.
+  final margin = _resolveMargin(s.margin, pct, screenWidth);
+  return EdgeInsets.symmetric(horizontal: margin, vertical: margin * 0.4);
 }
 
 class ReaderCtx {
@@ -478,9 +480,9 @@ Widget _buildReaderBlock(
     case BlockType.heading:
       final level = block.headingLevel ?? 2;
       final scale = _headingScale(level);
-      final spacing = _headingSpacing(s.paragraphSpacing, level);
+      final spacing = _headingSpacing(s.blockSpacing, level);
       return Padding(
-        padding: EdgeInsets.only(top: spacing, bottom: s.paragraphSpacing),
+        padding: EdgeInsets.only(top: spacing, bottom: s.blockSpacing),
         child: Semantics(
           header: true,
           child: LayoutBuilder(
@@ -507,7 +509,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.subtitle:
       return Padding(
-        padding: EdgeInsets.only(top: s.paragraphSpacing * 2, bottom: s.paragraphSpacing),
+        padding: EdgeInsets.only(top: s.blockSpacing * 2, bottom: s.blockSpacing),
         child: text(
           style.copyWith(fontStyle: FontStyle.italic, fontSize: s.fontSize * 1.1),
           block.textAlign ?? TextAlign.center,
@@ -515,7 +517,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.epigraph:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 2),
+        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 2),
         padding: EdgeInsets.symmetric(horizontal: s.margin * 0.5, vertical: 12),
         child: text(
           style.copyWith(fontStyle: FontStyle.italic, fontSize: s.fontSize * 0.95),
@@ -525,7 +527,7 @@ Widget _buildReaderBlock(
     // HG-16.3: poems preserve line structure; a line longer than the screen wraps
     case BlockType.poem:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 2),
+        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 2),
         padding: EdgeInsetsDirectional.only(start: s.margin * 0.6, end: s.margin * 0.4),
         child: text(
           style.copyWith(fontStyle: FontStyle.italic),
@@ -535,7 +537,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.cite:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 1.5),
+        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 1.5),
         padding: const EdgeInsetsDirectional.fromSTEB(24, 12, 12, 12),
         decoration: BoxDecoration(
           border: BorderDirectional(
@@ -552,7 +554,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.textAuthor:
       return Padding(
-        padding: EdgeInsetsDirectional.only(top: s.paragraphSpacing, start: s.margin),
+        padding: EdgeInsetsDirectional.only(top: s.blockSpacing, start: s.margin),
         child: _readerPartText(
           ctx,
           block.text,
@@ -569,7 +571,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.quote:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 1.5),
+        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 1.5),
         padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
         decoration: BoxDecoration(
           border: BorderDirectional(
@@ -586,7 +588,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.separator:
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing * 2),
+        padding: EdgeInsets.symmetric(vertical: s.blockSpacing * 2),
         child: Center(child: Text('* * *', style: style)),
       );
     case BlockType.image:
@@ -595,7 +597,7 @@ Widget _buildReaderBlock(
         final caption = block.imageCaption;
         final viewportSize = MediaQuery.sizeOf(context);
         final imgWidget = Padding(
-          padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing),
+          padding: EdgeInsets.symmetric(vertical: s.blockSpacing),
           child: Align(
             alignment: switch (s.imageAlignment) {
               ImageAlignment.start => AlignmentDirectional.centerStart,
@@ -646,7 +648,7 @@ Widget _buildReaderBlock(
       }
       // RCE-7.4: broken image placeholder
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing),
+        padding: EdgeInsets.symmetric(vertical: s.blockSpacing),
         child: Center(
           child: Text(
             '[ ${block.imageAlt ?? 'image'} ]',
@@ -663,7 +665,7 @@ Widget _buildReaderBlock(
       // bottom sheet requires plumbing BuildContext through _buildReaderBlock.
       final noteFontSize = s.noteFontSize ?? s.fontSize;
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing / 2),
+        padding: EdgeInsets.symmetric(vertical: s.blockSpacing / 2),
         child: text(
           style.copyWith(
             fontSize: noteFontSize * 0.85,
@@ -679,12 +681,12 @@ Widget _buildReaderBlock(
       return _readerListBlock(ctx, block, textAlign, highlights);
     case BlockType.listItem:
       return Padding(
-        padding: EdgeInsetsDirectional.only(start: s.margin, bottom: s.paragraphSpacing * 0.5),
+        padding: EdgeInsetsDirectional.only(start: s.margin, bottom: s.blockSpacing * 0.5),
         child: _readerPartText(ctx, block.text, style, textAlign, highlights, prefix: '• '),
       );
     case BlockType.preformatted:
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: s.paragraphSpacing),
+        padding: EdgeInsets.symmetric(vertical: s.blockSpacing),
         child: text(
           style.copyWith(
             fontFamily: 'monospace',
@@ -706,9 +708,7 @@ Widget _buildReaderBlock(
       // HG-1.2: hanging punctuation — paragraphs starting with quotes/brackets get negative indent
       final hangingOffset = _hangingPunctuationOffset(block.text, s.fontSize);
       final effectiveIndent = (indentValue - hangingOffset).clamp(0.0, double.infinity);
-      final bottomPadding = s.paragraphIndentMode == ParagraphIndentMode.emptyLine
-          ? s.paragraphSpacing * 2
-          : s.paragraphSpacing;
+      final bottomPadding = s.paragraphGap;
       // MD-1.7: white-space detection — ws:pre uses monospace, ws:nowrap prevents wrapping
       final wsMode = block.whiteSpaceMode;
       var effectiveStyle = wsMode == 'pre' ? style.copyWith(fontFamily: 'monospace') : style;
@@ -1770,7 +1770,7 @@ Widget _readerTableBlock(
   }
 
   return Padding(
-    padding: EdgeInsets.symmetric(vertical: settings.paragraphSpacing),
+    padding: EdgeInsets.symmetric(vertical: settings.blockSpacing),
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Table(
@@ -1816,7 +1816,7 @@ Widget _readerListBlock(
     }
   }
   return Padding(
-    padding: EdgeInsets.symmetric(vertical: ctx.settings.paragraphSpacing),
+    padding: EdgeInsets.symmetric(vertical: ctx.settings.blockSpacing),
     child: ListView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -1892,7 +1892,7 @@ Widget _readerLoadingPlaceholder(
 ) {
   final title = index < chapterTitles.length ? chapterTitles[index] : 'Глава ${index + 1}';
   return Padding(
-    padding: EdgeInsets.symmetric(vertical: settings.paragraphSpacing * 2),
+    padding: EdgeInsets.symmetric(vertical: settings.blockSpacing * 2),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1900,7 +1900,7 @@ Widget _readerLoadingPlaceholder(
           title,
           style: style.copyWith(fontSize: settings.fontSize * 1.4, fontWeight: FontWeight.bold),
         ),
-        SizedBox(height: settings.paragraphSpacing * 3),
+        SizedBox(height: settings.blockSpacing * 3),
         Center(
           child: SizedBox(
             width: settings.fontSize * 1.5,
@@ -1911,11 +1911,11 @@ Widget _readerLoadingPlaceholder(
             ),
           ),
         ),
-        SizedBox(height: settings.paragraphSpacing * 2),
+        SizedBox(height: settings.blockSpacing * 2),
         ...List.generate(
           3,
           (i) => Padding(
-            padding: EdgeInsets.only(bottom: settings.paragraphSpacing),
+            padding: EdgeInsets.only(bottom: settings.blockSpacing),
             child: Container(
               height: settings.fontSize * settings.lineHeight,
               decoration: BoxDecoration(
@@ -2630,7 +2630,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
           chapter.title,
           style,
           baseAlign,
-          settings.paragraphSpacing,
+          settings.blockSpacing,
         );
       case null:
         final next = chapterIndex + 1;
@@ -2640,7 +2640,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
             : 'Глава ${next + 1}';
         return Padding(
           padding: EdgeInsets.symmetric(
-            vertical: settings.paragraphSpacing * (isNextLoaded ? 3 : 2),
+            vertical: settings.blockSpacing * (isNextLoaded ? 3 : 2),
           ),
           child: Center(
             child: isNextLoaded
@@ -3351,7 +3351,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       ..textScaler = textScaler
       ..layout(maxWidth: (width - 32).clamp(1.0, double.infinity));
     // The padding, rule and margin of _buildChapterTitle.
-    return _reusablePainter.height + 42 + s.paragraphSpacing * 2;
+    return _reusablePainter.height + 42 + s.blockSpacing * 2;
   }
 
   bool _hasPlainLines(ReaderBlock block) => block.type == BlockType.paragraph && !block.hasDropCap;
@@ -3380,7 +3380,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     var y = startY;
     for (var i = start; i < end; i++) {
       if (i > start && _blockNeedsExtraGap(blocks[i - 1].type, blocks[i].type)) {
-        y += settings.paragraphSpacing * 0.5;
+        y += settings.blockSpacing * 0.5;
       }
       tops.add(y);
       y += heights[i];
@@ -3552,7 +3552,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     double width,
     TextScaler textScaler,
   ) {
-    final ps = settings.paragraphSpacing;
+    final ps = settings.blockSpacing;
     final colors =
         widget.customColors ??
         ReaderColors.forThemeWithContext(
@@ -3672,9 +3672,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           ParagraphIndentMode.custom => settings.paragraphFirstLineIndent,
         };
         final hanging = _hangingPunctuationOffset(block.text, settings.fontSize);
-        final bottomPad = settings.paragraphIndentMode == ParagraphIndentMode.emptyLine
-            ? ps * 2
-            : ps;
         return _measureBlockHeight(
               block,
               settings,
@@ -3683,7 +3680,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
               textScaler,
               firstLineIndent: (indent - hanging).clamp(0.0, double.infinity),
             ) +
-            bottomPad;
+            settings.paragraphGap;
     }
   }
 
@@ -3848,7 +3845,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           chapter.title,
           style,
           baseAlign,
-          settings.paragraphSpacing,
+          settings.blockSpacing,
         ),
       );
     }
@@ -3867,7 +3864,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         final prevBlock = chapter.blocks[i - 1];
         final needsExtraGap = _blockNeedsExtraGap(prevBlock.type, block.type);
         if (needsExtraGap) {
-          content.add(SizedBox(height: settings.paragraphSpacing * 0.5));
+          content.add(SizedBox(height: settings.blockSpacing * 0.5));
         }
       }
       content.add(

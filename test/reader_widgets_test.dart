@@ -353,7 +353,7 @@ void main() {
       );
     });
 
-    testWidgets('default font size shows 18', (tester) async {
+    testWidgets('default font size shows 16', (tester) async {
       await tester.pumpWidget(
         wrapInApp(const ReaderQuickSettingsSheet()),
       );
@@ -361,7 +361,7 @@ void main() {
 
       await scrollSettingsUntilVisible(tester, find.text('Размер шрифта'));
 
-      expect(find.text('18'), findsOneWidget);
+      expect(find.text('16'), findsOneWidget);
     });
 
     testWidgets('font size minus button enabled at default 18', (tester) async {
@@ -1782,8 +1782,11 @@ void main() {
         shown[i] = (shown[i] ?? 0) + visible.height;
         bottom = math.max(bottom, visible.bottom);
       }
-      // Up to two lines are left free for the rules about lonely lines.
-      if (page < pages - 1) expect(view.bottom - bottom, lessThan(110), reason: 'page $page');
+      // Up to two lines are left free for the rules about lonely lines, and more
+      // when a heading goes to the next page with its text.
+      final beforeHeading = shown.containsKey(4) && !shown.containsKey(5);
+      final free = beforeHeading ? 165 : 110;
+      if (page < pages - 1) expect(view.bottom - bottom, lessThan(free), reason: 'page $page');
       turns.add(1);
       await tester.pumpAndSettle();
     }

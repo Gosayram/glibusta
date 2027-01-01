@@ -13,8 +13,7 @@ void main() {
           readingInfoProvider.overrideWithValue(
             const ReadingInfoModel(
               headerLeft: InfoSlotMode.remainingChapter,
-              headerCenter: InfoSlotMode.none,
-              headerRight: InfoSlotMode.none,
+              footerCenter: InfoSlotMode.none,
               footerLeft: InfoSlotMode.remainingBook,
               footerRight: InfoSlotMode.none,
             ),

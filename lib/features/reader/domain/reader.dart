@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 part 'reader.freezed.dart';
@@ -218,9 +220,9 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(ReaderTheme.system) ReaderTheme theme,
     @Default(ReaderMode.paginated) ReaderMode mode,
     @Default(false) bool twoPageEnabled,
-    @Default(18.0) double fontSize,
+    @Default(16.0) double fontSize,
     double? noteFontSize,
-    @Default(1.6) double lineHeight,
+    @Default(1.5) double lineHeight,
     @Default(20.0) double margin,
     @Default(20.0) double marginTop,
     @Default(20.0) double marginBottom,
@@ -229,7 +231,7 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(false) bool separateMargins,
     @Default(false) bool marginAsPercent,
     @Default(ReaderFont.literata) ReaderFont font,
-    @Default(20.0) double paragraphSpacing,
+    @Default(0.0) double paragraphSpacing,
     @Default(0.0) double letterSpacing,
     @Default(0.0) double wordSpacing,
     @Default(0.0) double fontWeightDelta,
@@ -244,7 +246,7 @@ abstract class ReaderSettings with _$ReaderSettings {
     @Default(3) int autoHideDelay,
     @Default(ProgressBarPosition.top) ProgressBarPosition progressBarPosition,
     @Default(BottomBarContent.percent) BottomBarContent bottomBarContent,
-    @Default(16.0) double paragraphFirstLineIndent,
+    @Default(24.0) double paragraphFirstLineIndent,
     @Default(ParagraphIndentMode.firstLine) ParagraphIndentMode paragraphIndentMode,
     @Default(false) bool hyphenation,
     @Default(PageTurnAnimation.slide) PageTurnAnimation pageTurnAnimation,
@@ -309,6 +311,17 @@ abstract class ReaderSettings with _$ReaderSettings {
   const ReaderSettings._();
 
   ReaderTheme get effectiveUiTheme => uiTheme ?? theme;
+
+  /// Around headings, pictures and quotes: the paragraphs may follow one another
+  /// without a gap, but these must not stick to the text.
+  double get blockSpacing => max(paragraphSpacing, fontSize);
+
+  /// Under a paragraph. Without an indent of its own it needs a gap to be seen.
+  double get paragraphGap => switch (paragraphIndentMode) {
+    ParagraphIndentMode.emptyLine => max(paragraphSpacing * 2, fontSize),
+    ParagraphIndentMode.asInBook => max(paragraphSpacing, fontSize / 2),
+    _ => paragraphSpacing,
+  };
 }
 
 @freezed

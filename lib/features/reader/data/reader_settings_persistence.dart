@@ -29,6 +29,19 @@ class ReaderSettingsPersistence {
         if (map['doubleTapAction'] == DoubleTapAction.toggleUI.name) map.remove('doubleTapAction');
         if (map['tapZoneWidth'] == 0.33) map.remove('tapZoneWidth');
       }
+      // The same for the text from before it was set closer. Without an indent the
+      // gap is the only thing between paragraphs, so that look stays.
+      if (!map.containsKey('compactText') &&
+          map['paragraphIndentMode'] == ParagraphIndentMode.firstLine.name &&
+          map['paragraphFirstLineIndent'] == 16) {
+        const old = {
+          'fontSize': 18,
+          'lineHeight': 1.6,
+          'paragraphSpacing': 20,
+          'paragraphFirstLineIndent': 16,
+        };
+        map.removeWhere((key, value) => old[key] == value && value != null);
+      }
       return ReaderSettings(
         theme: ReaderTheme.values.firstWhere(
           (e) => e.name == map['theme'],
@@ -39,9 +52,9 @@ class ReaderSettingsPersistence {
           orElse: () => ReaderMode.paginated,
         ),
         twoPageEnabled: map['twoPageEnabled'] as bool? ?? false,
-        fontSize: (_num(map['fontSize']))?.toDouble() ?? 18.0,
+        fontSize: (_num(map['fontSize']))?.toDouble() ?? 16.0,
         noteFontSize: (_num(map['noteFontSize']))?.toDouble(),
-        lineHeight: (_num(map['lineHeight']))?.toDouble() ?? 1.6,
+        lineHeight: (_num(map['lineHeight']))?.toDouble() ?? 1.5,
         margin: (_num(map['margin']))?.toDouble() ?? 20.0,
         marginTop: (_num(map['marginTop']))?.toDouble() ?? 20.0,
         marginBottom: (_num(map['marginBottom']))?.toDouble() ?? 20.0,
@@ -53,7 +66,7 @@ class ReaderSettingsPersistence {
           (e) => e.name == map['font'],
           orElse: () => ReaderFont.literata,
         ),
-        paragraphSpacing: (_num(map['paragraphSpacing']))?.toDouble() ?? 20.0,
+        paragraphSpacing: (_num(map['paragraphSpacing']))?.toDouble() ?? 0.0,
         letterSpacing: (_num(map['letterSpacing']))?.toDouble() ?? 0.0,
         wordSpacing: (_num(map['wordSpacing']))?.toDouble() ?? 0.0,
         fontWeightDelta: (_num(map['fontWeightDelta']))?.toDouble() ?? 0.0,
@@ -87,7 +100,7 @@ class ReaderSettingsPersistence {
           (e) => e.name == map['bottomBarContent'],
           orElse: () => BottomBarContent.percent,
         ),
-        paragraphFirstLineIndent: (_num(map['paragraphFirstLineIndent']))?.toDouble() ?? 16.0,
+        paragraphFirstLineIndent: (_num(map['paragraphFirstLineIndent']))?.toDouble() ?? 24.0,
         paragraphIndentMode: ParagraphIndentMode.values.firstWhere(
           (e) => e.name == map['paragraphIndentMode'],
           orElse: () => ParagraphIndentMode.firstLine,
@@ -306,6 +319,7 @@ class ReaderSettingsPersistence {
     'restoreLastPosition': settings.restoreLastPosition,
     'horizontalGesture': settings.horizontalGesture.name,
     'horizontalGestureScroll': settings.horizontalGestureScroll.name,
+    'compactText': true,
     'tapTurnsPages': settings.tapTurnsPages,
     'tapZoneWidth': settings.tapZoneWidth,
     'fullScreenMode': settings.fullScreenMode.name,
