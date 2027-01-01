@@ -68,7 +68,7 @@ rust/src/api/    what Dart can call
 makefiles/       build, quality and release targets
 ```
 
-Conventions, the order of a build and known problems are in [AGENTS.md](AGENTS.md).
+Conventions, the format of a commit and known problems are in [CLAUDE.md](CLAUDE.md).
 
 ## Release builds
 

@@ -1,21 +1,82 @@
-# Правила минимализма (Ponytail) для Glibusta
+# Glibusta: правила и карта проекта
 
 Glibusta — офлайн-библиотека книг на Flutter/Dart с нативным Rust-ядром через
 `flutter_rust_bridge`. Сначала сделай самый маленький корректный change; не добавляй
 гибкость, слои или зависимости «на будущее».
 
+`AGENTS.md` — символическая ссылка на этот файл, правь только `CLAUDE.md`.
+
 ## Команды
 
-- `make check-fast` — формат, анализ, тесты; `make check-all` — полный gate.
+- `make help` — все цели; `make fix-all` — исправить формат и линт.
+- `make check-fast` — коммиты, формат, анализ, тесты; `make check-all` — полный gate.
 - Один Dart-тест: `flutter test test/parser_test.dart`; Rust: `cd rust && cargo test --locked <имя>`.
 - `make test-native` — smoke-тест bridge; `make test-live` — тесты с сетью.
 - После правки `rust/src/api/*.rs`: `flutter_rust_bridge_codegen generate`, затем `make codegen-check`.
+- После правки `@riverpod`, Drift или freezed: `dart run build_runner build`, затем `make format`.
+- После правки `*.arb`: `flutter gen-l10n`.
+- После правки `.env`: `make env-sync` и коммит `.env.enc`; сам `.env` не коммить.
+
+## Коммиты
+
+Из заголовков коммитов `git-cliff` (`cliff.toml`) делает `CHANGELOG.md` и следующую версию,
+поэтому их читают пользователи. Вид: `[ТИП] - Text;`, на английском, с `git commit -s`.
+
+| Тип                                             | Когда                                       | Раздел   | Версия |
+| ----------------------------------------------- | ------------------------------------------- | -------- | ------ |
+| `[FEATURE]`                                     | появилась новая возможность                 | Added    | minor  |
+| `[UPD]`                                         | имеющееся стало другим, удобнее или быстрее | Changed  | patch  |
+| `[REMOVE]`                                      | возможность убрана                          | Removed  | patch  |
+| `[FIX]`                                         | работало неправильно                        | Fixed    | patch  |
+| `[SECURITY]`                                    | закрыта уязвимость                          | Security | patch  |
+| `[BREAKING]`                                    | старые данные или настройки не подойдут     | Changed  | minor  |
+| `[REFACTOR]` `[TEST]` `[DOCS]` `[CI]` `[STYLE]` | пользователь разницы не заметит             | —        | нет    |
+
+- Тип выбирай по тому, что заметит пользователь: исправление теста — `[TEST]`, а не `[FIX]`.
+- Пиши, что теперь происходит в приложении, а не что сделано в коде: полное предложение в
+  настоящем времени с заглавной буквы, до 100 знаков, без имён файлов и классов.
+- Один коммит — одна проблема вместе с её тестом. Если в заголовке нужны запятая и «and»,
+  скорее всего, это два коммита.
+- Причина и подробности — в теле коммита, в changelog оно не попадает.
+- `[RELEASE]` делает только CI.
+
+Хорошо: `[FIX] - The system voice speaks on Android 11 and newer;`
+Плохо: `[FIX] - Fix tts_controller and update manifest;`
+
+Перед push: `make commit-check` (вид заголовков) и `git cliff --bumped-version` (какой будет версия).
+
+## Ветки и релиз
+
+- Работа идёт в `dev`. Слияние в `main` после успешного CI само выпускает релиз: версия,
+  changelog, сборка, тег, GitHub Release (`make release`).
+- Версию в `pubspec.yaml`, `rust/Cargo.toml` и файл `CHANGELOG.md` руками не меняй. Номер сборки
+  только растёт: иначе Android не установит обновление.
+- Сборка с `--dart-define=SILERO=true` — только для себя, её нельзя выкладывать.
 
 ## Карта кода
 
 - `lib/core/` — общая инфраструктура; `lib/features/<feature>/` — функциональность.
 - `rust/src/api/` — API для Dart; `rust/src/book/` — парсеры; поиск — `lib/core/database/full_text_search.dart`.
-- Подробности сборки и известные проблемы: `AGENTS.md`.
+- `lib/src/rust/`, `*.g.dart`, `*.freezed.dart` — сгенерированный код; `schema/` — дампы схемы Drift.
+- `makefiles/` — цели сборки, проверок и релиза; `scripts/` — их скрипты.
+
+## Сборка и известные проблемы
+
+- Платформы: Android (`arm64-v8a`, `armeabi-v7a`) и macOS. Готовое лежит в `dist/releases/`,
+  рядом символы `*-symbols.tar.gz` для расшифровки падений: код обфусцирован.
+- `make build-android-apk-split`, `make build-android-aab`, `make build-macos` сами собирают Rust и
+  убирают за собой; `make clean-build` удаляет и `rust/target/`, `dist/` остаётся.
+- После правки Rust, меняющей поведение: `make rust-build-release` и `make rust-build-android`,
+  обновлённые библиотеки входят в коммит.
+- `flutter_rust_bridge` закреплён на одной версии в `pubspec.yaml`, `rust/Cargo.toml` и у
+  codegen: обновляй только всё вместе и с перегенерацией.
+- Docker-сборки нет намеренно: под ARM Linux у Flutter нет компилятора для Android.
+
+## Стиль кода
+
+- Dart: `very_good_analysis` с правками в `analysis_options.yaml`, ширина 100, относительные
+  импорты, `on Object catch (e)` вместо пустого `catch`, `unawaited()` для future без `await`.
+- Rust: `clippy` без предупреждений.
 
 ## Лестница решений
 
@@ -55,7 +116,8 @@ Glibusta — офлайн-библиотека книг на Flutter/Dart с н�
   `flutter_smart_dialog`, `skeletonizer`, `cached_network_image`;
 - логирование: `AppLogger` на базе `logging` — не вводи новый логгер для обычного кода;
 - Rust: `quick-xml`, `scraper` (внутри — html5ever), `zip` + `flate2`, `encoding_rs` +
-  `chardetng`, `memmap2`, `moka`, `aho-corasick`.
+  `chardetng`, `memmap2`, `moka`, `aho-corasick`;
+- адаптивность: свой `AdaptiveContext`.
 
 Не добавляй конкурирующие DI, router, HTTP-, ORM-, downloader- или scheduler-пакеты.
 Не редактируй файлы в `lib/src/rust/`: это код, сгенерированный FRB. После изменения
