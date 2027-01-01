@@ -48,7 +48,7 @@ class QuizParser {
       // Detect question patterns:
       // "1. What is...?" or "Q: What is...?" or "Что такое...?" or "Какой...?"
       final questionMatch = RegExp(
-        r'^(?:\d+[\.\)]\s*|Q:\s*|Вопрос\s*\d*[:\.]?\s*)?(.+?)\?+$',
+        r'^(?:\d+[\.\)]\s*|Q:\s*|Вопрос\s*\d*[:\.]?\s*)?(.+\?)$',
         caseSensitive: false,
       ).firstMatch(trimmed);
 

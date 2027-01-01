@@ -14,7 +14,7 @@ void main() {
       final quizzes = QuizParser.tryParse(blocks);
       expect(quizzes, isNotNull);
       expect(quizzes!.length, 1);
-      expect(quizzes[0].question, 'What is the capital of France');
+      expect(quizzes[0].question, 'What is the capital of France?');
       expect(quizzes[0].options.length, 4);
       expect(quizzes[0].options[2], 'Paris');
     });
@@ -53,7 +53,7 @@ void main() {
       ];
       final quizzes = QuizParser.tryParse(blocks);
       expect(quizzes, isNotNull);
-      expect(quizzes![0].question, 'What does HTTP stand for');
+      expect(quizzes![0].question, 'What does HTTP stand for?');
     });
 
     test('returns null for non-quiz content', () {
@@ -82,8 +82,8 @@ void main() {
       final quizzes = QuizParser.tryParse(blocks);
       expect(quizzes, isNotNull);
       expect(quizzes!.length, 2);
-      expect(quizzes[0].question, 'Question one');
-      expect(quizzes[1].question, 'Question two');
+      expect(quizzes[0].question, 'Question one?');
+      expect(quizzes[1].question, 'Question two?');
     });
   });
 }
