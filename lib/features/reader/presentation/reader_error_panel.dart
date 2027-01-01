@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../core/theme/app_duration.dart';
 import 'reader_controller.dart';
@@ -189,13 +190,18 @@ class ReaderErrorPanel extends StatelessWidget {
                             onPressed: () async {
                               final file = File(readerState.errorFilePath!);
                               if (!await file.exists()) return;
-                              final uri = Uri.file(readerState.errorFilePath!);
-                              if (await canLaunchUrl(uri)) {
-                                await launchUrl(uri);
+                              // Other apps can be given files from the cache, not from the library.
+                              final temp = await getTemporaryDirectory();
+                              final copy = await file.copy(
+                                '${temp.path}/${file.uri.pathSegments.last}',
+                              );
+                              final opened = await FileDownloader().openFile(filePath: copy.path);
+                              if (!opened) {
+                                unawaited(SmartDialog.showToast('Нет приложения для этого файла'));
                               }
                             },
                             icon: const Icon(Icons.open_in_new),
-                            label: const Text('Открыть в другом приложении'),
+                            label: const Text('В другом приложении'),
                           ),
                       ],
                     ),
