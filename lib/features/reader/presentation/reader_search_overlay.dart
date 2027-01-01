@@ -261,6 +261,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
                         _debounce.cancel();
                         _controller.clear();
                         unawaited(_performSearch(''));
+                        _focusNode.requestFocus();
                       },
                     ),
                 ],

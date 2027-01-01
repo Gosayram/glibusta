@@ -31,6 +31,7 @@ class SearchScreen extends ConsumerStatefulWidget {
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   final _genreController = TextEditingController();
   final _yearFromController = TextEditingController();
   final _yearToController = TextEditingController();
@@ -78,6 +79,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _yearFromController.dispose();
     _yearToController.dispose();
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -150,6 +152,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         titleSpacing: 0,
         title: TextField(
           controller: _searchController,
+          focusNode: _searchFocus,
           autofocus: widget.initialQuery == null,
           textInputAction: TextInputAction.search,
           style: Theme.of(context).textTheme.titleMedium,
@@ -172,6 +175,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     onPressed: () {
                       _searchController.clear();
                       _onSearchChanged('');
+                      _searchFocus.requestFocus();
                     },
                   ),
           ),
