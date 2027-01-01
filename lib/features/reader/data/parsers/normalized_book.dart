@@ -211,6 +211,11 @@ String _joinWords(String text, int letters) {
   return String.fromCharCodes(units);
 }
 
+/// The capital letter a paragraph starts with, and the quote mark before it.
+final initialPattern = RegExp(r'^(\s*[«„“"(\[]?)(\p{Lu})', unicode: true);
+final _word = RegExp(r'\p{L}{2}', unicode: true);
+final _sentenceEnd = RegExp(r'[.!?…:;,»”")]$');
+
 class ReaderChapter {
   final int index;
   final String title;
@@ -223,6 +228,41 @@ class ReaderChapter {
     required this.blocks,
     this.smilEntries,
   });
+
+  /// The text under the title of a chapter starts with a big letter. A dialogue, a
+  /// centred line or a short note (a translator, a year) does not.
+  ReaderChapter withInitials() {
+    const minLength = 60;
+    const centred = {TextAlign.center, TextAlign.right, TextAlign.end};
+    const aboveText = {
+      BlockType.heading,
+      BlockType.subtitle,
+      BlockType.epigraph,
+      BlockType.textAuthor,
+      BlockType.separator,
+      BlockType.image,
+    };
+    List<ReaderBlock>? marked;
+    var isStart = true;
+    for (final (i, block) in blocks.indexed) {
+      final text = block.text.trim();
+      // A heading of a number only is often a note.
+      if (block.type == BlockType.heading && _word.hasMatch(text)) isStart = true;
+      if (!isStart || aboveText.contains(block.type)) continue;
+      if (block.type == BlockType.paragraph) {
+        // The name of a chapter that the book does not mark as a heading.
+        if (text.length < minLength && !_sentenceEnd.hasMatch(text)) continue;
+        if (text.length >= minLength &&
+            !centred.contains(block.textAlign) &&
+            initialPattern.hasMatch(block.text)) {
+          (marked ??= [...blocks])[i] = block.mapText((text) => text, hasDropCap: true);
+        }
+      }
+      isStart = false;
+    }
+    if (marked == null) return this;
+    return ReaderChapter(index: index, title: title, blocks: marked, smilEntries: smilEntries);
+  }
 
   /// The parser puts soft hyphens into every word. A word joiner is as invisible
   /// and as long, so highlights keep their offsets, but it does not break words.
@@ -387,7 +427,7 @@ class ReaderBlock {
   /// An empty line of the book: a separator is one itself, other blocks have it above.
   bool get hasEmptyLine => rawCssProps?.contains('gap:1') ?? false;
 
-  ReaderBlock mapText(String Function(String) map) => ReaderBlock(
+  ReaderBlock mapText(String Function(String) map, {bool? hasDropCap}) => ReaderBlock(
     index: index,
     text: map(text),
     type: type,
@@ -407,7 +447,7 @@ class ReaderBlock {
     whiteSpaceMode: whiteSpaceMode,
     pageBreakBefore: pageBreakBefore,
     pageBreakInsideAvoid: pageBreakInsideAvoid,
-    hasDropCap: hasDropCap,
+    hasDropCap: hasDropCap ?? this.hasDropCap,
     rawCssProps: rawCssProps,
   );
 

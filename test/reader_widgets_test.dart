@@ -1227,6 +1227,36 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    for (final mode in [ReaderMode.paginated, ReaderMode.continuous]) {
+      testWidgets('a long press selects a word, $mode', (tester) async {
+        const chapter = ReaderChapter(
+          index: 0,
+          title: 'Глава 1',
+          blocks: [ReaderBlock(index: 0, text: 'Поднялся на палубу корабля и огляделся.')],
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db, chapter: chapter)),
+              readerSettingsProvider.overrideWith(
+                () => _TestReaderSettingsNotifier(ReaderSettings(mode: mode)),
+              ),
+            ],
+            child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderSelectionToolbar), findsNothing);
+        final text = tester.getTopLeft(find.textContaining('Поднялся'));
+        await tester.longPressAt(text + const Offset(60, 12));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderSelectionToolbar), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      });
+    }
+
     testWidgets('a word is explained over the page', (tester) async {
       const chapter = ReaderChapter(
         index: 0,

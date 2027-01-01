@@ -258,6 +258,9 @@ TextStyle _readerTextStyle(
     fontFamily: fontFamily,
     fontSize: css['font-size'] ?? s.fontSize,
     height: css['line-height'] ?? s.lineHeight,
+    // As in the theme: pages are measured outside of it, and letters of two sizes
+    // would give a line of another height.
+    leadingDistribution: TextLeadingDistribution.even,
     color: colors.text,
     letterSpacing: css['letter-spacing'] ?? s.letterSpacing,
     fontWeight: fw,
@@ -431,6 +434,7 @@ void _extractCssProperties(String cssBlock, Map<String, double> result) {
 }
 
 double _firstLineIndent(ReaderBlock block, ReaderSettings s) {
+  if (_hasInitial(block, s)) return 0;
   const apart = {TextAlign.center, TextAlign.right, TextAlign.end};
   if (!s.ignoreBookAlignment && apart.contains(block.textAlign)) return 0;
   final indent = switch (s.paragraphIndentMode) {
@@ -440,6 +444,44 @@ double _firstLineIndent(ReaderBlock block, ReaderSettings s) {
   };
   // HG-1.2: a quote mark or a bracket hangs out of the indent.
   return math.max(0, indent - _hangingPunctuationOffset(block.text, s.fontSize));
+}
+
+/// Bionic reading has its own marks at the start of words.
+bool _hasInitial(ReaderBlock block, ReaderSettings s) =>
+    block.hasDropCap && block.type == BlockType.paragraph && !s.bionicReading;
+
+const _initialStyle = 'initial';
+
+/// The styled parts of a paragraph, its first letter apart when it is a big one.
+/// The letter stays in the text: selection, highlights and screen readers see a whole word.
+List<RichSpan>? _spansWithInitial(ReaderBlock block, ReaderSettings s) {
+  final own = block.richSpans;
+  if (!_hasInitial(block, s)) return own;
+  final spans = own == null || own.isEmpty ? [RichSpan(text: block.text)] : own;
+  final match = initialPattern.firstMatch(spans.map((span) => span.text).join());
+  if (match == null) return own;
+  final at = match[1]!.length;
+  var offset = 0;
+  for (final (i, span) in spans.indexed) {
+    final start = at - offset;
+    offset += span.text.length;
+    if (at >= offset) continue;
+    final end = start + match[2]!.length;
+    if (end > span.text.length) return own;
+    return [
+      ...spans.take(i),
+      if (start > 0) span.withText(span.text.substring(0, start)),
+      RichSpan(
+        text: span.text.substring(start, end),
+        bold: span.bold,
+        italic: span.italic,
+        styleName: _initialStyle,
+      ),
+      if (end < span.text.length) span.withText(span.text.substring(end)),
+      ...spans.skip(i + 1),
+    ];
+  }
+  return own;
 }
 
 /// The space above a block besides the one it has inside.
@@ -498,7 +540,7 @@ Widget _buildReaderBlock(
           style: style,
           textAlign: align,
           highlights: highlights,
-          spans: _highlightableSpans(ctx, block, style),
+          spans: _highlightableSpans(ctx, block, block.richSpans, style),
         );
 
   switch (block.type) {
@@ -730,36 +772,7 @@ Widget _buildReaderBlock(
       final effectiveAlign = wsMode != null
           ? textAlign
           : (s.ignoreBookAlignment ? textAlign : (block.textAlign ?? textAlign));
-      if (block.hasDropCap && highlights.isEmpty && block.text.trim().isNotEmpty) {
-        final trimmedText = block.text.trim();
-        final firstLetter = trimmedText.substring(0, 1);
-        final rest = trimmedText.substring(1);
-        final dropCapSize = s.fontSize * 3;
-        final dropCapStyle = effectiveStyle.copyWith(
-          fontSize: dropCapSize,
-          height: 1,
-          color: (effectiveStyle.color ?? Colors.black).withValues(alpha: 0.85),
-        );
-        return Padding(
-          padding: EdgeInsets.only(bottom: bottomPadding),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.top,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 4),
-                    child: Text(firstLetter, style: dropCapStyle),
-                  ),
-                ),
-                TextSpan(text: rest, style: effectiveStyle),
-              ],
-            ),
-            textAlign: effectiveAlign,
-            locale: ctx.hyphenationLocale,
-          ),
-        );
-      }
+      final spans = _spansWithInitial(block, s);
       return Padding(
         padding: EdgeInsets.only(bottom: bottomPadding),
         child: highlights.isNotEmpty
@@ -768,7 +781,7 @@ Widget _buildReaderBlock(
                 style: effectiveStyle,
                 textAlign: effectiveAlign,
                 highlights: highlights,
-                spans: _highlightableSpans(ctx, block, effectiveStyle),
+                spans: _highlightableSpans(ctx, block, spans, effectiveStyle),
                 firstLineIndent: effectiveIndent,
               )
             : _readerHighlightedText(
@@ -776,7 +789,7 @@ Widget _buildReaderBlock(
                 block.text,
                 effectiveStyle,
                 effectiveAlign,
-                richSpans: block.richSpans,
+                richSpans: spans,
                 firstLineIndent: effectiveIndent,
               ),
       );
@@ -1013,6 +1026,15 @@ List<InlineSpan> _readerRichTextSpans(
           ]),
         );
         break;
+      case _initialStyle:
+        // Stands on the first line; the low line height keeps the second one near.
+        spanStyle = spanStyle.copyWith(
+          fontSize: (baseStyle.fontSize ?? 16) * 2.6,
+          height: 0.9,
+          letterSpacing: (baseStyle.fontSize ?? 16) * -0.1,
+          color: linkColor,
+        );
+        break;
       case null:
       case '':
       default:
@@ -1116,8 +1138,12 @@ List<InlineSpan> _readerRichTextSpans(
 
 /// Styled parts of a paragraph with highlights. Highlights count letters, so
 /// superscripts stay text here: smaller, but not raised.
-List<TextSpan>? _highlightableSpans(ReaderCtx ctx, ReaderBlock block, TextStyle style) {
-  final richSpans = block.richSpans;
+List<TextSpan>? _highlightableSpans(
+  ReaderCtx ctx,
+  ReaderBlock block,
+  List<RichSpan>? richSpans,
+  TextStyle style,
+) {
   if (richSpans == null || richSpans.isEmpty) return null;
   final spans = _readerRichTextSpans(
     richSpans,
@@ -3382,7 +3408,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     return _reusablePainter.height + 42 + s.blockSpacing * 2;
   }
 
-  bool _hasPlainLines(ReaderBlock block) => block.type == BlockType.paragraph && !block.hasDropCap;
+  bool _hasPlainLines(ReaderBlock block) => block.type == BlockType.paragraph;
 
   /// The painter still holds the lines of the paragraph that was measured last.
   List<double> _measuredLines() => [
@@ -3519,7 +3545,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       block.tableRows,
       block.imageCaption,
       block.imageUrl,
-      block.hasDropCap,
+      _hasInitial(block, settings),
       settings.fontSize,
       settings.lineHeight,
       settings.noteFontSize,
@@ -3759,30 +3785,10 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       fontWeight: block.type == BlockType.heading ? FontWeight.bold : null,
       fontStyle: _italicBlocks.contains(block.type) ? FontStyle.italic : null,
     );
-    Size? dropCap;
-    if (block.type == BlockType.paragraph && block.hasDropCap && block.text.trim().isNotEmpty) {
-      final text = block.text.trim();
-      _reusablePainter
-        ..text = TextSpan(
-          text: text.substring(0, 1),
-          style: textStyle.copyWith(fontSize: s.fontSize * 3, height: 1),
-        )
-        ..textDirection = dir
-        ..textScaler = textScaler
-        ..layout();
-      dropCap = Size(_reusablePainter.width + 4, _reusablePainter.height);
-      textSpan = TextSpan(
-        children: [
-          WidgetSpan(
-            alignment: PlaceholderAlignment.top,
-            child: SizedBox.fromSize(size: dropCap),
-          ),
-          TextSpan(text: text.substring(1), style: textStyle),
-        ],
-      );
-    } else if (block.richSpans != null && block.richSpans!.isNotEmpty) {
+    final richSpans = _spansWithInitial(block, s);
+    if (richSpans != null && richSpans.isNotEmpty) {
       final spans = _readerRichTextSpans(
-        block.richSpans!,
+        richSpans,
         textStyle,
         colors.link,
         forMeasurement: true,
@@ -3795,12 +3801,10 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       textSpan = TextSpan(text: block.text, style: textStyle);
     }
 
-    // The drawn drop cap has no indent.
-    final indent = dropCap == null ? firstLineIndent : 0.0;
-    if (indent > 0) {
+    if (firstLineIndent > 0) {
       textSpan = TextSpan(
         children: [
-          WidgetSpan(child: SizedBox(width: indent)),
+          WidgetSpan(child: SizedBox(width: firstLineIndent)),
           textSpan,
         ],
       );
@@ -3810,11 +3814,11 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       ..textDirection = dir
       ..locale = locale
       ..textScaler = textScaler;
-    if (indent > 0 || dropCap != null) {
+    if (firstLineIndent > 0) {
       _reusablePainter.setPlaceholderDimensions([
         PlaceholderDimensions(
-          size: dropCap ?? Size(indent, 0),
-          alignment: dropCap == null ? PlaceholderAlignment.bottom : PlaceholderAlignment.top,
+          size: Size(firstLineIndent, 0),
+          alignment: PlaceholderAlignment.bottom,
         ),
       ]);
     }

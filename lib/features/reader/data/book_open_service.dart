@@ -293,7 +293,8 @@ class BookOpenService {
     return metadata;
   }
 
-  Future<ReaderChapter?> loadChapter(String bookId, int index) => cache.getChapter(bookId, index);
+  Future<ReaderChapter?> loadChapter(String bookId, int index) async =>
+      (await cache.getChapter(bookId, index))?.withInitials();
 
   Future<void> invalidateBookCache(String bookId) => cache.invalidate(bookId);
 

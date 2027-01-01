@@ -53,7 +53,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('O'), findsOneWidget);
+      // One text, so a screen reader and a selection get whole words.
+      final text = tester.widget<Text>(find.textContaining('Once upon a time there was a story.'));
+      final parts = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
+      expect(parts.first.text, 'O');
+      expect(parts.first.style!.fontSize, greaterThan(parts.last.style!.fontSize! * 2));
     });
 
     testWidgets('paragraph without hasDropCap renders text content', (
@@ -84,6 +88,31 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Normal paragraph text here.'), findsOneWidget);
+    });
+
+    test('only the first paragraph under a title gets a big letter', () {
+      const long = 'Жил-был старик со своею старухой у самого синего моря тридцать лет и три года.';
+      List<bool> marks(List<ReaderBlock> blocks) => [
+        for (final block in ReaderChapter(
+          index: 0,
+          title: '',
+          blocks: blocks,
+        ).withInitials().blocks)
+          block.hasDropCap,
+      ];
+      const heading = ReaderBlock(index: 0, text: 'Сказка', type: BlockType.heading);
+      const plain = ReaderBlock(index: 1, text: long);
+      expect(marks([heading, plain, plain]), [false, true, false]);
+      const number = ReaderBlock(index: 2, text: '2', type: BlockType.heading);
+      expect(marks([heading, plain, heading, plain]), [false, true, false, true]);
+      expect(marks([heading, plain, number, plain]), [false, true, false, false]);
+      expect(marks([const ReaderBlock(index: 0, text: 'Глава 1'), plain]), [false, true]);
+      expect(marks([const ReaderBlock(index: 0, text: '«$long»'), plain]), [true, false]);
+      expect(marks([const ReaderBlock(index: 0, text: '— $long'), plain]), [false, false]);
+      expect(marks([const ReaderBlock(index: 0, text: 'Перевод А. Петрова.'), plain]), [
+        false,
+        false,
+      ]);
     });
 
     test('hasDropCap defaults to false in fromJson', () {
