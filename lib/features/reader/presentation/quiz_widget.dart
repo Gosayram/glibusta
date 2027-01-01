@@ -166,8 +166,9 @@ class _QuizWidgetState extends State<QuizWidget> {
         const SizedBox(height: 8),
         Center(
           child: TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Закрыть'),
+            // The test is a part of the page: closing a route here would close the book.
+            onPressed: () => setState(() => _showResults = false),
+            child: const Text('Вернуться к вопросам'),
           ),
         ),
       ],
