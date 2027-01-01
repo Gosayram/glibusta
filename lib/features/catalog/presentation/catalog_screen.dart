@@ -143,6 +143,20 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 ],
               ),
             ),
+            _title(l10n.popularSection),
+            popularAsync.when(
+              data: (books) => books.isEmpty
+                  ? _buildUnavailable(context)
+                  : _buildPopularBooks(context, ref, books),
+              loading: () => Skeletonizer.zone(
+                child: _bookRow(count: 4, builder: (_, _) => const BookCardSkeleton()),
+              ),
+              error: (e, _) => ErrorStateWidget(
+                message: l10n.recentBooksLoadError,
+                details: e.toString(),
+                onRetry: () => ref.invalidate(popularBooksProvider),
+              ),
+            ),
             _title(l10n.genresTitle),
             categoriesAsync.when(
               data: (categories) => Padding(
@@ -178,20 +192,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 message: l10n.categoriesLoadError,
                 details: e.toString(),
                 onRetry: () => ref.invalidate(categoriesProvider),
-              ),
-            ),
-            _title(l10n.popularSection),
-            popularAsync.when(
-              data: (books) => books.isEmpty
-                  ? _buildUnavailable(context)
-                  : _buildPopularBooks(context, ref, books),
-              loading: () => Skeletonizer.zone(
-                child: _bookRow(count: 4, builder: (_, _) => const BookCardSkeleton()),
-              ),
-              error: (e, _) => ErrorStateWidget(
-                message: l10n.recentBooksLoadError,
-                details: e.toString(),
-                onRetry: () => ref.invalidate(popularBooksProvider),
               ),
             ),
             const SizedBox(height: 24),
