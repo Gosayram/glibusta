@@ -84,6 +84,9 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
 
   void _onSpeechEnded() => setState(() {});
 
+  final _stopKey = GlobalKey();
+  var _expanded = false;
+
   @override
   void didUpdateWidget(covariant ReaderSelectionToolbar oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -95,6 +98,241 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final actions = [
+      if (widget.highlightMode == HighlightSelectionMode.startSet &&
+          widget.onFinishHighlight != null)
+        _ToolbarButton(
+          icon: Icons.check_circle,
+          label: 'Завершить',
+          onTap: () {
+            widget.onFinishHighlight!();
+            widget.onDismiss();
+          },
+        ),
+      if (widget.highlightMode == HighlightSelectionMode.startSet &&
+          widget.onCancelHighlight != null)
+        _ToolbarButton(
+          icon: Icons.cancel,
+          label: 'Отменить',
+          onTap: () {
+            widget.onCancelHighlight!();
+            widget.onDismiss();
+          },
+        ),
+      _ToolbarButton(
+        icon: Icons.highlight,
+        label: 'Выделить',
+        onTap: () => unawaited(_pickHighlightColor(context)),
+      ),
+      _ToolbarButton(
+        icon: Icons.sticky_note_2,
+        label: 'Заметка',
+        onTap: () => unawaited(_addNote(context)),
+      ),
+      _ToolbarButton(
+        icon: Icons.copy,
+        label: 'Копировать',
+        onTap: () async {
+          if (_selectedText != null) {
+            await Clipboard.setData(ClipboardData(text: _selectedText!));
+            if (context.mounted) {
+              unawaited(SmartDialog.showToast('Текст скопирован'));
+            }
+          }
+          widget.onDismiss();
+        },
+      ),
+      // TTS: pause/resume keeps the platform's native progress, while
+      // stop remains available as an explicit reset action.
+      if (_selectedText != null && _selectedText!.isNotEmpty)
+        _ToolbarButton(
+          icon: _ttsController.isPlaying
+              ? Icons.pause_circle_outline
+              : _ttsController.isPaused
+              ? Icons.play_circle_outline
+              : Icons.volume_up,
+          label: _ttsController.isPlaying
+              ? 'Пауза'
+              : _ttsController.isPaused
+              ? 'Продолжить'
+              : 'Озвучить',
+          onTap: () {
+            if (_ttsController.isPlaying) {
+              unawaited(_pauseSelectedText());
+            } else if (_ttsController.isPaused) {
+              unawaited(_resumeSelectedText());
+            } else {
+              unawaited(_speakSelectedText(_selectedText!));
+            }
+          },
+        ),
+      if (_selectedText != null &&
+          _selectedText!.isNotEmpty &&
+          (_ttsController.isPlaying || _ttsController.isPaused))
+        _ToolbarButton(
+          key: _stopKey,
+          icon: Icons.stop_circle_outlined,
+          label: 'Остановить',
+          onTap: () {
+            _ttsController.stop();
+            setState(() {});
+          },
+        ),
+      _ToolbarButton(
+        icon: Icons.format_quote,
+        label: 'Цитата',
+        onTap: () => unawaited(_addQuote(context)),
+      ),
+      _ToolbarButton(
+        icon: Icons.bookmark_add,
+        label: 'Закладка',
+        onTap: () => unawaited(_addBookmark(context)),
+      ),
+      _ToolbarButton(
+        icon: Icons.bookmark,
+        label: 'Метка',
+        onTap: () => unawaited(_addHighlightBookmark(context)),
+      ),
+      if (widget.highlightMode == HighlightSelectionMode.idle && widget.onSetHighlightStart != null)
+        _ToolbarButton(
+          icon: Icons.vertical_align_top,
+          label: 'Отсюда',
+          onTap: () {
+            widget.onSetHighlightStart!();
+            widget.onDismiss();
+          },
+        ),
+      _ToolbarButton(
+        icon: Icons.share,
+        label: 'Поделиться',
+        onTap: () async {
+          if (_selectedText != null && _selectedText!.isNotEmpty) {
+            await SharePlus.instance.share(
+              ShareParams(text: _selectedText),
+            );
+          }
+          widget.onDismiss();
+        },
+      ),
+      _ToolbarButton(
+        icon: Icons.search,
+        label: 'В поиске',
+        onTap: () async {
+          if (_selectedText != null && _selectedText!.isNotEmpty) {
+            final query = Uri.encodeComponent(_selectedText!);
+            final uri = Uri.parse('https://www.google.com/search?q=$query');
+            try {
+              final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+              if (!launched && context.mounted) {
+                unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
+              }
+            } on Object {
+              if (context.mounted) {
+                unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
+              }
+            }
+          }
+          widget.onDismiss();
+        },
+      ),
+      // HG-7.5: in-book search from context
+      if (widget.onSearchInBook != null && _selectedText != null)
+        _ToolbarButton(
+          icon: Icons.menu_book,
+          label: 'В книге',
+          onTap: () {
+            widget.onSearchInBook!(_selectedText!);
+            widget.onDismiss();
+          },
+        ),
+      _ToolbarButton(
+        icon: Icons.translate,
+        label: 'Перевод',
+        onTap: () async {
+          if (_selectedText != null && _selectedText!.isNotEmpty) {
+            final query = Uri.encodeComponent(_selectedText!);
+            final uri = Uri.parse(
+              'https://translate.google.com/?sl=auto&tl=ru&text=$query',
+            );
+            try {
+              final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+              if (!launched && context.mounted) {
+                unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
+              }
+            } on Object {
+              if (context.mounted) {
+                unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
+              }
+            }
+          }
+          widget.onDismiss();
+        },
+      ),
+      // An online lookup is always explicitly confirmed before the
+      // selected text is sent to the configured source.
+      _ToolbarButton(
+        icon: Icons.menu_book,
+        label: 'Словарь',
+        onTap: () async {
+          if (_selectedText != null && _selectedText!.isNotEmpty) {
+            final query = _selectedText!.trim();
+            // The toolbar and its context are gone after the dismissal.
+            if (context.mounted) await _startDictionaryLookup(context, query);
+          }
+          if (mounted) widget.onDismiss();
+        },
+      ),
+      _ToolbarButton(
+        icon: Icons.history,
+        label: 'История',
+        onTap: () async {
+          await _showDictionaryHistory(context);
+          if (mounted) widget.onDismiss();
+        },
+      ),
+      _ToolbarButton(
+        icon: Icons.tune,
+        label: 'Источник',
+        onTap: () => unawaited(_showDictionarySourceEditor()),
+      ),
+      // HG-7.7: Wikipedia search
+      _ToolbarButton(
+        icon: Icons.language,
+        label: 'Википедия',
+        onTap: () async {
+          if (_selectedText != null && _selectedText!.isNotEmpty) {
+            final query = Uri.encodeComponent(_selectedText!);
+            final uri = Uri.parse('https://ru.wikipedia.org/wiki/$query');
+            try {
+              final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+              if (!launched && context.mounted) {
+                unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
+              }
+            } on Object {
+              if (context.mounted) {
+                unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
+              }
+            }
+          }
+          widget.onDismiss();
+        },
+      ),
+      _ToolbarButton(
+        icon: Icons.speed,
+        label: _playbackSpeedLabel,
+        onTap: () => unawaited(_showPlaybackSpeedSheet()),
+      ),
+      _ToolbarButton(
+        icon: Icons.record_voice_over_outlined,
+        label: _speechLanguageLabel,
+        onTap: () => unawaited(_showSpeechLanguageSheet()),
+      ),
+      _ToolbarButton(
+        icon: _ttsController.hasSleepTimer ? Icons.timer : Icons.timer_outlined,
+        label: _sleepTimerLabel,
+        onTap: () => unawaited(_showSleepTimerSheet()),
+      ),
+    ];
 
     return Material(
       color: theme.colorScheme.surface,
@@ -102,247 +340,38 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.highlightMode == HighlightSelectionMode.startSet &&
-                  widget.onFinishHighlight != null)
-                _ToolbarButton(
-                  icon: Icons.check_circle,
-                  label: 'Завершить',
-                  onTap: () {
-                    widget.onFinishHighlight!();
-                    widget.onDismiss();
-                  },
+        child: _expanded
+            ? ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height / 2),
+                child: SingleChildScrollView(
+                  child: Wrap(
+                    children: [
+                      ...actions,
+                      _ToolbarButton(
+                        icon: Icons.expand_more,
+                        label: 'Свернуть',
+                        onTap: () => setState(() => _expanded = false),
+                      ),
+                    ],
+                  ),
                 ),
-              if (widget.highlightMode == HighlightSelectionMode.startSet &&
-                  widget.onCancelHighlight != null)
-                _ToolbarButton(
-                  icon: Icons.cancel,
-                  label: 'Отменить',
-                  onTap: () {
-                    widget.onCancelHighlight!();
-                    widget.onDismiss();
-                  },
-                ),
-              _ToolbarButton(
-                icon: Icons.highlight,
-                label: 'Выделить',
-                onTap: () => unawaited(_pickHighlightColor(context)),
+              )
+            : Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: actions),
+                    ),
+                  ),
+                  // Outside the scroll, or nobody learns about the actions behind the edge.
+                  _ToolbarButton(
+                    icon: Icons.expand_less,
+                    label: 'Ещё',
+                    onTap: () => setState(() => _expanded = true),
+                  ),
+                ],
               ),
-              _ToolbarButton(
-                icon: Icons.sticky_note_2,
-                label: 'Заметка',
-                onTap: () => unawaited(_addNote(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.copy,
-                label: 'Копировать',
-                onTap: () async {
-                  if (_selectedText != null) {
-                    await Clipboard.setData(ClipboardData(text: _selectedText!));
-                    if (context.mounted) {
-                      unawaited(SmartDialog.showToast('Текст скопирован'));
-                    }
-                  }
-                  widget.onDismiss();
-                },
-              ),
-              // TTS: pause/resume keeps the platform's native progress, while
-              // stop remains available as an explicit reset action.
-              if (_selectedText != null && _selectedText!.isNotEmpty)
-                _ToolbarButton(
-                  icon: _ttsController.isPlaying
-                      ? Icons.pause_circle_outline
-                      : _ttsController.isPaused
-                      ? Icons.play_circle_outline
-                      : Icons.volume_up,
-                  label: _ttsController.isPlaying
-                      ? 'Пауза'
-                      : _ttsController.isPaused
-                      ? 'Продолжить'
-                      : 'Озвучить',
-                  onTap: () {
-                    if (_ttsController.isPlaying) {
-                      unawaited(_pauseSelectedText());
-                    } else if (_ttsController.isPaused) {
-                      unawaited(_resumeSelectedText());
-                    } else {
-                      unawaited(_speakSelectedText(_selectedText!));
-                    }
-                  },
-                ),
-              if (_selectedText != null &&
-                  _selectedText!.isNotEmpty &&
-                  (_ttsController.isPlaying || _ttsController.isPaused))
-                _ToolbarButton(
-                  icon: Icons.stop_circle_outlined,
-                  label: 'Остановить',
-                  onTap: () {
-                    _ttsController.stop();
-                    setState(() {});
-                  },
-                ),
-              _ToolbarButton(
-                icon: Icons.format_quote,
-                label: 'Цитата',
-                onTap: () => unawaited(_addQuote(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.bookmark_add,
-                label: 'Закладка',
-                onTap: () => unawaited(_addBookmark(context)),
-              ),
-              _ToolbarButton(
-                icon: Icons.bookmark,
-                label: 'Метка',
-                onTap: () => unawaited(_addHighlightBookmark(context)),
-              ),
-              if (widget.highlightMode == HighlightSelectionMode.idle &&
-                  widget.onSetHighlightStart != null)
-                _ToolbarButton(
-                  icon: Icons.vertical_align_top,
-                  label: 'Отсюда',
-                  onTap: () {
-                    widget.onSetHighlightStart!();
-                    widget.onDismiss();
-                  },
-                ),
-              _ToolbarButton(
-                icon: Icons.share,
-                label: 'Поделиться',
-                onTap: () async {
-                  if (_selectedText != null && _selectedText!.isNotEmpty) {
-                    await SharePlus.instance.share(
-                      ShareParams(text: _selectedText),
-                    );
-                  }
-                  widget.onDismiss();
-                },
-              ),
-              _ToolbarButton(
-                icon: Icons.search,
-                label: 'В поиске',
-                onTap: () async {
-                  if (_selectedText != null && _selectedText!.isNotEmpty) {
-                    final query = Uri.encodeComponent(_selectedText!);
-                    final uri = Uri.parse('https://www.google.com/search?q=$query');
-                    try {
-                      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      if (!launched && context.mounted) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    } on Object {
-                      if (context.mounted) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    }
-                  }
-                  widget.onDismiss();
-                },
-              ),
-              // HG-7.5: in-book search from context
-              if (widget.onSearchInBook != null && _selectedText != null)
-                _ToolbarButton(
-                  icon: Icons.menu_book,
-                  label: 'В книге',
-                  onTap: () {
-                    widget.onSearchInBook!(_selectedText!);
-                    widget.onDismiss();
-                  },
-                ),
-              _ToolbarButton(
-                icon: Icons.translate,
-                label: 'Перевод',
-                onTap: () async {
-                  if (_selectedText != null && _selectedText!.isNotEmpty) {
-                    final query = Uri.encodeComponent(_selectedText!);
-                    final uri = Uri.parse(
-                      'https://translate.google.com/?sl=auto&tl=ru&text=$query',
-                    );
-                    try {
-                      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      if (!launched && context.mounted) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    } on Object {
-                      if (context.mounted) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    }
-                  }
-                  widget.onDismiss();
-                },
-              ),
-              // An online lookup is always explicitly confirmed before the
-              // selected text is sent to the configured source.
-              _ToolbarButton(
-                icon: Icons.menu_book,
-                label: 'Словарь',
-                onTap: () async {
-                  if (_selectedText != null && _selectedText!.isNotEmpty) {
-                    final query = _selectedText!.trim();
-                    // The toolbar and its context are gone after the dismissal.
-                    if (context.mounted) await _startDictionaryLookup(context, query);
-                  }
-                  if (mounted) widget.onDismiss();
-                },
-              ),
-              _ToolbarButton(
-                icon: Icons.history,
-                label: 'История',
-                onTap: () async {
-                  await _showDictionaryHistory(context);
-                  if (mounted) widget.onDismiss();
-                },
-              ),
-              _ToolbarButton(
-                icon: Icons.tune,
-                label: 'Источник',
-                onTap: () => unawaited(_showDictionarySourceEditor()),
-              ),
-              // HG-7.7: Wikipedia search
-              _ToolbarButton(
-                icon: Icons.language,
-                label: 'Википедия',
-                onTap: () async {
-                  if (_selectedText != null && _selectedText!.isNotEmpty) {
-                    final query = Uri.encodeComponent(_selectedText!);
-                    final uri = Uri.parse('https://ru.wikipedia.org/wiki/$query');
-                    try {
-                      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      if (!launched && context.mounted) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    } on Object {
-                      if (context.mounted) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    }
-                  }
-                  widget.onDismiss();
-                },
-              ),
-              _ToolbarButton(
-                icon: Icons.speed,
-                label: _playbackSpeedLabel,
-                onTap: () => unawaited(_showPlaybackSpeedSheet()),
-              ),
-              _ToolbarButton(
-                icon: Icons.record_voice_over_outlined,
-                label: _speechLanguageLabel,
-                onTap: () => unawaited(_showSpeechLanguageSheet()),
-              ),
-              _ToolbarButton(
-                icon: _ttsController.hasSleepTimer ? Icons.timer : Icons.timer_outlined,
-                label: _sleepTimerLabel,
-                onTap: () => unawaited(_showSleepTimerSheet()),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -917,7 +946,19 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
   Future<void> _speakSelectedText(String text) async {
     try {
       await _ttsController.speak(text);
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      // On a narrow phone the button that stops the speech appears behind the edge.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_stopKey.currentContext case final stop?) {
+          Scrollable.ensureVisible(
+            stop,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          );
+        }
+      });
+    } on SpeechUnavailable {
+      unawaited(SmartDialog.showToast(SpeechUnavailable.message));
     } on Object catch (e) {
       debugPrint('TTS error: $e');
     }
@@ -1212,12 +1253,66 @@ class _HighlightColor {
   final Color value;
 }
 
+/// Controls of the speech that goes on after its text is no longer selected.
+class ReaderSpeechBar extends StatefulWidget {
+  const ReaderSpeechBar({super.key, this.ttsController});
+
+  final TtsController? ttsController;
+
+  @override
+  State<ReaderSpeechBar> createState() => _ReaderSpeechBarState();
+}
+
+class _ReaderSpeechBarState extends State<ReaderSpeechBar> {
+  late final _speech = widget.ttsController ?? TtsController.instance;
+
+  Future<void> _toggle() async {
+    try {
+      await (_speech.isPlaying ? _speech.pause() : _speech.resume());
+    } on Object catch (e) {
+      debugPrint('TTS pause error: $e');
+      unawaited(SmartDialog.showToast('Не удалось продолжить озвучивание'));
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _speech,
+    builder: (context, _) => !_speech.isPlaying && !_speech.isPaused
+        ? const SizedBox.shrink()
+        : Material(
+            color: Theme.of(context).colorScheme.surface,
+            elevation: 8,
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: Icon(
+                    _speech.isPlaying ? Icons.pause_circle_outline : Icons.play_circle_outline,
+                  ),
+                  tooltip: _speech.isPlaying ? 'Пауза' : 'Продолжить',
+                  onPressed: _toggle,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.stop_circle_outlined),
+                  tooltip: 'Остановить озвучивание',
+                  onPressed: () => setState(_speech.stop),
+                ),
+              ],
+            ),
+          ),
+  );
+}
+
 class _ToolbarButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
   const _ToolbarButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -1231,7 +1326,7 @@ class _ToolbarButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

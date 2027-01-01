@@ -125,6 +125,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   String? _verticalGestureFeedback;
   Timer? _verticalGestureFeedbackTimer;
   String? _selectedText;
+  final _selectionArea = GlobalKey<SelectionAreaState>();
   TextPlace? _selectionPlace;
 
   /// The last touch of the text: it may begin a selection.
@@ -437,6 +438,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
     _pinchedFontSize = size.roundToDouble();
     _showVerticalGestureFeedback('Размер шрифта ${size.round()}');
+  }
+
+  /// The text loses its colour together with the toolbar.
+  void _clearSelection() {
+    setState(() => _selectedText = null);
+    _selectionArea.currentState?.selectableRegion.clearSelection();
   }
 
   /// The pages are split once, when the fingers are up.
@@ -1319,13 +1326,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               onClose: () => _ctrl.clearSearchHighlight(),
             ),
           ),
+        if (_selectedText == null)
+          Positioned(
+            bottom: MediaQuery.paddingOf(context).bottom + 80,
+            right: 12,
+            child: const ReaderSpeechBar(),
+          ),
         if (_selectedText != null)
           Positioned(
             // Like the search: the colour sheet answers to this very toolbar.
             key: const ValueKey('reader-selection'),
             bottom: MediaQuery.paddingOf(context).bottom + 80,
-            left: 24,
-            right: 24,
+            left: 12,
+            right: 12,
             child: ReaderSelectionToolbar(
               bookId: widget.bookId,
               chapterIndex: selectionChapter,
@@ -1333,12 +1346,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
               parts: selection,
               selectedText: _selectedText!,
-              onDismiss: () => setState(() => _selectedText = null),
+              onDismiss: _clearSelection,
               onSearchInBook: (query) {
-                setState(() {
-                  _pendingSearchQuery = query;
-                  _selectedText = null;
-                });
+                _pendingSearchQuery = query;
+                _clearSelection();
                 _ctrl.toggleSearch();
               },
               highlightMode: readerState.highlightMode,
@@ -1349,7 +1360,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   _selectedText ?? '',
                   near: selectionOffset,
                 );
-                setState(() => _selectedText = null);
+                _clearSelection();
               },
               onFinishHighlight: () {
                 unawaited(
@@ -1362,11 +1373,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     endNear: selectionOffset,
                   ),
                 );
-                setState(() => _selectedText = null);
+                _clearSelection();
               },
               onCancelHighlight: () {
                 _ctrl.cancelMultiHighlight();
-                setState(() => _selectedText = null);
+                _clearSelection();
               },
             ),
           ),
@@ -1424,7 +1435,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     void handleTap(TapUpDetails details) {
       if (!_canInteract) return;
       if (_selectedText != null) {
-        setState(() => _selectedText = null);
+        _clearSelection();
         return;
       }
       _ctrl.handleTap(details, MediaQuery.sizeOf(context));
@@ -1432,6 +1443,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
     if (readerState.metadata == null) return const SizedBox.shrink();
     return SelectionAreaWrapper(
+      areaKey: _selectionArea,
       onSelectionChanged: (selectedContent) {
         // Back to the text of the book, see ReaderChapter.withoutHyphenation.
         final selectedText = selectedContent?.plainText.replaceAll('\u2060', '\u00AD');

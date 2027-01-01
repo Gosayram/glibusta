@@ -36,6 +36,14 @@ void main() {
 
     expect(find.byType(SingleChildScrollView), findsOneWidget);
     expect(tester.takeException(), isNull);
+    expect(find.text('Википедия').hitTestable(), findsNothing);
+    await tester.tap(find.text('Ещё'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Свернуть'));
+    await tester.tap(find.text('Свернуть'));
+    await tester.pump();
+    expect(find.text('Ещё'), findsOneWidget);
   });
 
   testWidgets('uses the parent-updated selection for in-book search', (tester) async {
@@ -429,5 +437,26 @@ void main() {
       isTrue,
     );
     semantics.dispose();
+  });
+
+  testWidgets('the speech can be stopped when nothing is selected', (tester) async {
+    final tts = _MockFlutterTts();
+    when(() => tts.setLanguage(any())).thenAnswer((_) async {});
+    when(() => tts.setSpeechRate(any())).thenAnswer((_) async {});
+    when(() => tts.speak(any())).thenAnswer((_) async {});
+    when(() => tts.pause()).thenAnswer((_) async {});
+    when(() => tts.stop()).thenAnswer((_) async {});
+    final speech = TtsController.forTesting(() => tts);
+    addTearDown(speech.dispose);
+    await speech.speak('chapter');
+
+    await tester.pumpWidget(MaterialApp(home: ReaderSpeechBar(ttsController: speech)));
+    await tester.tap(find.byTooltip('Пауза'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Продолжить'), findsOneWidget);
+    await tester.tap(find.byTooltip('Остановить озвучивание'));
+    await tester.pumpAndSettle();
+    expect(speech.isPaused, isFalse);
+    expect(find.byType(IconButton), findsNothing);
   });
 }
