@@ -46,7 +46,7 @@ void main() {
       final page = await dio.get<String>('/');
       expect(page.data!.contains('/user/logout'), isTrue, reason: 'the site knows the user');
 
-      await repository.logout();
+      await repository.logout(session);
       final after = await dio.get<String>('/');
       expect(after.data!.contains('/user/logout'), isFalse, reason: 'the session is over');
     },

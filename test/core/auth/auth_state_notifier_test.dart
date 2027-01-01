@@ -70,7 +70,25 @@ void main() {
 
     expect(container.read(authStateProvider).value!.session, isNull);
     verify(() => secureStorage.delete(key: 'auth_password')).called(1);
-    verifyNever(() => authRepository.logout());
+    verifyNever(() => authRepository.logout(any()));
+  });
+
+  test('logout does not wait for the answer of the site', () async {
+    const session = UserSession(name: 'user', cookies: {'a': 'b'});
+    when(
+      () => authRepository.login(name: 'user', password: 'password', persistent: true),
+    ).thenAnswer((_) async => session);
+    when(() => authRepository.logout(any())).thenAnswer((_) => Completer<void>().future);
+    final notifier = container.read(authStateProvider.notifier);
+    await container.read(authStateProvider.future);
+    await notifier.login('user', 'password', true);
+
+    unawaited(notifier.logout());
+    await pumpEventQueue();
+
+    expect(container.read(authStateProvider).value!.isAuthenticated, isFalse);
+    verify(() => secureStorage.delete(key: 'auth_password')).called(1);
+    verify(() => authRepository.logout(session)).called(1);
   });
 
   test('an answer that comes after the site was changed signs nobody in', () async {

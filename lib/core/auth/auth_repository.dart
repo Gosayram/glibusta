@@ -7,7 +7,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../http/app_interceptors.dart' show isAccountSite;
+import '../http/app_interceptors.dart' show isAccountSite, sessionCookie;
 import '../http/dio_provider.dart';
 import '../logging/app_logger.dart';
 
@@ -114,8 +114,13 @@ class AuthRepository {
     );
   }
 
-  Future<void> logout() async {
-    await _dio.get<String>('/user/logout');
+  /// The app has forgotten [session] by now, so its cookie is given here.
+  Future<void> logout(UserSession? session) async {
+    final site = _dio.options.baseUrl;
+    await _dio.get<String>(
+      '/user/logout',
+      options: Options(headers: {'Cookie': ?sessionCookie(session, Uri.parse(site), site)}),
+    );
   }
 
   String? _extractFormValue(String html, String fieldName) {
@@ -304,19 +309,19 @@ class AuthStateNotifier extends _$AuthStateNotifier {
   }
 
   Future<void> logout() async {
-    // ponytail: flip state first so UI shows logout immediately, then
-    // best-effort the network call.
-    state = const AsyncValue.loading();
+    final session = state.value?.session;
+    final repository = ref.read(authRepositoryProvider);
+    // First here: a silent site must not keep the user signed in.
+    await forgetSession();
     try {
-      await ref.read(authRepositoryProvider).logout();
+      await repository.logout(session);
     } on Object catch (e) {
       AppLogger().warning(
-        'Logout API failed (proceeding with local cleanup): $e',
+        'Logout API failed (the session is forgotten here): $e',
         name: 'Auth',
         error: e,
       );
     }
-    await forgetSession();
   }
 
   /// The session and the saved password belong to one site: another address must
