@@ -17,6 +17,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/platform/adaptive_context.dart';
 import '../../../core/platform/file_picker_service.dart';
 import '../../../shared/widgets/whole_words_text.dart';
+import '../data/link_explanation.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/parsers/quiz_parser.dart';
 import '../data/reader_colors.dart';
@@ -972,6 +973,9 @@ Color? _cssColorFromString(String raw) {
   };
 }
 
+/// The number or the star of a note.
+final _noteMark = RegExp(r'^\s*[\[({]?\s*(\d{1,4}|\*+)\s*[\])}]?\s*$');
+
 List<InlineSpan> _readerRichTextSpans(
   List<RichSpan> richSpans,
   TextStyle baseStyle,
@@ -981,6 +985,7 @@ List<InlineSpan> _readerRichTextSpans(
   bool applyBookColors = true,
 }) {
   final spans = <InlineSpan>[];
+  final linkLine = isLinkLine(richSpans);
   for (final span in richSpans) {
     if (span.lineBreak) {
       spans.add(const TextSpan(text: '\n'));
@@ -1029,7 +1034,16 @@ List<InlineSpan> _readerRichTextSpans(
       if (cssColor != null) spanStyle = spanStyle.copyWith(color: cssColor);
     }
     if (span.href != null) {
-      spanStyle = spanStyle.copyWith(color: linkColor, decoration: TextDecoration.underline);
+      // Links do not stand out from the text: a page full of them is hard to read.
+      if (span.superscript || span.subscript || _noteMark.hasMatch(span.text)) {
+        spanStyle = spanStyle.copyWith(color: spanStyle.color?.withValues(alpha: 0.7));
+      } else if (!linkLine) {
+        spanStyle = spanStyle.copyWith(
+          decoration: TextDecoration.underline,
+          decorationStyle: TextDecorationStyle.dotted,
+          decorationColor: linkColor.withValues(alpha: 0.6),
+        );
+      }
     }
     if (span.superscript || span.subscript) {
       final supFontSize = baseStyle.fontSize != null ? baseStyle.fontSize! * 0.7 : 12.0;

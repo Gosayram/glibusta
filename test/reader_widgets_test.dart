@@ -1227,6 +1227,54 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('a word is explained over the page', (tester) async {
+      const chapter = ReaderChapter(
+        index: 0,
+        title: 'Глава 1',
+        blocks: [
+          ReaderBlock(
+            index: 0,
+            text: 'Поднялся на ют корабля',
+            richSpans: [
+              RichSpan(text: 'Поднялся на '),
+              RichSpan(text: 'ют', href: '#yut'),
+              RichSpan(text: ' корабля'),
+            ],
+          ),
+          ReaderBlock(index: 1, text: 'Ют', type: BlockType.footnote, noteId: 'yut'),
+          ReaderBlock(index: 2, text: 'Кормовая часть палубы.'),
+          ReaderBlock(index: 3, text: 'Ял', type: BlockType.footnote, noteId: 'yal'),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            databaseProvider.overrideWithValue(db),
+            bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db, chapter: chapter)),
+            readerSettingsProvider.overrideWith(
+              () => _TestReaderSettingsNotifier(const ReaderSettings()),
+            ),
+          ],
+          child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final controller = ProviderScope.containerOf(
+        tester.element(find.byType(ReaderScreen)),
+      ).read(readerControllerProvider('book-1'));
+      final content = tester.widget<ReaderContentBody>(find.byType(ReaderContentBody));
+      content.onLinkTap!('#yut');
+      await tester.pumpAndSettle();
+      expect(controller.hasLinkBack, isFalse);
+
+      await tester.tap(find.text('Открыть в книге'));
+      await tester.pumpAndSettle();
+      expect(controller.hasLinkBack, isTrue);
+      expect(controller.state.currentPosition.paragraphIndex, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    });
+
     testWidgets(
       'ignores small macOS precise scroll deltas in paginated mode',
       (tester) async {
@@ -2232,7 +2280,10 @@ void main() {
                       ReaderBlock(
                         index: 0,
                         text: 'Link',
-                        richSpans: [RichSpan(text: 'Link', href: '#target')],
+                        richSpans: [
+                          RichSpan(text: 'The '),
+                          RichSpan(text: 'Link', href: '#target'),
+                        ],
                       ),
                     ],
                   ),
@@ -2256,7 +2307,7 @@ void main() {
     );
     final textSpan = text.textSpan! as TextSpan;
     final linkSpan = textSpan.children!.last as TextSpan;
-    expect(linkSpan.style!.color, const Color(0xFF64B5F6));
+    expect(linkSpan.style!.decorationColor, const Color(0xFF64B5F6).withValues(alpha: 0.6));
   });
 
   for (final mode in [ReaderMode.focus, ReaderMode.rsvp]) {

@@ -28,8 +28,10 @@ import '../../bookmarks/data/bookmarks_providers.dart';
 import '../../highlights/presentation/highlight_providers.dart';
 import '../../home/presentation/reading_stats_provider.dart';
 import '../../library/data/book_delete_service.dart';
+import '../data/book_open_service.dart';
 import '../data/color_preset_service.dart';
 import '../data/epub_anchor_resolver.dart';
+import '../data/link_explanation.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/reader_colors.dart';
 import '../data/reading_info_formatter.dart';
@@ -479,6 +481,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       href: href,
     );
     if (target != null) {
+      unawaited(_openLinkTarget(href, readerState, target));
+      return;
+    }
+
+    // Fallback: search for block with matching noteId (legacy)
+    final chapterIndex = readerState.currentPosition.chapterIndex;
+    final chapter = readerState.loadedChapters[chapterIndex];
+    if (chapter == null) return;
+    final note = chapter.blocks.indexWhere((block) => block.noteId == anchor);
+    if (note >= 0) {
+      unawaited(
+        _openLinkTarget(href, readerState, (chapterIndex: chapterIndex, paragraphIndex: note)),
+      );
+      return;
+    }
+
+    unawaited(HapticFeedback.selectionClick());
+  }
+
+  /// A word is explained over the page: leaving for a dictionary at the end of the book
+  /// loses the line. Links of a contents page go to their place.
+  Future<void> _openLinkTarget(
+    String href,
+    ReaderState readerState,
+    ({int chapterIndex, int paragraphIndex}) target,
+  ) async {
+    void go() {
       _ctrl.pushLinkPosition();
       _ctrl.jumpToPosition(
         readerState.currentPosition.copyWith(
@@ -489,49 +518,83 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           progressPercent: 0,
         ),
       );
-      return;
     }
 
-    // Fallback: search for block with matching noteId (legacy)
-    final chapterIndex = readerState.currentPosition.chapterIndex;
-    final chapter = readerState.loadedChapters[chapterIndex];
-    if (chapter == null) return;
-
-    for (int i = 0; i < chapter.blocks.length; i++) {
-      final block = chapter.blocks[i];
-      if (block.noteId == anchor) {
-        _ctrl.pushLinkPosition();
-        _ctrl.jumpToPosition(
-          readerState.currentPosition.copyWith(
-            bookId: widget.bookId,
-            chapterIndex: chapterIndex,
-            paragraphIndex: i,
-            localOffset: 0,
-            progressPercent: 0,
-          ),
-        );
-        return;
-      }
-    }
-
-    unawaited(HapticFeedback.selectionClick());
+    final source = readerState.loadedChapters[readerState.currentPosition.chapterIndex];
+    if (source == null || !isExplainingLink(source, href, target: target)) return go();
+    final chapter =
+        readerState.loadedChapters[target.chapterIndex] ??
+        await ref
+            .read(bookOpenServiceProvider)
+            .loadChapter(widget.bookId, target.chapterIndex)
+            .onError((_, _) => null);
+    if (!mounted) return;
+    final anchors = readerState.metadata?.metadata?['epubAnchors'];
+    final targets = {
+      if (anchors is Map)
+        for (final anchor in anchors.values)
+          if (anchor is Map && anchor['chapterIndex'] == target.chapterIndex)
+            anchor['paragraphIndex'],
+    };
+    final text = chapter == null
+        ? null
+        : explanationAt(
+            chapter,
+            target.paragraphIndex,
+            (i) => targets.contains(i) || chapter.blocks[i].noteId != null,
+          );
+    if (text == null) return go();
+    _showFootnotePopover(text, onOpen: go);
   }
 
-  void _showFootnotePopover(String text) {
+  void _showFootnotePopover(String text, {VoidCallback? onOpen}) {
     unawaited(HapticFeedback.selectionClick());
-    showDialog<void>(
+    final settings = ref.read(readerSettingsProvider);
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Примечание'),
-        content: SingleChildScrollView(
-          child: Text(text, style: const TextStyle(fontSize: 15, height: 1.5)),
+      showDragHandle: true,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxWidth: 640,
+        maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                child: Text(
+                  text,
+                  style: TextStyle(fontSize: settings.fontSize, height: settings.lineHeight),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: OverflowBar(
+                alignment: MainAxisAlignment.end,
+                spacing: 8,
+                children: [
+                  if (onOpen != null)
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        onOpen();
+                      },
+                      child: const Text('Открыть в книге'),
+                    ),
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Закрыть'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Закрыть'),
-          ),
-        ],
       ),
     );
   }
