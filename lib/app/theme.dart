@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -72,6 +73,11 @@ class AppTheme {
   /// At least 1.3 times larger; a bigger font chosen in the system stays.
   static TextScaler lowVisionScaler(TextScaler system) =>
       system.scale(14) < 14 * 1.3 ? const TextScaler.linear(1.3) : system;
+
+  /// The look of books in this mode has large letters already, 26 instead of 16. They
+  /// grow only when the system font would make the usual ones even larger.
+  static TextScaler lowVisionPageScaler(TextScaler app) =>
+      TextScaler.linear(math.max(1, app.scale(16) / 26));
 
   static ThemeData _build(Brightness brightness, ColorScheme? dynamicScheme, bool highContrast) {
     // The system scheme lacks the surfaceContainer roles, so only its key

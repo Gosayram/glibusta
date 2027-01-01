@@ -228,8 +228,9 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
             letterSpacing: 0.5,
             wordSpacing: 3,
             fontWeightDelta: 0.3,
-            paragraphSpacing: 26,
-            paragraphFirstLineIndent: 32,
+            paragraphSpacing: 13,
+            // Few words fit in a line: a gap tells paragraphs apart and costs no width.
+            paragraphFirstLineIndent: 0,
             margin: 16,
             ignoreBookAlignment: true,
           )

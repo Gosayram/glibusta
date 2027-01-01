@@ -70,5 +70,12 @@ void main() {
   test('a larger system font is kept', () {
     expect(AppTheme.lowVisionScaler(TextScaler.noScaling).scale(10), 13);
     expect(AppTheme.lowVisionScaler(const TextScaler.linear(2)).scale(10), 20);
+    // Letters of a book are large already, both must not multiply.
+    double page(double system) => AppTheme.lowVisionPageScaler(
+      AppTheme.lowVisionScaler(TextScaler.linear(system)),
+    ).scale(26);
+    expect(page(1), 26);
+    expect(page(1.5), 26);
+    expect(page(2), closeTo(32, 0.01));
   });
 }

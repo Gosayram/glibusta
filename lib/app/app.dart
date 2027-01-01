@@ -262,10 +262,12 @@ class _GlibustaAppState extends ConsumerState<GlibustaApp> {
                   ),
                 ),
               );
-              if (!lowVision) return page;
               final media = MediaQuery.of(context);
+              // Always here: a wrapper that comes and goes would build the screens anew.
               return MediaQuery(
-                data: media.copyWith(textScaler: AppTheme.lowVisionScaler(media.textScaler)),
+                data: lowVision
+                    ? media.copyWith(textScaler: AppTheme.lowVisionScaler(media.textScaler))
+                    : media,
                 child: page,
               );
             },

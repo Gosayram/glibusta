@@ -323,6 +323,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
+  Widget _pageFontScale(Widget page) {
+    final media = MediaQuery.of(context);
+    // Always here: a wrapper that comes and goes would open the book anew.
+    return MediaQuery(
+      data: ref.watch(lowVisionProvider)
+          ? media.copyWith(textScaler: AppTheme.lowVisionPageScaler(media.textScaler))
+          : media,
+      child: page,
+    );
+  }
+
   // Horizontal swipe for page turns
   double _dragStartX = 0;
   bool _isHorizontalDrag = false;
@@ -1543,23 +1554,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               onAction: _canInteract ? _ctrl.handleCornerLongPress : (_) {},
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-                child: ReaderContentBody(
-                  metadata: readerState.metadata!,
-                  loadedChapters: readerState.loadedChapters,
-                  settings: settings,
-                  scrollController: _ctrl.scrollController,
-                  onTap: handleTap,
-                  initialPage: readerState.currentPosition.chapterIndex,
-                  initialParagraph: readerState.currentPosition.paragraphIndex,
-                  initialPart: readerState.currentPosition.localOffset / 100,
-                  highlightQuery: readerState.highlightedQuery,
-                  chapterHighlights: _buildChapterHighlights(),
-                  customColors: _resolveCustomColors(settings),
-                  onLinkTap: (href) => _handleLinkTap(href, readerState),
-                  onPageChanged: (chapterIndex) => _ctrl.handlePageChanged(chapterIndex),
-                  onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
-                  onEndReached: _ctrl.handleEndReached,
-                  pageTurns: _ctrl.pageTurns,
+                child: _pageFontScale(
+                  ReaderContentBody(
+                    metadata: readerState.metadata!,
+                    loadedChapters: readerState.loadedChapters,
+                    settings: settings,
+                    scrollController: _ctrl.scrollController,
+                    onTap: handleTap,
+                    initialPage: readerState.currentPosition.chapterIndex,
+                    initialParagraph: readerState.currentPosition.paragraphIndex,
+                    initialPart: readerState.currentPosition.localOffset / 100,
+                    highlightQuery: readerState.highlightedQuery,
+                    chapterHighlights: _buildChapterHighlights(),
+                    customColors: _resolveCustomColors(settings),
+                    onLinkTap: (href) => _handleLinkTap(href, readerState),
+                    onPageChanged: (chapterIndex) => _ctrl.handlePageChanged(chapterIndex),
+                    onFocusPositionChanged: _ctrl.handleFocusPositionChanged,
+                    onEndReached: _ctrl.handleEndReached,
+                    pageTurns: _ctrl.pageTurns,
+                  ),
                 ),
               ),
             ),
