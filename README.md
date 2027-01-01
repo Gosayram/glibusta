@@ -111,12 +111,13 @@ checked by SHA-256. The app lists them from the best to the worst:
 | ---------------------------------------------------------------------- | -------: | ----------------- | ------------------------------------------------ |
 | [Silero v5](https://github.com/snakers4/silero-models)[^silero]        |        5 | 162 MB            | CC BY-NC-SA 4.0                                  |
 | [Supertonic 3](https://huggingface.co/Supertone/supertonic-3)          |       10 | 138 MB            | OpenRAIL-M                                       |
-| [RHVoice](https://github.com/RHVoice/RHVoice)                          |       14 | 6–18 MB per voice | CC BY-NC-ND 4.0 for a part, see its licence page |
 | [Piper](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models) |        4 | 20 MB per voice   | CC0; Ruslan CC BY-NC-SA 4.0; Irina not stated    |
+| [RHVoice](https://github.com/RHVoice/RHVoice)                          |       14 | 6–18 MB per voice | CC BY-NC-ND 4.0 for a part, see its licence page |
 
-Silero is first because it alone puts the stress by the meaning of the sentence. The others are
-ordered by measurements, not by ear: the cleanness of the sound (DNSMOS) and the mistakes of
-speech recognition on the same text. All read Russian, Supertonic reads English too.
+Silero is first because it alone puts the stress by the meaning of the sentence. RHVoice is the
+smallest and fastest, but sounds like a machine, so it is last. Inside an engine the voices are
+ordered by the cleanness of the sound (DNSMOS) and the mistakes of speech recognition on the same
+text; the first voice of Supertonic is chosen by ear. All read Russian, Supertonic reads English too.
 
 **Before any commercial use** remove Silero, RHVoice, Ruslan and Irina from
 `lib/core/speech/voice_catalog.dart`.

@@ -104,8 +104,11 @@ const _engines = {
         'Только для личного, некоммерческого использования',
   ),
   VoiceEngine.supertonic: ('Supertonic', 'Читают по-русски и по-английски'),
-  VoiceEngine.rhvoice: ('RHVoice', 'Маленькие и быстрые русские голоса: подходят слабым телефонам'),
   VoiceEngine.piper: ('Piper', 'Русские голоса среднего размера'),
+  VoiceEngine.rhvoice: (
+    'RHVoice',
+    'Маленькие и быстрые русские голоса для слабых телефонов. Звучат механически',
+  ),
 };
 
 class VoicesScreen extends ConsumerStatefulWidget {

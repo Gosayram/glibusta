@@ -23,14 +23,67 @@ const sileroIncluded = bool.fromEnvironment('SILERO');
 
 /// Where the voices come from and their licences: README.md, «Voices».
 ///
-/// The best come first. Silero is on top, as it alone puts the stress by the meaning; the
-/// rest follow the cleanness of the sound (DNSMOS) and the letters that speech recognition
-/// mistook (GigaAM v3), measured on twelve sentences.
+/// The best come first. Silero is on top, as it alone puts the stress by the meaning. RHVoice is
+/// last: it is clean but sounds like a machine, which the measurements do not notice. Inside an
+/// engine the voices follow the cleanness of the sound (DNSMOS) and the letters that speech
+/// recognition mistook (GigaAM v3) on twelve sentences; «Женский 3» is first by ear.
 final voiceCatalog = [
   // shortcut: the ONNX Runtime of sherpa_onnx for macOS is hidden inside its library;
   // add a separate one when Silero is wanted there.
   if (sileroIncluded && Platform.isAndroid) _silero,
   _supertonic3,
+  const VoicePack(
+    id: 'piper-irina',
+    engine: VoiceEngine.piper,
+    speakers: {0: 'Ирина'},
+    files: [
+      VoiceFile(
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium-int8.tar.bz2',
+        21149417,
+        'b0000a509f7551a80742eed5c43b8eb03f469cb9f0a42f6feee96ce0da0ebab8',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'piper-denis',
+    engine: VoiceEngine.piper,
+    speakers: {0: 'Денис'},
+    files: [
+      VoiceFile(
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium-int8.tar.bz2',
+        21058905,
+        'd710e29eb7854c42461d16d65d3cef753cc559639ca75806edc75ba71f23af66',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'piper-dmitri',
+    engine: VoiceEngine.piper,
+    speakers: {0: 'Дмитрий'},
+    files: [
+      VoiceFile(
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-dmitri-medium-int8.tar.bz2',
+        21129441,
+        '7636793307f634ce54c6e65528a91a61683114f1a6635a08caf64ba6c54e6a63',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'piper-ruslan',
+    engine: VoiceEngine.piper,
+    speakers: {0: 'Руслан'},
+    files: [
+      VoiceFile(
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-ruslan-medium-int8.tar.bz2',
+        21127907,
+        '93b9f8c7b34c1420bdc253a0ce5ab1cb6b6be2e8fa26c1f3b36c6189233c3e7e',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
   const VoicePack(
     id: 'rhvoice-irina',
     engine: VoiceEngine.rhvoice,
@@ -227,58 +280,6 @@ final voiceCatalog = [
       ),
     ],
   ),
-  const VoicePack(
-    id: 'piper-irina',
-    engine: VoiceEngine.piper,
-    speakers: {0: 'Ирина'},
-    files: [
-      VoiceFile(
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium-int8.tar.bz2',
-        21149417,
-        'b0000a509f7551a80742eed5c43b8eb03f469cb9f0a42f6feee96ce0da0ebab8',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'piper-denis',
-    engine: VoiceEngine.piper,
-    speakers: {0: 'Денис'},
-    files: [
-      VoiceFile(
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium-int8.tar.bz2',
-        21058905,
-        'd710e29eb7854c42461d16d65d3cef753cc559639ca75806edc75ba71f23af66',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'piper-dmitri',
-    engine: VoiceEngine.piper,
-    speakers: {0: 'Дмитрий'},
-    files: [
-      VoiceFile(
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-dmitri-medium-int8.tar.bz2',
-        21129441,
-        '7636793307f634ce54c6e65528a91a61683114f1a6635a08caf64ba6c54e6a63',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'piper-ruslan',
-    engine: VoiceEngine.piper,
-    speakers: {0: 'Руслан'},
-    files: [
-      VoiceFile(
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-ruslan-medium-int8.tar.bz2',
-        21127907,
-        '93b9f8c7b34c1420bdc253a0ce5ab1cb6b6be2e8fa26c1f3b36c6189233c3e7e',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
 ];
 
 const _silero = VoicePack(
@@ -331,9 +332,9 @@ const _supertonic3 = VoicePack(
   id: 'supertonic-3',
   engine: VoiceEngine.supertonic,
   speakers: {
+    2: 'Женский 3',
     7: 'Мужской 3',
     6: 'Мужской 2',
-    2: 'Женский 3',
     0: 'Женский 1',
     9: 'Мужской 5',
     5: 'Мужской 1',
