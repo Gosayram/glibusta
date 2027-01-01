@@ -18,22 +18,27 @@ enum LibrarySort {
 
 /// Returns a new, deterministically ordered list without mutating [books].
 List<Book> sortLibraryBooks(Iterable<Book> books, LibrarySort sort) {
-  final sorted = books.toList();
-  sorted.sort((left, right) {
-    final primary = switch (sort) {
-      LibrarySort.recentlyAdded => _addedAt(right).compareTo(_addedAt(left)),
-      LibrarySort.title => _compareText(left.title, right.title),
-      LibrarySort.author => _compareAuthor(left.displayAuthor, right.displayAuthor),
-      LibrarySort.progress => 0, // DB-level only, no in-memory fallback
-    };
-    return primary != 0 ? primary : _compareText(left.id, right.id);
+  // The keys are made once for a book: a sort compares each book many times.
+  final keyed = [
+    for (final book in books)
+      (
+        book: book,
+        key: switch (sort) {
+          LibrarySort.title => book.title.toLowerCase(),
+          LibrarySort.author => normalizeAuthorForSort(book.displayAuthor),
+          LibrarySort.recentlyAdded || LibrarySort.progress => '',
+        },
+        id: book.id.toLowerCase(),
+      ),
+  ];
+  keyed.sort((left, right) {
+    // The progress is ordered by the database only.
+    final primary = sort == LibrarySort.recentlyAdded
+        ? _addedAt(right.book).compareTo(_addedAt(left.book))
+        : left.key.compareTo(right.key);
+    return primary != 0 ? primary : left.id.compareTo(right.id);
   });
-  return sorted;
+  return [for (final entry in keyed) entry.book];
 }
 
 DateTime _addedAt(Book book) => book.dateAdded ?? DateTime.fromMillisecondsSinceEpoch(0);
-
-int _compareText(String left, String right) => left.toLowerCase().compareTo(right.toLowerCase());
-
-int _compareAuthor(String left, String right) =>
-    normalizeAuthorForSort(left).compareTo(normalizeAuthorForSort(right));
