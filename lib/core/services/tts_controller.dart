@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
@@ -186,7 +187,8 @@ class TtsController with ChangeNotifier {
 
     _ensureTts();
     _playbackRate = rate;
-    _lastRate = (rate / 2).clamp(0.0, 1.0);
+    // Android takes any multiplier, the other platforms stop at 1.
+    _lastRate = defaultTargetPlatform == TargetPlatform.android ? rate / 2 : min(rate / 2, 1);
     if (!_ttsAvailable) return;
     await _tts.setSpeechRate(_lastRate);
   }

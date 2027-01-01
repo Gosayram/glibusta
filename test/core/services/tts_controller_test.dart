@@ -89,6 +89,12 @@ void main() {
     verify(() => tts.setSpeechRate(1)).called(1);
   });
 
+  test('the highest speed is faster than double speed on Android', () async {
+    await controller.setPlaybackRate(3);
+
+    verify(() => tts.setSpeechRate(1.5)).called(1);
+  });
+
   test('rejects playback speed outside the supported range', () async {
     await expectLater(
       controller.setPlaybackRate(0.25),
