@@ -176,10 +176,11 @@ class _FontTile extends StatelessWidget {
             onPressed: onDelete,
           )
         : isDownloading
-        ? SizedBox(
+        // The bar below shows how much is loaded.
+        ? const SizedBox(
             width: 24,
             height: 24,
-            child: CircularProgressIndicator(value: progress, strokeWidth: 2),
+            child: CircularProgressIndicator(strokeWidth: 2),
           )
         : FilledButton.tonal(onPressed: onDownload, child: const Text('Скачать'));
 

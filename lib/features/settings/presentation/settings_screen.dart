@@ -424,6 +424,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           decoration: const InputDecoration(
             hintText: 'https://example.com',
             helperText: 'Пустое поле вернёт исходный адрес',
+            helperMaxLines: 3,
           ),
         ),
         actions: [
