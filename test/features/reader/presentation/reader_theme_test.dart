@@ -127,4 +127,25 @@ void main() {
       expect(preview.textContrast, greaterThanOrEqualTo(4.5));
     });
   });
+
+  test('a big letter, notes and captions are readable in every palette', () {
+    final palettes = [
+      for (final theme in ReaderTheme.values) ReaderColors.forTheme(theme),
+      // Blue on a dark blue page: the colours of the reader's own preset.
+      ReaderColors.fromPreset(const Color(0xFF0D1B2A), const Color(0xFFE0E1DD)),
+      ReaderColors.fromPreset(Colors.yellow, Colors.black, linkColor: Colors.white),
+    ];
+    for (final palette in palettes) {
+      for (final color in [palette.initial, palette.muted, palette.note]) {
+        expect(
+          ReaderColorContrast.ratio(color, palette.scaffold),
+          greaterThanOrEqualTo(4.5),
+          reason: '$color on ${palette.scaffold}',
+        );
+      }
+    }
+    for (final theme in ReaderTheme.values.where((theme) => theme.isHighContrast)) {
+      expect(ReaderColors.forTheme(theme).initial, ReaderColors.forTheme(theme).text);
+    }
+  });
 }

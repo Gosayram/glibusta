@@ -58,7 +58,6 @@ void main() {
     test('passes embeddedFontFamily when metadata has fonts', () {
       const ctx = ReaderCtx(
         settings: ReaderSettings(),
-        linkColor: Colors.blue,
         brightness: Brightness.light,
         embeddedFontFamily: 'BookFont',
       );
@@ -68,7 +67,6 @@ void main() {
     test('embeddedFontFamily is null when no embedded fonts', () {
       const ctx = ReaderCtx(
         settings: ReaderSettings(),
-        linkColor: Colors.blue,
         brightness: Brightness.light,
       );
       expect(ctx.embeddedFontFamily, isNull);

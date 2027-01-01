@@ -175,7 +175,6 @@ class ReaderCtx {
   final ReaderSettings settings;
   final ReaderColors? customColors;
   final String? highlightQuery;
-  final Color linkColor;
   final Brightness brightness;
   final ValueChanged<String>? onLinkTap;
   final Locale? hyphenationLocale;
@@ -185,7 +184,6 @@ class ReaderCtx {
     required this.settings,
     this.customColors,
     this.highlightQuery,
-    required this.linkColor,
     required this.brightness,
     this.onLinkTap,
     this.hyphenationLocale,
@@ -627,7 +625,7 @@ Widget _buildReaderBlock(
           style.copyWith(
             fontSize: s.fontSize * 0.9,
             fontStyle: FontStyle.italic,
-            color: (style.color ?? Colors.black).withValues(alpha: 0.6),
+            color: ctx.colors.muted,
           ),
           TextAlign.end,
           highlights,
@@ -703,7 +701,7 @@ Widget _buildReaderBlock(
                   style: style.copyWith(
                     fontSize: s.fontSize * 0.8,
                     fontStyle: FontStyle.italic,
-                    color: (style.color ?? Colors.black).withValues(alpha: 0.6),
+                    color: ctx.colors.muted,
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -734,7 +732,7 @@ Widget _buildReaderBlock(
         child: text(
           style.copyWith(
             fontSize: noteFontSize * 0.85,
-            color: ctx.colors.footnote,
+            color: ctx.colors.note,
           ),
           textAlign,
         ),
@@ -885,7 +883,7 @@ Widget _readerHighlightedText(
       final spans = _readerRichTextSpans(
         richSpans,
         style,
-        ctx.linkColor,
+        ctx.colors,
         onLinkTap: ctx.onLinkTap,
         applyBookColors: _applyBookColors(ctx.settings, ctx.brightness),
       );
@@ -989,7 +987,7 @@ final _noteMark = RegExp(r'^\s*[\[({]?\s*(\d{1,4}|\*+)\s*[\])}]?\s*$');
 List<InlineSpan> _readerRichTextSpans(
   List<RichSpan> richSpans,
   TextStyle baseStyle,
-  Color linkColor, {
+  ReaderColors colors, {
   ValueChanged<String>? onLinkTap,
   bool forMeasurement = false,
   bool applyBookColors = true,
@@ -1028,11 +1026,13 @@ List<InlineSpan> _readerRichTextSpans(
         break;
       case _initialStyle:
         // Stands on the first line; the low line height keeps the second one near.
+        // Large print has few letters in a line: the big one grows less there.
+        final size = baseStyle.fontSize ?? 16;
         spanStyle = spanStyle.copyWith(
-          fontSize: (baseStyle.fontSize ?? 16) * 2.6,
+          fontSize: size * (52 / size).clamp(1.6, 2.6),
           height: 0.9,
-          letterSpacing: (baseStyle.fontSize ?? 16) * -0.1,
-          color: linkColor,
+          letterSpacing: size * -0.1,
+          color: colors.initial,
         );
         break;
       case null:
@@ -1055,12 +1055,12 @@ List<InlineSpan> _readerRichTextSpans(
     if (span.href != null) {
       // Links do not stand out from the text: a page full of them is hard to read.
       if (span.superscript || span.subscript || _noteMark.hasMatch(span.text)) {
-        spanStyle = spanStyle.copyWith(color: spanStyle.color?.withValues(alpha: 0.7));
+        spanStyle = spanStyle.copyWith(color: colors.muted);
       } else if (!linkLine) {
         spanStyle = spanStyle.copyWith(
           decoration: TextDecoration.underline,
           decorationStyle: TextDecorationStyle.dotted,
-          decorationColor: linkColor.withValues(alpha: 0.6),
+          decorationColor: colors.link.withValues(alpha: 0.6),
         );
       }
     }
@@ -1148,7 +1148,7 @@ List<TextSpan>? _highlightableSpans(
   final spans = _readerRichTextSpans(
     richSpans,
     style,
-    ctx.linkColor,
+    ctx.colors,
     onLinkTap: ctx.onLinkTap,
     forMeasurement: true,
     applyBookColors: _applyBookColors(ctx.settings, ctx.brightness),
@@ -2716,14 +2716,10 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   }
 
   ReaderCtx _ctx(ReaderSettings settings) {
-    final c =
-        widget.customColors ??
-        ReaderColors.forThemeWithContext(settings.theme, MediaQuery.platformBrightnessOf(context));
     return ReaderCtx(
       settings: settings,
       customColors: widget.customColors,
       highlightQuery: widget.highlightQuery,
-      linkColor: c.link,
       brightness: MediaQuery.platformBrightnessOf(context),
       onLinkTap: widget.onLinkTap,
       hyphenationLocale: _hyphenationLocale(settings.hyphenation, widget.metadata),
@@ -2868,17 +2864,10 @@ class _FocusModeBodyState extends State<_FocusModeBody> {
                 )
               : EdgeInsets.all(s.margin);
 
-          final colors =
-              widget.customColors ??
-              ReaderColors.forThemeWithContext(
-                s.theme,
-                MediaQuery.platformBrightnessOf(context),
-              );
           final readerCtx = ReaderCtx(
             settings: s,
             customColors: widget.customColors,
             highlightQuery: widget.highlightQuery,
-            linkColor: colors.link,
             brightness: MediaQuery.platformBrightnessOf(context),
             onLinkTap: widget.onLinkTap,
             embeddedFontFamily: _embeddedFontFamily(widget.metadata),
@@ -3790,7 +3779,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       final spans = _readerRichTextSpans(
         richSpans,
         textStyle,
-        colors.link,
+        colors,
         forMeasurement: true,
         applyBookColors: _applyBookColors(s, MediaQuery.platformBrightnessOf(context)),
       );
@@ -3980,14 +3969,10 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   }
 
   ReaderCtx _ctx(ReaderSettings settings) {
-    final c =
-        widget.customColors ??
-        ReaderColors.forThemeWithContext(settings.theme, MediaQuery.platformBrightnessOf(context));
     return ReaderCtx(
       settings: settings,
       customColors: widget.customColors,
       highlightQuery: widget.highlightQuery,
-      linkColor: c.link,
       brightness: MediaQuery.platformBrightnessOf(context),
       onLinkTap: widget.onLinkTap,
       hyphenationLocale: _hyphenationLocale(settings.hyphenation, widget.metadata),

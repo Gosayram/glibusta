@@ -82,6 +82,27 @@ class ReaderColors {
     required this.accent,
   });
 
+  /// The big first letter of a chapter. A high contrast palette keeps one colour:
+  /// its notes have the colour of the text, too.
+  Color get initial => footnote == text ? text : _readable(link);
+
+  /// A number of a note, an author under a quote, a caption.
+  Color get muted => _readable(text.withValues(alpha: 0.6));
+
+  Color get note => _readable(footnote);
+
+  /// [color], moved to the colour of the text as far as it takes to read it on the page.
+  /// WCAG AA asks for 4.5 to 1; a palette of the reader may have any colours.
+  Color _readable(Color color) {
+    final page = Color.alphaBlend(scaffold, Colors.white);
+    final solid = Color.alphaBlend(color, page);
+    for (var step = 0; step < 10; step++) {
+      final mixed = Color.lerp(solid, text, step / 10)!;
+      if (ReaderColorContrast.ratio(mixed, page) >= 4.5) return mixed;
+    }
+    return text;
+  }
+
   /// Contrast and accessible preview data for this reader palette.
   ReaderColorPreview get preview => ReaderColorPreview.fromColors(
     background: scaffold,
@@ -149,7 +170,7 @@ class ReaderColors {
   static const _bedtime = ReaderColors(
     scaffold: Color(0xFF1A1612),
     text: Color(0xFFD7CDBF),
-    link: Color(0xFF8D7355),
+    link: Color(0xFFA68A68),
     highlight: Color(0x33FFB74D),
     footnote: Color(0xFFA89B89),
     accent: Color(0xFF6D4C41),
