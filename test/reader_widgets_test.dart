@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/app/router.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/database/daos/per_book_settings_dao.dart';
+import 'package:glibusta/core/fonts/font_download_service.dart';
 import 'package:glibusta/core/logging/app_logger.dart';
 import 'package:glibusta/core/platform/app_file_storage.dart';
 import 'package:glibusta/features/library/domain/book_file_repository.dart';
@@ -30,6 +31,7 @@ import 'package:glibusta/features/reader/presentation/reader_providers.dart';
 import 'package:glibusta/features/reader/presentation/reader_quick_settings.dart';
 import 'package:glibusta/features/reader/presentation/reader_screen.dart';
 import 'package:glibusta/features/reader/presentation/reader_selection_toolbar.dart';
+import 'package:glibusta/features/settings/presentation/font_download_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -242,6 +244,27 @@ void main() {
       expect(find.text('Страницы'), findsOneWidget);
       expect(find.text('Фокус'), findsOneWidget);
       expect(find.text('По словам'), findsOneWidget);
+    });
+
+    testWidgets('a downloaded font stands among the fonts of the reader', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            fontListProvider.overrideWith(
+              (_) => [
+                for (final font in FontDownloadService.availableFonts)
+                  font.copyWith(isDownloaded: font.id == 'lora'),
+              ],
+            ),
+          ],
+          child: const MaterialApp(home: Scaffold(body: ReaderQuickSettingsSheet())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openSettingsPage(tester, 'Текст');
+
+      expect(find.widgetWithText(ChoiceChip, 'Lora'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'PT Serif'), findsNothing);
     });
 
     testWidgets('resetting corner taps updates every configured selector', (tester) async {

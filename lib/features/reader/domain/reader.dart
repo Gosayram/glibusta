@@ -80,9 +80,9 @@ enum AutoThemeMode {
 enum ReaderFont {
   literata('Literata'),
   inter('Inter'),
-  serif('Serif'),
-  sans('Sans-Serif'),
-  mono('Monospace'),
+  serif('С засечками'),
+  sans('Без засечек'),
+  mono('Моноширинный'),
   system('Системный'),
   custom('Свой');
 

@@ -91,7 +91,7 @@ class FontDownloadService {
     ),
   ];
 
-  Future<Directory> get _fontsDir async {
+  static Future<Directory> get _fontsDir async {
     final appDir = await getApplicationDocumentsDirectory();
     final fontsDir = Directory('${appDir.path}/$_fontsDirName');
     if (!await fontsDir.exists()) {
@@ -100,7 +100,7 @@ class FontDownloadService {
     return fontsDir;
   }
 
-  Future<List<DownloadableFont>> getFonts() async {
+  static Future<List<DownloadableFont>> getFonts() async {
     final prefs = await SharedPreferences.getInstance();
     final downloadedIds = prefs.getStringList(_downloadedFontsKey) ?? [];
     return availableFonts.map((font) {
@@ -155,7 +155,7 @@ class FontDownloadService {
     }
   }
 
-  Future<File?> getFontFile(String fontId) async {
+  static Future<File?> getFontFile(String fontId) async {
     final dir = await _fontsDir;
     final file = File('${dir.path}/$fontId.ttf');
     if (await file.exists()) {

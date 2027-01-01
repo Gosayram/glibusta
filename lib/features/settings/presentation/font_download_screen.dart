@@ -14,10 +14,9 @@ import '../../reader/presentation/reader_providers.dart';
 import 'font_download_service_provider.dart';
 
 final fontListProvider = FutureProvider<List<DownloadableFont>>((ref) async {
-  final service = ref.watch(fontDownloadServiceProvider);
-  final fonts = await service.getFonts();
+  final fonts = await FontDownloadService.getFonts();
   for (final font in fonts.where((f) => f.isDownloaded)) {
-    final file = await service.getFontFile(font.id);
+    final file = await FontDownloadService.getFontFile(font.id);
     if (file != null) await CustomFontHelper.load(file.path, font.family);
   }
   return fonts;
@@ -103,7 +102,7 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
   }
 
   Future<void> _useFont(DownloadableFont font) async {
-    final file = await ref.read(fontDownloadServiceProvider).getFontFile(font.id);
+    final file = await FontDownloadService.getFontFile(font.id);
     final loaded = file != null && await CustomFontHelper.pickAndLoad(file.path, font.family);
     if (loaded) {
       // The settings provider lives only while a book is open.

@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/fonts/custom_font_helper.dart';
+import '../../../core/fonts/font_download_service.dart';
 import '../../../core/platform/adaptive_context.dart';
 import '../../library/domain/book_file_repository.dart';
+import '../../settings/presentation/font_download_screen.dart' show fontListProvider;
 import '../../settings/presentation/low_vision_switch.dart';
 import '../data/color_preset_service.dart';
 import '../data/per_book_settings_service.dart';
@@ -239,8 +241,8 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildFontRow(settings, notifier),
-            _buildCustomFontTile(context, ref, settings, notifier),
+            _buildFontRow(ref, settings, notifier),
+            _buildCustomFontTile(context, notifier),
           ],
         ),
       ),
@@ -1260,56 +1262,70 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
   }
 
   static Widget _buildFontRow(
-    ReaderSettings settings,
-    ReaderSettingsNotifier notifier,
-  ) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: ReaderFont.values.map((font) {
-        final isSelected = settings.font == font;
-        return ChoiceChip(
-          label: Text(font.displayName),
-          selected: isSelected,
-          onSelected: (_) => notifier.updateFont(font),
-        );
-      }).toList(),
-    );
-  }
-
-  static Widget _buildCustomFontTile(
-    BuildContext context,
     WidgetRef ref,
     ReaderSettings settings,
     ReaderSettingsNotifier notifier,
   ) {
-    final hasActive = settings.font == ReaderFont.custom;
+    final downloaded = [
+      for (final font in ref.watch(fontListProvider).value ?? const <DownloadableFont>[])
+        if (font.isDownloaded) font,
+    ];
+    final active = ReaderFont.activeCustomFontFamily;
+    final isCustom = settings.font == ReaderFont.custom;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final font in ReaderFont.values)
+          if (font != ReaderFont.custom)
+            ChoiceChip(
+              label: Text(font.displayName),
+              selected: settings.font == font,
+              onSelected: (_) => notifier.updateFont(font),
+            ),
+        for (final font in downloaded)
+          ChoiceChip(
+            label: Text(font.name),
+            selected: isCustom && active == font.family,
+            onSelected: (_) async {
+              final file = await FontDownloadService.getFontFile(font.id);
+              if (file != null && await CustomFontHelper.pickAndLoad(file.path, font.family)) {
+                _applyCustomFont(notifier);
+              }
+            },
+          ),
+        if (active != null && downloaded.every((font) => font.family != active))
+          ChoiceChip(
+            label: Text(active),
+            selected: isCustom,
+            onSelected: (_) => notifier.updateFont(ReaderFont.custom),
+          ),
+      ],
+    );
+  }
+
+  /// The settings hold only "a font of the user", so one such font after another
+  /// would change nothing in them and the book would stay as it is.
+  static void _applyCustomFont(ReaderSettingsNotifier notifier) => notifier
+    ..updateFont(ReaderFont.system)
+    ..updateFont(ReaderFont.custom);
+
+  static Widget _buildCustomFontTile(
+    BuildContext context,
+    ReaderSettingsNotifier notifier,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          if (hasActive)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                ReaderFont.activeCustomFontFamily ?? 'Свой',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.font_download_outlined, size: 18),
-            label: Text(hasActive ? 'Сменить' : 'Загрузить .ttf'),
-            onPressed: () => _pickCustomFont(context, ref, settings, notifier),
-          ),
-        ],
+      child: OutlinedButton.icon(
+        icon: const Icon(Icons.font_download_outlined, size: 18),
+        label: const Text('Загрузить .ttf'),
+        onPressed: () => _pickCustomFont(context, notifier),
       ),
     );
   }
 
   static Future<void> _pickCustomFont(
     BuildContext context,
-    WidgetRef ref,
-    ReaderSettings settings,
     ReaderSettingsNotifier notifier,
   ) async {
     try {
@@ -1328,7 +1344,7 @@ class _ReaderQuickSettingsSheetState extends ConsumerState<ReaderQuickSettingsSh
         }
         return;
       }
-      notifier.updateFont(ReaderFont.custom);
+      _applyCustomFont(notifier);
     } on Object catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
