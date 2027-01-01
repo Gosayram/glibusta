@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/features/reader/presentation/reader_content.dart';
 
 void main() {
-  tearDown(() => clearChapterImagesCache());
+  // make test-dart runs many files in one isolate, they share this cache.
+  setUp(clearChapterImagesCache);
+  tearDown(clearChapterImagesCache);
 
   group('chapter images cache eviction', () {
     test('evicting a chapter removes its image cache entry', () {
