@@ -14,7 +14,7 @@ Glibusta — офлайн-библиотека книг на Flutter/Dart с н�
 ## Карта кода
 
 - `lib/core/` — общая инфраструктура; `lib/features/<feature>/` — функциональность.
-- `rust/src/api/` — API для Dart; `rust/src/book/` — парсеры; `rust/src/search/` — поиск.
+- `rust/src/api/` — API для Dart; `rust/src/book/` — парсеры; поиск — `lib/core/database/full_text_search.dart`.
 - Подробности сборки и известные проблемы: `AGENTS.md`.
 
 ## Лестница решений
