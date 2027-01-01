@@ -1,0 +1,82 @@
+# CHANGELOG.md in the format of https://keepachangelog.com/en/1.1.0/, see `make changelog`.
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+"""
+body = """
+{% if version %}
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% endif -%}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+
+{% for commit in commits -%}
+- {% if commit.breaking %}**Breaking:** {% endif %}{{ commit.message | upper_first }}
+{% endfor -%}
+{% endfor %}
+"""
+footer = """
+
+{% set latest = releases | first -%}
+{% if latest.version -%}
+[Unreleased]: {{ self::repo() }}/compare/{{ latest.version }}...HEAD
+{% elif latest.previous.version -%}
+[Unreleased]: {{ self::repo() }}/compare/{{ latest.previous.version }}...HEAD
+{% endif -%}
+{% for release in releases -%}
+{% if release.version -%}
+[{{ release.version | trim_start_matches(pat="v") }}]: {{ self::repo() }}/releases/tag/{{ release.version }}
+{% endif -%}
+{% endfor -%}
+
+{%- macro repo() -%}
+https://github.com/Gosayram/glibusta
+{%- endmacro -%}
+"""
+trim = true
+postprocessors = [{ pattern = '\n{3,}', replace = "\n\n" }]
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+require_conventional = false
+split_commits = false
+protect_breaking_commits = true
+tag_pattern = "v[0-9]+\\.[0-9]+\\.[0-9]+"
+sort_commits = "newest"
+# `[FIX] - Text;` becomes the conventional `fix: Text`, from which the next version follows too.
+commit_preprocessors = [
+  { pattern = '(?s)\n.*', replace = "" },
+  { pattern = ';\s*$', replace = "" },
+  { pattern = '^\[BREAKING\] - ', replace = "feat!: " },
+  { pattern = '^\[(FEATURE|ADD)\] - ', replace = "feat: " },
+  { pattern = '^\[(FIX|BUGFIX)\] - ', replace = "fix: " },
+  { pattern = '^\[(UPD|REFACTOR)\] - ', replace = "refactor: " },
+  { pattern = '^\[REMOVE\] - ', replace = "remove: " },
+  { pattern = '^\[SECURITY\] - ', replace = "security: " },
+]
+# The number in the comment gives the order of the groups.
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->Added" },
+  { message = "^refactor", group = "<!-- 1 -->Changed" },
+  { message = "^remove", group = "<!-- 2 -->Removed" },
+  { message = "^fix", group = "<!-- 3 -->Fixed" },
+  { message = "^security", group = "<!-- 4 -->Security" },
+  { message = ".*", skip = true },
+]
+filter_commits = true
+
+[bump]
+# The version of the first release, while there are no tags yet.
+initial_tag = "v0.2.0"
+features_always_bump_minor = true
+# Before 1.0 a breaking change is a new minor version.
+breaking_always_bump_major = false

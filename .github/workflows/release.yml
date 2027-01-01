@@ -1,0 +1,101 @@
+name: Release
+
+# After every merge into main whose CI passed: `make release` counts the version from the
+# commits, writes CHANGELOG.md, builds, and only then pushes the commit with the tag and
+# publishes the GitHub release. Without new features or fixes it does nothing.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # A newer merge has its own CI run, and its release takes these commits too.
+      - name: Check that main is what CI has tested
+        id: head
+        env:
+          TESTED: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          head="$(git rev-parse HEAD)"
+          if [ "${TESTED:-$head}" = "$head" ]; then echo "fresh=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Restore the signing key and its settings
+        if: steps.head.outputs.fresh
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CONFIG: ${{ secrets.ANDROID_SIGNING_CONFIG }}
+        run: |
+          # Without them signing.sh would make a new key, and the app could not be updated.
+          test -n "$KEYSTORE" && test -n "$CONFIG" || {
+            echo "::error::Add the secrets ANDROID_KEYSTORE_BASE64 and ANDROID_SIGNING_CONFIG"; exit 1; }
+          umask 077
+          mkdir -p .signing
+          printf '%s\n' "$CONFIG" > .key-generate.conf
+          printf '%s' "$KEYSTORE" | base64 --decode > .signing/release.keystore
+
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        if: steps.head.outputs.fresh
+        with:
+          flutter-version: 3.50.1
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        if: steps.head.outputs.fresh
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: taiki-e/install-action@314b6e93a9b2f40a64f401a23fed55603083dc69
+        if: steps.head.outputs.fresh
+        with:
+          tool: git-cliff@2.13.1
+
+      - name: Install pinned SOPS
+        if: steps.head.outputs.fresh
+        uses: mdgreenwald/mozilla-sops-action@36084c8eb2760327f525f18d162283efbca60b7d # v2.1.3
+        with:
+          version: v3.13.3
+
+      - name: Decrypt environment
+        if: steps.head.outputs.fresh
+        env:
+          SOPS_MASTER_KEY: ${{ secrets.SOPS_MASTER_KEY }}
+        run: |
+          test -n "$SOPS_MASTER_KEY" || { echo "SOPS_MASTER_KEY is required" >&2; exit 1; }
+          key_file="$(mktemp)"
+          trap 'rm -f "$key_file"' EXIT
+          printf '%s\n' "$SOPS_MASTER_KEY" > "$key_file"
+          SOPS_AGE_KEY_FILE="$key_file" make env-decrypt
+
+      - name: Release
+        if: steps.head.outputs.fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          flutter pub get --enforce-lockfile
+          # No Apple certificate here: the DMG is signed ad hoc.
+          make release ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" MACOS_CODESIGN_IDENTITY=-

@@ -72,17 +72,35 @@ Conventions, the order of a build and known problems are in [AGENTS.md](AGENTS.m
 
 ## Release builds
 
-| Command                        | Result in `dist/releases/`               |
-| ------------------------------ | ---------------------------------------- |
-| `make build-android-apk-split` | APKs for arm64 and armv7                 |
-| `make build-android-aab`       | Android App Bundle                       |
-| `make build-macos`             | DMG                                      |
-| `make build-all`               | All of the above                         |
-| `make release`                 | Checks, tests, a new version, all builds |
+| Command                        | Result in `dist/releases/` |
+| ------------------------------ | -------------------------- |
+| `make build-android-apk-split` | APKs for arm64 and armv7   |
+| `make build-android-aab`       | Android App Bundle         |
+| `make build-macos`             | DMG                        |
+| `make build-all`               | All of the above           |
 
 Android is signed with `.signing/release.keystore` and `android/key.properties`. macOS is signed
-ad hoc unless you pass `MACOS_CODESIGN_IDENTITY="Developer ID Application: Name"`. Keep
+with `MACOS_CODESIGN_IDENTITY`; pass `MACOS_CODESIGN_IDENTITY=-` if you have no certificate. Keep
 `*-symbols.tar.gz` of each release: crash reports cannot be read without it.
+
+### Automatic releases
+
+After a merge into `main` and a green CI the [Release](.github/workflows/release.yml) workflow runs
+`make release`. [git-cliff](https://git-cliff.org) takes the next version and `CHANGELOG.md` from the
+commits, then the commit, the tag and the GitHub release with the APKs and the DMG are published.
+
+| Commit                      | In the changelog | Version before 1.0 |
+| --------------------------- | ---------------- | ------------------ |
+| `[FEATURE]`, `[ADD]`        | Added            | 0.**x**.0          |
+| `[BREAKING]`                | Added, marked    | 0.**x**.0          |
+| `[UPD]`, `[REFACTOR]`       | Changed          | 0.0.**x**          |
+| `[REMOVE]`                  | Removed          | 0.0.**x**          |
+| `[FIX]`, `[BUGFIX]`         | Fixed            | 0.0.**x**          |
+| `[SECURITY]`                | Security         | 0.0.**x**          |
+| `[CI]`, `[DOCS]` and others | Not shown        | No release         |
+
+The repository needs the secrets `SOPS_MASTER_KEY`, `ANDROID_KEYSTORE_BASE64` (the keystore) and
+`ANDROID_SIGNING_CONFIG` (the text of `.key-generate.conf`).
 
 ## Voices
 

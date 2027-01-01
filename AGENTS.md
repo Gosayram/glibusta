@@ -84,14 +84,15 @@ make rust-build-release  # Build with optimized release profile
 | `make clean-intermediate`      | Remove `build/` and Android Rust output (runs after each build) |
 | `make clean-build`             | Full clean including `rust/target/`, keeps `dist/`              |
 | `make clean-all`               | Clean everything, `dist/` too                                   |
-| `make release`                 | Full pipeline: check → test → bump → build                      |
+| `make release`                 | Run by CI on `main`: version, changelog, build, tag, release    |
+| `make changelog`               | Write `CHANGELOG.md` from the commits (`cliff.toml`)            |
 
 ### Version
 
 | Target            | Purpose                                          |
 | ----------------- | ------------------------------------------------ |
-| `make bump`       | Patch: 0.1.5+3 → 0.1.6+0 (syncs Rust Cargo.toml) |
-| `make bump-minor` | Minor: 0.1.5+3 → 0.2.0+0                         |
+| `make bump`       | Patch: 0.1.5+3 → 0.1.6+4 (syncs Rust Cargo.toml) |
+| `make bump-minor` | Minor: 0.1.5+3 → 0.2.0+4                         |
 | `make bump-build` | Build number only: 0.1.5+3 → 0.1.5+4             |
 
 ## Build Pipeline Order

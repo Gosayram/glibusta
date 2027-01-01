@@ -2,10 +2,13 @@
 """Bump version in pubspec.yaml following Semantic Versioning 2.0.0.
 
 Usage:
-    bump_version.py              # bump PATCH:  0.1.5+3 → 0.1.6+0
-    bump_version.py --minor      # bump MINOR:  0.1.5+3 → 0.2.0+0
-    bump_version.py --major      # bump MAJOR:  0.1.5+3 → 1.0.0+0
+    bump_version.py              # bump PATCH:  0.1.5+3 → 0.1.6+4
+    bump_version.py --minor      # bump MINOR:  0.1.5+3 → 0.2.0+4
+    bump_version.py --major      # bump MAJOR:  0.1.5+3 → 1.0.0+4
     bump_version.py --build      # bump BUILD:  0.1.5+3 → 0.1.5+4
+    bump_version.py --set 0.3.0  # set VERSION: 0.1.5+3 → 0.3.0+4
+
+The build number only grows: Android does not install an update with a smaller one.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ def main() -> int:
     group.add_argument("--major", action="store_true", help="Bump major version")
     group.add_argument("--minor", action="store_true", help="Bump minor version")
     group.add_argument("--build", action="store_true", help="Bump build number only")
+    group.add_argument("--set", metavar="X.Y.Z", help="Set this version")
     args = parser.parse_args()
 
     pubspec = Path("pubspec.yaml")
@@ -46,21 +50,22 @@ def main() -> int:
     minor = int(match.group("minor"))
     patch = int(match.group("patch"))
     build = int(match.group("build")) if match.group("build") else 0
+    build += 1
 
     if args.major:
         major += 1
         minor = 0
         patch = 0
-        build = 0
     elif args.minor:
         minor += 1
         patch = 0
-        build = 0
-    elif args.build:
-        build += 1
-    else:
+    elif args.set:
+        if not re.fullmatch(r"\d+\.\d+\.\d+", args.set):
+            print(f"not a version: {args.set}", file=sys.stderr)
+            return 1
+        major, minor, patch = map(int, args.set.split("."))
+    elif not args.build:
         patch += 1
-        build = 0
 
     prefix = match.group(1)
     new_version = f"{prefix}{major}.{minor}.{patch}+{build}"

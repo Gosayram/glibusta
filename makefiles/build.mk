@@ -5,6 +5,11 @@ APP_NAME ?= glibusta
 APP_VERSION = $(shell $(PYTHON) $(PUBSPEC_VALUE_SCRIPT) version 2>/dev/null || printf "0.0.0+0")
 APP_ARTIFACT_VERSION = $(subst +,_,$(APP_VERSION))
 
+GIT_CLIFF ?= git-cliff
+# The changelog starts after this commit, the state of main before the first release.
+CHANGELOG_BASE ?= 2a46e889e80cf480bee4603b4ab022c5229e6e76
+RELEASE_FILES := CHANGELOG.md pubspec.yaml rust/Cargo.toml rust/Cargo.lock
+
 DIST_DIR ?= dist/releases
 BUILD_DIR ?= build
 ANDROID_APK_SOURCE ?= $(BUILD_DIR)/app/outputs/flutter-apk/app-release.apk
@@ -19,6 +24,8 @@ MACOS_ENTITLEMENTS ?= macos/Runner/Release.entitlements
 MACOS_DMG_STAGING ?= $(BUILD_DIR)/macos_dmg_staging
 
 MACOS_CODESIGN_IDENTITY ?= GoSayram Glibusta
+# Ad hoc ("-") has no team, and the hardened runtime would refuse the app its own libraries.
+MACOS_CODESIGN_OPTIONS = $(if $(filter -,$(MACOS_CODESIGN_IDENTITY)),,--timestamp --options runtime)
 
 DEBUG_INFO_ANDROID ?= $(BUILD_DIR)/symbols/android
 DEBUG_INFO_MACOS ?= $(BUILD_DIR)/symbols/macos
@@ -122,24 +129,25 @@ rust-sync-version: ## Sync Rust crate version with pubspec.yaml
 		v=re.search(r'version:\s*(.+)', open('pubspec.yaml').read()).group(1).strip(); \
 		ver=v.split('+')[0]; print(ver)"); \
 	perl -pi -e "s/^version = .*/version = \"$$CARGO_VER\"/" rust/Cargo.toml; \
+	perl -0pi -e "s/(name = \"glibusta_core\"\nversion = )\"[^\"]*\"/\$$1\"$$CARGO_VER\"/" rust/Cargo.lock; \
 	echo "  Rust version: $$CARGO_VER"
 
 .PHONY: bump
-bump: require-python ## Bump PATCH version (SemVer): 0.1.5+3 → 0.1.6+0
+bump: require-python ## Bump PATCH version (SemVer): 0.1.5+3 → 0.1.6+4
 	@$(PRINT_STEP) "Bumping patch version"
 	@NEW_VER=$$($(PYTHON) $(SCRIPTS_DIR)/bump_version.py); \
 	echo "  $$NEW_VER"
 	@$(MAKE) rust-sync-version
 
 .PHONY: bump-minor
-bump-minor: require-python ## Bump MINOR version (SemVer): 0.1.5+3 → 0.2.0+0
+bump-minor: require-python ## Bump MINOR version (SemVer): 0.1.5+3 → 0.2.0+4
 	@$(PRINT_STEP) "Bumping minor version"
 	@NEW_VER=$$($(PYTHON) $(SCRIPTS_DIR)/bump_version.py --minor); \
 	echo "  $$NEW_VER"
 	@$(MAKE) rust-sync-version
 
 .PHONY: bump-major
-bump-major: require-python ## Bump MAJOR version (SemVer): 0.1.5+3 → 1.0.0+0
+bump-major: require-python ## Bump MAJOR version (SemVer): 0.1.5+3 → 1.0.0+4
 	@$(PRINT_STEP) "Bumping major version"
 	@NEW_VER=$$($(PYTHON) $(SCRIPTS_DIR)/bump_version.py --major); \
 	echo "  $$NEW_VER"
@@ -260,7 +268,7 @@ sign-macos: macos-available ## Sign macOS app bundle with MACOS_CODESIGN_IDENTIT
 	@test -d "$(MACOS_APP_SOURCE)" || { $(PRINT_ERROR) "macOS app not found: $(MACOS_APP_SOURCE)"; exit 1; }
 	@test -f "$(MACOS_ENTITLEMENTS)" || { $(PRINT_ERROR) "Entitlements not found: $(MACOS_ENTITLEMENTS)"; exit 1; }
 	@$(PRINT_STEP) "Signing macOS app with identity '$(MACOS_CODESIGN_IDENTITY)'"
-	$(CODESIGN) --force --deep --timestamp --options runtime \
+	$(CODESIGN) --force --deep $(MACOS_CODESIGN_OPTIONS) \
 		--entitlements "$(MACOS_ENTITLEMENTS)" \
 		--sign "$(MACOS_CODESIGN_IDENTITY)" "$(MACOS_APP_SOURCE)"
 	@$(PRINT_OK) "macOS app signed"
@@ -310,29 +318,70 @@ checksums: ## Generate per-file .sha256/.sha384/.sha512 + unified checksums.txt 
 		sha256sum "$$f" 2>/dev/null | cut -d' ' -f1 > "$$f.sha256"; \
 		sha384sum "$$f" 2>/dev/null | cut -d' ' -f1 > "$$f.sha384"; \
 		sha512sum "$$f" 2>/dev/null | cut -d' ' -f1 > "$$f.sha512"; \
-		sha256sum "$$f" >> "$(DIST_DIR)/checksums.txt"; \
+		(cd "$(DIST_DIR)" && sha256sum "$$fname" >> checksums.txt); \
 		echo "  $$fname"; \
 	done
-	@echo "" >> "$(DIST_DIR)/checksums.txt"
 	@$(PRINT_OK) "Checksums written to $(DIST_DIR)/checksums.txt"
 
 .PHONY: release-notes
-release-notes: ## Generate RELEASE_NOTES from git log between version changes in pubspec.yaml
-	@$(PRINT_STEP) "Generating release notes for $(APP_VERSION)"
-	@$(PYTHON) $(SCRIPTS_DIR)/generate_release_notes.py \
-		--version "$(APP_VERSION)" \
-		--checksums "$(DIST_DIR)/checksums.txt" \
-		--output "$(DIST_DIR)/RELEASE_NOTES_$(APP_ARTIFACT_VERSION).md"
-	@$(PRINT_OK) "Release notes: $(DIST_DIR)/RELEASE_NOTES_$(APP_ARTIFACT_VERSION).md"
+release-notes: ## Write the notes of this version: its part of CHANGELOG.md and the checksums
+	@notes="$(DIST_DIR)/RELEASE_NOTES_$(APP_ARTIFACT_VERSION).md"; \
+	awk -v head="## [$(firstword $(subst +, ,$(APP_VERSION)))]" \
+		'index($$0, "## [") == 1 || /^\[.*\]: / { on = index($$0, head) == 1; next } on' CHANGELOG.md > "$$notes"; \
+	printf '\n### SHA-256\n\n```text\n%s\n```\n' "$$(cat "$(DIST_DIR)/checksums.txt")" >> "$$notes"; \
+	$(PRINT_OK) "Release notes: $$notes"
 
 .PHONY: build-all
 build-all: ## Build all release artifacts (split APKs + AAB + macOS DMG + checksums + notes)
 	$(call RELEASE_BUILD,_release-prepare _android-prepare _android-apk-split _android-aab _macos-dmg checksums release-notes)
 
+.PHONY: changelog
+changelog: ## Write CHANGELOG.md from the commits (CHANGELOG_TAG=v1.2.3 names the unreleased ones)
+	@$(call REQUIRE_TOOL,$(GIT_CLIFF))
+	$(GIT_CLIFF) $(CHANGELOG_BASE)..HEAD $(if $(CHANGELOG_TAG),--tag $(CHANGELOG_TAG)) --output CHANGELOG.md
+
+# The tag appears on GitHub last, together with the files that were really built.
 .PHONY: release
-release: check test bump build-all ## Full release pipeline: lint + test + bump + build all artifacts
-	@$(PRINT_HEADER) "Release $(APP_ARTIFACT_VERSION) ready"
-	@$(PRINT_OK) "Artifacts in $(DIST_DIR)"
+release: ## Release main: version and changelog from the commits, build, commit, tag, GitHub release
+	@$(call REQUIRE_TOOL,$(GIT_CLIFF))
+	@$(call REQUIRE_TOOL,gh)
+	@test "$$(git branch --show-current)" = main || { $(PRINT_ERROR) "Releases are made from main"; exit 1; }
+	@git diff --quiet HEAD || { $(PRINT_ERROR) "Commit or drop the local changes first"; exit 1; }
+	@git fetch --quiet --tags origin main
+	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse FETCH_HEAD)" || { $(PRINT_ERROR) "main differs from origin/main"; exit 1; }
+	@tag="$$($(GIT_CLIFF) --bumped-version)"; \
+	test -n "$$tag" || { $(PRINT_ERROR) "No version from git-cliff"; exit 1; }; \
+	if git rev-parse --quiet --verify "refs/tags/$$tag" >/dev/null; then \
+		$(PRINT_OK) "Nothing to release after $$tag"; \
+	else \
+		$(MAKE) release-prepare RELEASE_TAG="$$tag" && \
+		$(MAKE) release-build && \
+		$(MAKE) release-publish RELEASE_TAG="$$tag"; \
+	fi
+
+.PHONY: release-prepare
+release-prepare: require-python ## Set the version and write the changelog of RELEASE_TAG=v1.2.3
+	@test -n "$(RELEASE_TAG)" || { $(PRINT_ERROR) "Set RELEASE_TAG"; exit 1; }
+	@$(PYTHON) $(SCRIPTS_DIR)/bump_version.py --set "$(patsubst v%,%,$(RELEASE_TAG))"
+	@$(MAKE) rust-sync-version
+	@$(MAKE) changelog CHANGELOG_TAG="$(RELEASE_TAG)"
+
+.PHONY: release-build
+release-build: require-flutter ## Build what a GitHub release has, without touching the version
+	$(call RELEASE_BUILD,clean-artifacts prepare-artifacts _android-prepare _android-apk-split _macos-dmg checksums release-notes)
+
+.PHONY: release-publish
+release-publish:
+	@test -n "$(RELEASE_TAG)" || { $(PRINT_ERROR) "Set RELEASE_TAG"; exit 1; }
+	git add $(RELEASE_FILES)
+	git commit -m "[RELEASE] - $(RELEASE_TAG);" -- $(RELEASE_FILES)
+	git tag -a "$(RELEASE_TAG)" -m "Glibusta $(patsubst v%,%,$(RELEASE_TAG))"
+	gh release create "$(RELEASE_TAG)" --draft --title "$(RELEASE_TAG)" \
+		--notes-file "$(DIST_DIR)/RELEASE_NOTES_$(APP_ARTIFACT_VERSION).md" \
+		$(DIST_DIR)/*.apk $(DIST_DIR)/*.dmg $(DIST_DIR)/*.tar.gz $(DIST_DIR)/checksums.txt
+	git push --atomic origin HEAD:main "$(RELEASE_TAG)" || { gh release delete "$(RELEASE_TAG)" --yes; exit 1; }
+	gh release edit "$(RELEASE_TAG)" --draft=false --latest
+	@$(PRINT_OK) "$(RELEASE_TAG) is released"
 
 .PHONY: artifacts
 artifacts: ## List generated release artifacts
