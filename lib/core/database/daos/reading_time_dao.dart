@@ -103,7 +103,8 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
 
   Future<double> getAverageWpmLast7Days() async {
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
+    // Not a Duration: a day of a clock change is not 24 hours long.
+    final start = DateTime(now.year, now.month, now.day - 6);
     final results = await (select(
       readingTime,
     )..where((t) => t.date.isBiggerOrEqualValue(start) & t.wpm.isBiggerThanValue(0))).get();
@@ -119,7 +120,8 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
 
   Future<Map<DateTime, double>> getDailyWpmLast7Days() async {
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
+    // Not a Duration: a day of a clock change is not 24 hours long.
+    final start = DateTime(now.year, now.month, now.day - 6);
     final results = await (select(
       readingTime,
     )..where((t) => t.date.isBiggerOrEqualValue(start) & t.wpm.isBiggerThanValue(0))).get();
@@ -185,7 +187,7 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
   /// Returns total seconds grouped by hour of day (0-23) for recent readings.
   Future<Map<int, int>> getReadingHours(int days) async {
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
+    final start = DateTime(now.year, now.month, now.day - days);
     final sessions =
         await (select(attachedDatabase.readingSessions)
               ..where((t) => t.startedAt.isBiggerOrEqualValue(start) & t.endedAt.isNotNull())
@@ -266,7 +268,7 @@ class ReadingTimeDao extends DatabaseAccessor<AppDatabase> with _$ReadingTimeDao
 
   Future<Map<DateTime, int>> getDailyPages(int days) async {
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day).subtract(Duration(days: days));
+    final start = DateTime(now.year, now.month, now.day - days);
     final results = await (select(
       readingTime,
     )..where((t) => t.date.isBiggerOrEqualValue(start))).get();
