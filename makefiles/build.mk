@@ -370,15 +370,16 @@ release-prepare: require-python ## Set the version and write the changelog of RE
 release-build: require-flutter ## Build what a GitHub release has, without touching the version
 	$(call RELEASE_BUILD,clean-artifacts prepare-artifacts _android-prepare _android-apk-split _macos-dmg checksums release-notes)
 
+# The draft comes before the tag: gh refuses a tag that is here but not on GitHub.
 .PHONY: release-publish
 release-publish:
 	@test -n "$(RELEASE_TAG)" || { $(PRINT_ERROR) "Set RELEASE_TAG"; exit 1; }
 	git add $(RELEASE_FILES)
 	git commit -m "[RELEASE] - $(RELEASE_TAG);" -- $(RELEASE_FILES)
-	git tag -a "$(RELEASE_TAG)" -m "Glibusta $(patsubst v%,%,$(RELEASE_TAG))"
 	gh release create "$(RELEASE_TAG)" --draft --title "$(RELEASE_TAG)" \
 		--notes-file "$(DIST_DIR)/RELEASE_NOTES_$(APP_ARTIFACT_VERSION).md" \
-		$(DIST_DIR)/*.apk $(DIST_DIR)/*.dmg $(DIST_DIR)/*.tar.gz $(DIST_DIR)/checksums.txt
+		$(DIST_DIR)/*.apk $(DIST_DIR)/*.dmg $(DIST_DIR)/*.tar.gz $(DIST_DIR)/checksums.txt && \
+	git tag -a "$(RELEASE_TAG)" -m "Glibusta $(patsubst v%,%,$(RELEASE_TAG))" && \
 	git push --atomic origin HEAD:main "$(RELEASE_TAG)" || { gh release delete "$(RELEASE_TAG)" --yes; exit 1; }
 	gh release edit "$(RELEASE_TAG)" --draft=false --latest
 	@$(PRINT_OK) "$(RELEASE_TAG) is released"
