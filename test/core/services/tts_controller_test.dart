@@ -12,7 +12,7 @@ class _MockFlutterTts extends Mock implements FlutterTts {}
 class _MockNeuralVoice extends Mock implements NeuralVoice {}
 
 const VoiceChoice _voice = (
-  pack: VoicePack(id: 'one', engine: VoiceEngine.piper, speakers: ['А'], files: []),
+  pack: VoicePack(id: 'one', engine: VoiceEngine.piper, speakers: {0: 'А'}, files: []),
   speaker: 0,
 );
 

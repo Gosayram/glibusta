@@ -10,13 +10,13 @@ import 'package:material_ui/material_ui.dart';
 const _many = VoicePack(
   id: 'many',
   engine: VoiceEngine.silero,
-  speakers: ['Айдар', 'Бая'],
+  speakers: {1: 'Бая', 0: 'Айдар'},
   files: [VoiceFile('https://voices.test/a', 3 << 20, '')],
 );
 const _one = VoicePack(
   id: 'one',
   engine: VoiceEngine.rhvoice,
-  speakers: ['Анна'],
+  speakers: {0: 'Анна'},
   files: [VoiceFile('https://voices.test/b', 7 << 20, '')],
 );
 

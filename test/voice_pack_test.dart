@@ -59,7 +59,7 @@ void main() {
   final pack = VoicePack(
     id: 'one',
     engine: VoiceEngine.rhvoice,
-    speakers: const ['А', 'Б'],
+    speakers: const {0: 'А', 1: 'Б'},
     files: [
       file('a.bin'),
       file('data.zip', unpackTo: 'voice'),

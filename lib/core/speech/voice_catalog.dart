@@ -21,113 +21,20 @@ const _rhvoiceRussian = VoiceFile(
 /// «License». A build for oneself has it with `--dart-define=SILERO=true`.
 const sileroIncluded = bool.fromEnvironment('SILERO');
 
-/// Where the voices come from and their licences: README.md, «Voices for Reading Aloud».
+/// Where the voices come from and their licences: README.md, «Voices».
+///
+/// The best come first. Silero is on top, as it alone puts the stress by the meaning; the
+/// rest follow the cleanness of the sound (DNSMOS) and the letters that speech recognition
+/// mistook (GigaAM v3), measured on twelve sentences.
 final voiceCatalog = [
   // shortcut: the ONNX Runtime of sherpa_onnx for macOS is hidden inside its library;
   // add a separate one when Silero is wanted there.
   if (sileroIncluded && Platform.isAndroid) _silero,
-  const VoicePack(
-    id: 'rhvoice-aleksandr',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Александр'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://rhvoice.org/download/RHVoice-voice-Russian-Aleksandr-v4.2.zip',
-        7094832,
-        '47ca014e75cc00ec3071be37c12a1e57aefd183ce7b1f6ccc6e0916cc1db6e31',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-aleksandr_hq',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Александр HQ'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/aleksandr-hq-rus/releases/download/4.0/data.zip',
-        7230991,
-        'ebdbf7b439eb7643b29abffdbf89a3c473a3a99e622538f93b240bddd5284eff',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-anna',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Анна'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://rhvoice.org/download/RHVoice-voice-Russian-Anna-v4.1.zip',
-        6245639,
-        'cc4ba330b21ec17106d103ced10269e607d35bbe1e18d15147cdd0e80b3da2f4',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-arina',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Арина'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/arina-rus/releases/download/4.0/data.zip',
-        7660608,
-        '5c4203fcc904ef00d6490ded2860c29576ee670745de9a91390e902391cfa267',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-artemiy',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Артемий'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/artemiy-rus/releases/download/4.0/data.zip',
-        6913570,
-        '96e059f523435c560ff81aa71666f47f8cb6ed2002ae21406bc3d00ee2a049d5',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-elena',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Елена'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://rhvoice.org/download/RHVoice-voice-Russian-Elena-v4.2.zip',
-        5595282,
-        '738d62bb78f2835308de56a55764c975d64d73a71413f50c35db4163a0febfb1',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-evgeniy_rus',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Евгений'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/evgeniy-rus/releases/download/4.0/data.zip',
-        9960706,
-        '4b507a69c589b4e48492456d7e77addf6e5201056816c7f15af988f4242dadfb',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
+  _supertonic3,
   const VoicePack(
     id: 'rhvoice-irina',
     engine: VoiceEngine.rhvoice,
-    speakers: ['Ирина'],
+    speakers: {0: 'Ирина'},
     files: [
       _rhvoiceRussian,
       VoiceFile(
@@ -139,51 +46,9 @@ final voiceCatalog = [
     ],
   ),
   const VoicePack(
-    id: 'rhvoice-mikhail',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Михаил'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/mikhail-rus/releases/download/4.0/data.zip',
-        7993174,
-        '1c82a94abc1513d086f5b6966d77369ab68c7e9abedba7d3ff9e4b27982a29a3',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-pavel',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Павел'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/pavel-rus/releases/download/4.0/data.zip',
-        16876533,
-        'f2057544eb500cee6da784b008c221c948e838d4dcf62202f8a72bc00750a097',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
-    id: 'rhvoice-tatiana',
-    engine: VoiceEngine.rhvoice,
-    speakers: ['Татьяна'],
-    files: [
-      _rhvoiceRussian,
-      VoiceFile(
-        'https://github.com/RHVoice/tatiana-rus/releases/download/4.0/data.zip',
-        11130815,
-        '5c6f7c69f670ab681ddf9a73f42dbef539728ddcfeea2f725ddbd25affcfd091',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
     id: 'rhvoice-victoria',
     engine: VoiceEngine.rhvoice,
-    speakers: ['Виктория'],
+    speakers: {0: 'Виктория'},
     files: [
       _rhvoiceRussian,
       VoiceFile(
@@ -195,9 +60,37 @@ final voiceCatalog = [
     ],
   ),
   const VoicePack(
+    id: 'rhvoice-evgeniy_rus',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Евгений'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/evgeniy-rus/releases/download/4.0/data.zip',
+        9960706,
+        '4b507a69c589b4e48492456d7e77addf6e5201056816c7f15af988f4242dadfb',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-pavel',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Павел'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/pavel-rus/releases/download/4.0/data.zip',
+        16876533,
+        'f2057544eb500cee6da784b008c221c948e838d4dcf62202f8a72bc00750a097',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
     id: 'rhvoice-vitaliy',
     engine: VoiceEngine.rhvoice,
-    speakers: ['Виталий'],
+    speakers: {0: 'Виталий'},
     files: [
       _rhvoiceRussian,
       VoiceFile(
@@ -209,9 +102,37 @@ final voiceCatalog = [
     ],
   ),
   const VoicePack(
+    id: 'rhvoice-artemiy',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Артемий'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/artemiy-rus/releases/download/4.0/data.zip',
+        6913570,
+        '96e059f523435c560ff81aa71666f47f8cb6ed2002ae21406bc3d00ee2a049d5',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-mikhail',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Михаил'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/mikhail-rus/releases/download/4.0/data.zip',
+        7993174,
+        '1c82a94abc1513d086f5b6966d77369ab68c7e9abedba7d3ff9e4b27982a29a3',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
     id: 'rhvoice-yuriy',
     engine: VoiceEngine.rhvoice,
-    speakers: ['Юрий'],
+    speakers: {0: 'Юрий'},
     files: [
       _rhvoiceRussian,
       VoiceFile(
@@ -223,9 +144,106 @@ final voiceCatalog = [
     ],
   ),
   const VoicePack(
+    id: 'rhvoice-tatiana',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Татьяна'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/tatiana-rus/releases/download/4.0/data.zip',
+        11130815,
+        '5c6f7c69f670ab681ddf9a73f42dbef539728ddcfeea2f725ddbd25affcfd091',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-arina',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Арина'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/arina-rus/releases/download/4.0/data.zip',
+        7660608,
+        '5c4203fcc904ef00d6490ded2860c29576ee670745de9a91390e902391cfa267',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-aleksandr_hq',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Александр HQ'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://github.com/RHVoice/aleksandr-hq-rus/releases/download/4.0/data.zip',
+        7230991,
+        'ebdbf7b439eb7643b29abffdbf89a3c473a3a99e622538f93b240bddd5284eff',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-aleksandr',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Александр'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://rhvoice.org/download/RHVoice-voice-Russian-Aleksandr-v4.2.zip',
+        7094832,
+        '47ca014e75cc00ec3071be37c12a1e57aefd183ce7b1f6ccc6e0916cc1db6e31',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-elena',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Елена'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://rhvoice.org/download/RHVoice-voice-Russian-Elena-v4.2.zip',
+        5595282,
+        '738d62bb78f2835308de56a55764c975d64d73a71413f50c35db4163a0febfb1',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'rhvoice-anna',
+    engine: VoiceEngine.rhvoice,
+    speakers: {0: 'Анна'},
+    files: [
+      _rhvoiceRussian,
+      VoiceFile(
+        'https://rhvoice.org/download/RHVoice-voice-Russian-Anna-v4.1.zip',
+        6245639,
+        'cc4ba330b21ec17106d103ced10269e607d35bbe1e18d15147cdd0e80b3da2f4',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
+    id: 'piper-irina',
+    engine: VoiceEngine.piper,
+    speakers: {0: 'Ирина'},
+    files: [
+      VoiceFile(
+        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium-int8.tar.bz2',
+        21149417,
+        'b0000a509f7551a80742eed5c43b8eb03f469cb9f0a42f6feee96ce0da0ebab8',
+        unpackTo: 'voice',
+      ),
+    ],
+  ),
+  const VoicePack(
     id: 'piper-denis',
     engine: VoiceEngine.piper,
-    speakers: ['Денис'],
+    speakers: {0: 'Денис'},
     files: [
       VoiceFile(
         'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-denis-medium-int8.tar.bz2',
@@ -238,7 +256,7 @@ final voiceCatalog = [
   const VoicePack(
     id: 'piper-dmitri',
     engine: VoiceEngine.piper,
-    speakers: ['Дмитрий'],
+    speakers: {0: 'Дмитрий'},
     files: [
       VoiceFile(
         'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-dmitri-medium-int8.tar.bz2',
@@ -249,22 +267,9 @@ final voiceCatalog = [
     ],
   ),
   const VoicePack(
-    id: 'piper-irina',
-    engine: VoiceEngine.piper,
-    speakers: ['Ирина'],
-    files: [
-      VoiceFile(
-        'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-irina-medium-int8.tar.bz2',
-        21149417,
-        'b0000a509f7551a80742eed5c43b8eb03f469cb9f0a42f6feee96ce0da0ebab8',
-        unpackTo: 'voice',
-      ),
-    ],
-  ),
-  const VoicePack(
     id: 'piper-ruslan',
     engine: VoiceEngine.piper,
-    speakers: ['Руслан'],
+    speakers: {0: 'Руслан'},
     files: [
       VoiceFile(
         'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-ru_RU-ruslan-medium-int8.tar.bz2',
@@ -274,19 +279,18 @@ final voiceCatalog = [
       ),
     ],
   ),
-  _supertonic3,
 ];
 
 const _silero = VoicePack(
   id: 'silero-v5',
   engine: VoiceEngine.silero,
-  speakers: [
-    'Айдар',
-    'Бая',
-    'Ксения',
-    'Евгений',
-    'Ксения 2',
-  ],
+  speakers: {
+    3: 'Евгений',
+    4: 'Ксения 2',
+    0: 'Айдар',
+    2: 'Ксения',
+    1: 'Бая',
+  },
   files: [
     VoiceFile(
       'https://github.com/some1-in-here/silero-tts-onnx/releases/download/v0.10.0/silero-v5_ru-onnx-48000.zip',
@@ -326,18 +330,18 @@ const _silero = VoicePack(
 const _supertonic3 = VoicePack(
   id: 'supertonic-3',
   engine: VoiceEngine.supertonic,
-  speakers: [
-    'Женский 1',
-    'Женский 2',
-    'Женский 3',
-    'Женский 4',
-    'Женский 5',
-    'Мужской 1',
-    'Мужской 2',
-    'Мужской 3',
-    'Мужской 4',
-    'Мужской 5',
-  ],
+  speakers: {
+    7: 'Мужской 3',
+    6: 'Мужской 2',
+    2: 'Женский 3',
+    0: 'Женский 1',
+    9: 'Мужской 5',
+    5: 'Мужской 1',
+    8: 'Мужской 4',
+    1: 'Женский 2',
+    3: 'Женский 4',
+    4: 'Женский 5',
+  },
   files: [
     VoiceFile(
       '$_supertonic/duration_predictor.int8.onnx',

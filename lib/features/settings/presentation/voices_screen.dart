@@ -71,7 +71,7 @@ class VoicesNotifier extends AsyncNotifier<VoicesState> {
           if (progress - _progress[pack]! >= 0.01 || progress == 1) show(progress);
         },
       );
-      await _store.select((pack: pack, speaker: 0));
+      await _store.select((pack: pack, speaker: pack.speakers.keys.first));
     } on Object catch (e) {
       debugPrint('Voice download failed: $e');
       if (!cancel.isCancelled) {
@@ -103,9 +103,9 @@ const _engines = {
     'Русские голоса. Ударения и «ё» расставляют по смыслу. '
         'Только для личного, некоммерческого использования',
   ),
+  VoiceEngine.supertonic: ('Supertonic', 'Читают по-русски и по-английски'),
   VoiceEngine.rhvoice: ('RHVoice', 'Маленькие и быстрые русские голоса: подходят слабым телефонам'),
   VoiceEngine.piper: ('Piper', 'Русские голоса среднего размера'),
-  VoiceEngine.supertonic: ('Supertonic', 'Читают по-русски и по-английски'),
 };
 
 class VoicesScreen extends ConsumerStatefulWidget {
@@ -183,6 +183,13 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
                       ),
                     ],
                   ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+                    child: Text(
+                      'Чем выше голос в списке, тем он лучше',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
                   for (final MapEntry(key: engine, value: (title, about)) in _engines.entries)
                     if (packs.any((pack) => pack.engine == engine))
                       SettingsGroup(
@@ -217,12 +224,12 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
     final notifier = ref.read(voicesProvider.notifier);
     final size = '${max(1, pack.totalBytes ~/ (1024 * 1024))} МБ';
     final single = pack.speakers.length == 1;
-    final name = single ? pack.speakers.single : 'Голосов: ${pack.speakers.length}';
+    final name = single ? pack.speakers.values.single : 'Голосов: ${pack.speakers.length}';
     final error = Theme.of(context).colorScheme.error;
 
     if (voices.installed.contains(pack)) {
       return [
-        for (final (speaker, label) in pack.speakers.indexed)
+        for (final MapEntry(key: speaker, value: label) in pack.speakers.entries)
           if ((pack: pack, speaker: speaker) case final choice)
             RadioListTile<VoiceChoice?>(
               value: choice,

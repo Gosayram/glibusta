@@ -37,7 +37,9 @@ class VoicePack {
 
   final String id;
   final VoiceEngine engine;
-  final List<String> speakers;
+
+  /// The names by their number in the model, the best first.
+  final Map<int, String> speakers;
   final List<VoiceFile> files;
 
   /// Files of the archives that are not needed.
@@ -137,7 +139,10 @@ class VoiceStore {
     for (final pack in packs) {
       if (pack.id == saved.first && await isInstalled(pack)) {
         final speaker = int.tryParse(saved.last) ?? 0;
-        return (pack: pack, speaker: speaker.clamp(0, pack.speakers.length - 1));
+        return (
+          pack: pack,
+          speaker: pack.speakers.containsKey(speaker) ? speaker : pack.speakers.keys.first,
+        );
       }
     }
     return null;

@@ -97,6 +97,7 @@ dependencies:
   http: any
   material_ui: ^1.14.0
   cupertino_ui: ^1.1.8
+  # 2.x has no espeak-ng, without which Piper voices do not speak.
   sherpa_onnx: 1.13.8
   crypto: ^3.0.8
   ffi: ^2.1.0
