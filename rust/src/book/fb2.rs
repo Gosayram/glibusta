@@ -181,6 +181,8 @@ fn parse_fb2_xml(
     let mut open_notes: Vec<(usize, String, usize)> = Vec::new();
     let mut current_note_text = String::new();
     let mut footnotes: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    // Every id of the text with the number of the block that follows it.
+    let mut ids: std::collections::HashMap<String, i32> = std::collections::HashMap::new();
     let mut current_note_ref: Option<String> = None;
 
     let mut current_text = String::new();
@@ -259,6 +261,11 @@ fn parse_fb2_xml(
                     }
                     root_depth += 1;
                 }
+                if in_body && !in_notes_body {
+                    if let Some(id) = get_xml_attr(e, b"id") {
+                        ids.entry(id).or_insert(block_index);
+                    }
+                }
                 match e.name().as_ref() {
                     b"title-info" => in_title_info = true,
                     b"book-title" if in_title_info => in_book_title = title.is_empty(),
@@ -322,7 +329,9 @@ fn parse_fb2_xml(
                     }
                     b"body" => {
                         in_body = true;
-                        in_notes_body = attr_eq(e, b"name", b"notes");
+                        in_notes_body = get_xml_attr(e, b"name").is_some_and(|name| {
+                            matches!(name.trim(), "notes" | "comments" | "footnotes")
+                        });
                         if language.is_none() {
                             language = get_xml_attr(e, b"xml:lang");
                         }
@@ -1442,6 +1451,15 @@ fn parse_fb2_xml(
     if !footnotes.is_empty() {
         metadata.insert("footnotes".to_string(), serde_json::json!(footnotes));
     }
+    let anchors = link_targets(&chapters, &ids);
+    if !anchors.is_empty() {
+        // Read by epub_anchor_resolver.dart: an FB2 book is one document.
+        metadata.insert(
+            "epubChapterPaths".to_string(),
+            serde_json::json!(vec!["book"; chapters.len()]),
+        );
+        metadata.insert("epubAnchors".to_string(), anchors.into());
+    }
     if !genres.is_empty() {
         // NormalizedBook has no dedicated genre field. Preserve raw FB2 codes
         // instead of guessing an unofficial 2.0 → 2.1 mapping.
@@ -1784,6 +1802,37 @@ fn tidy_lines(text: &str) -> String {
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The places that links of the book lead to, by "book#id".
+fn link_targets(
+    chapters: &[ReaderChapter],
+    ids: &std::collections::HashMap<String, i32>,
+) -> serde_json::Map<String, serde_json::Value> {
+    let mut anchors = serde_json::Map::new();
+    let links = chapters
+        .iter()
+        .flat_map(|chapter| &chapter.blocks)
+        .filter_map(|block| block.rich_spans.as_ref())
+        .flatten()
+        .filter_map(|span| span.href.as_deref()?.strip_prefix('#'));
+    for id in links {
+        let key = format!("book#{id}");
+        let Some(&wanted) = ids.get(id).filter(|_| !anchors.contains_key(&key)) else {
+            continue;
+        };
+        let place = chapters.iter().find_map(|chapter| {
+            let paragraph = chapter.blocks.iter().position(|b| b.index >= wanted)?;
+            Some((chapter.index, paragraph))
+        });
+        if let Some((chapter, paragraph)) = place {
+            anchors.insert(
+                key,
+                serde_json::json!({ "chapterIndex": chapter, "paragraphIndex": paragraph }),
+            );
+        }
+    }
+    anchors
 }
 
 fn flush_fb2_block(
@@ -2536,6 +2585,26 @@ mod tests {
                 ("VBScript", None),
                 ("Data", None),
             ],
+        );
+    }
+
+    #[test]
+    fn links_lead_to_sections_and_to_the_body_of_comments() {
+        let book = parse_fb2(
+            br##"<FictionBook xmlns:l="http://www.w3.org/1999/xlink"><description/>
+                <body><section><p>A <a l:href="#deck">deck</a> and <a l:href="#c1">more</a></p></section>
+                <section><p>Words</p><p id="deck">Deck is a floor.</p></section></body>
+                <body name="comments"><section id="c1"><p>Comment</p></section></body>
+            </FictionBook>"##,
+            Some("utf-8"),
+        )
+        .expect("parse FB2 with links");
+        let metadata = book.metadata.as_ref().unwrap();
+        assert_eq!(book.chapters.len(), 2);
+        assert_eq!(metadata["footnotes"]["c1"], "Comment");
+        assert_eq!(
+            metadata["epubAnchors"],
+            serde_json::json!({ "book#deck": { "chapterIndex": 1, "paragraphIndex": 1 } })
         );
     }
 
