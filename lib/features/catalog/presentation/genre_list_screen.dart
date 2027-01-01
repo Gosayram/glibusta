@@ -48,6 +48,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: TextField(
               controller: _filterController,
+              textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
                 hintText: l10n.filterHint,
                 prefixIcon: const Icon(Icons.search, size: 20),
@@ -61,7 +62,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                contentPadding: EdgeInsets.zero,
               ),
               onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
             ),
