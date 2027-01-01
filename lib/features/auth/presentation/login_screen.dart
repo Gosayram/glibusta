@@ -23,6 +23,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _persistent = true;
   bool _obscurePassword = true;
+  String? _error;
 
   @override
   void initState() {
@@ -35,12 +36,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         unawaited(SmartDialog.showToast('Вход выполнен успешно'));
       }
       if (next.hasError && !next.isLoading && mounted) {
-        unawaited(
-          SmartDialog.showToast(
-            next.error is AuthException
-                ? 'Вход не выполнен: проверьте имя и пароль'
-                : 'Вход не выполнен: сайт не отвечает',
-          ),
+        final error = next.error;
+        setState(
+          () => _error = error is AuthException && error.isRefusal
+              ? 'Вход не выполнен: проверьте имя и пароль'
+              : 'Вход не выполнен: сайт не отвечает. Попробуйте ещё раз позже.',
         );
       }
     });
@@ -120,6 +120,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             labelText: 'Пароль',
                             prefixIcon: const Icon(Icons.lock),
                             suffixIcon: IconButton(
+                              tooltip: _obscurePassword ? 'Показать пароль' : 'Скрыть пароль',
                               icon: Icon(
                                 _obscurePassword ? Icons.visibility : Icons.visibility_off,
                               ),
@@ -154,6 +155,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     controlAffinity: ListTileControlAffinity.leading,
                     contentPadding: EdgeInsets.zero,
                   ),
+                  if (_error case final error?)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        error,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
                   const SizedBox(height: 24),
                   SizedBox(
                     height: 48,
@@ -198,6 +207,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _login() {
     if (!_formKey.currentState!.validate()) return;
+    setState(() => _error = null);
 
     unawaited(
       ref
