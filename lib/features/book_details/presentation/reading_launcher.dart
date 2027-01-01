@@ -98,9 +98,7 @@ class _ReadLoadingDialog extends StatelessWidget {
             const SizedBox(width: 24),
             Expanded(
               child: Text(
-                value == null
-                    ? 'Загрузка для чтения…'
-                    : 'Загрузка для чтения: ${(value * 100).round()} %',
+                value == null ? 'Загрузка…' : 'Загрузка: ${(value * 100).round()}%',
               ),
             ),
           ],
