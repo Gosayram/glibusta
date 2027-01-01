@@ -11,6 +11,7 @@ import '../../../shared/models/book.dart';
 import '../../../shared/models/download_task.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/error_state_widget.dart';
+import '../../auth/presentation/login_screen.dart';
 import '../../reader/domain/reader.dart';
 import '../../search/presentation/search_screen.dart' show searchLocation;
 import '../data/book_comments_service.dart';
@@ -681,12 +682,10 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
                 Expanded(
                   child: TextField(
                     controller: _commentController,
-                    decoration: InputDecoration(
-                      hintText: isAuthenticated
-                          ? 'Комментарий...'
-                          : 'Войдите, чтобы комментировать',
+                    decoration: const InputDecoration(
+                      hintText: 'Комментарий',
                       isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
                     enabled: isAuthenticated,
                     textInputAction: TextInputAction.send,
@@ -698,7 +697,7 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
                   TextButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const _LoginPlaceholder(),
+                        builder: (_) => const LoginScreen(),
                       ),
                     ),
                     child: const Text('Войти'),
@@ -757,19 +756,5 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
 
   String _formatDate(DateTime dt) {
     return '${dt.day}.${dt.month}.${dt.year}';
-  }
-}
-
-class _LoginPlaceholder extends StatelessWidget {
-  const _LoginPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      appBar: AdaptiveAppBar(title: Text('Вход')),
-      body: Center(
-        child: Text('Откройте Настройки → Вход для авторизации'),
-      ),
-    );
   }
 }
