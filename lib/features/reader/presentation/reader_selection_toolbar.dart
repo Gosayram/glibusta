@@ -150,6 +150,41 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                   widget.onDismiss();
                 },
               ),
+              // TTS: pause/resume keeps the platform's native progress, while
+              // stop remains available as an explicit reset action.
+              if (_selectedText != null && _selectedText!.isNotEmpty)
+                _ToolbarButton(
+                  icon: _ttsController.isPlaying
+                      ? Icons.pause_circle_outline
+                      : _ttsController.isPaused
+                      ? Icons.play_circle_outline
+                      : Icons.volume_up,
+                  label: _ttsController.isPlaying
+                      ? 'Пауза'
+                      : _ttsController.isPaused
+                      ? 'Продолжить'
+                      : 'Озвучить',
+                  onTap: () {
+                    if (_ttsController.isPlaying) {
+                      unawaited(_pauseSelectedText());
+                    } else if (_ttsController.isPaused) {
+                      unawaited(_resumeSelectedText());
+                    } else {
+                      unawaited(_speakSelectedText(_selectedText!));
+                    }
+                  },
+                ),
+              if (_selectedText != null &&
+                  _selectedText!.isNotEmpty &&
+                  (_ttsController.isPlaying || _ttsController.isPaused))
+                _ToolbarButton(
+                  icon: Icons.stop_circle_outlined,
+                  label: 'Остановить',
+                  onTap: () {
+                    _ttsController.stop();
+                    setState(() {});
+                  },
+                ),
               _ToolbarButton(
                 icon: Icons.format_quote,
                 label: 'Цитата',
@@ -290,41 +325,6 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                   widget.onDismiss();
                 },
               ),
-              // TTS: pause/resume keeps the platform's native progress, while
-              // stop remains available as an explicit reset action.
-              if (_selectedText != null && _selectedText!.isNotEmpty)
-                _ToolbarButton(
-                  icon: _ttsController.isPlaying
-                      ? Icons.pause_circle_outline
-                      : _ttsController.isPaused
-                      ? Icons.play_circle_outline
-                      : Icons.volume_up,
-                  label: _ttsController.isPlaying
-                      ? 'Пауза'
-                      : _ttsController.isPaused
-                      ? 'Продолжить'
-                      : 'Озвучить',
-                  onTap: () {
-                    if (_ttsController.isPlaying) {
-                      unawaited(_pauseSelectedText());
-                    } else if (_ttsController.isPaused) {
-                      unawaited(_resumeSelectedText());
-                    } else {
-                      unawaited(_speakSelectedText(_selectedText!));
-                    }
-                  },
-                ),
-              if (_selectedText != null &&
-                  _selectedText!.isNotEmpty &&
-                  (_ttsController.isPlaying || _ttsController.isPaused))
-                _ToolbarButton(
-                  icon: Icons.stop_circle_outlined,
-                  label: 'Остановить',
-                  onTap: () {
-                    _ttsController.stop();
-                    setState(() {});
-                  },
-                ),
               _ToolbarButton(
                 icon: Icons.speed,
                 label: _playbackSpeedLabel,
