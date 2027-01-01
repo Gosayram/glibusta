@@ -3,7 +3,9 @@ import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
 import 'package:glibusta/features/reader/presentation/reader_content.dart';
 
 void main() {
-  tearDown(() => clearChapterImagesCache());
+  // Other tests may have run in the same process.
+  setUp(clearChapterImagesCache);
+  tearDown(clearChapterImagesCache);
 
   group('chapter images cache', () {
     test('extracts image URLs from chapter blocks', () {
