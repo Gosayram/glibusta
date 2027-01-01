@@ -114,6 +114,8 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
   TabController? _tabController;
   int _lastTabCount = 0;
 
+  String get _libraryId => ref.watch(libraryBookIdProvider(widget.bookId)).value ?? widget.bookId;
+
   @override
   void dispose() {
     _tabController?.dispose();
@@ -125,9 +127,9 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
     final book = widget.details.book;
     final theme = Theme.of(context);
 
-    final chaptersAsync = ref.watch(chaptersForBookProvider(widget.bookId));
-    final bookmarksAsync = ref.watch(bookmarksForBookProvider(widget.bookId));
-    final quotesAsync = ref.watch(quotesForBookProvider(widget.bookId));
+    final chaptersAsync = ref.watch(chaptersForBookProvider(_libraryId));
+    final bookmarksAsync = ref.watch(bookmarksForBookProvider(_libraryId));
+    final quotesAsync = ref.watch(quotesForBookProvider(_libraryId));
 
     final hasChapters =
         chaptersAsync.hasValue &&
@@ -146,17 +148,17 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
 
     if (hasChapters) {
       tabs.add(const Tab(text: 'Главы'));
-      tabViews.add(_ChaptersTab(bookId: widget.bookId));
+      tabViews.add(_ChaptersTab(bookId: _libraryId));
     }
 
     if (hasBookmarks) {
       tabs.add(const Tab(text: 'Закладки'));
-      tabViews.add(_BookmarksTab(bookId: widget.bookId));
+      tabViews.add(_BookmarksTab(bookId: _libraryId));
     }
 
     if (hasQuotes) {
       tabs.add(const Tab(text: 'Цитаты'));
-      tabViews.add(_QuotesTab(bookId: widget.bookId));
+      tabViews.add(_QuotesTab(bookId: _libraryId));
     }
 
     // Comments live on the site; a library book has none.
@@ -228,19 +230,19 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverToBoxAdapter(
-                  child: ReadingSummaryCard(bookId: widget.bookId),
+                  child: ReadingSummaryCard(bookId: _libraryId),
                 ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverToBoxAdapter(
-                  child: SeriesInfoSection(bookId: widget.bookId),
+                  child: SeriesInfoSection(bookId: _libraryId),
                 ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 sliver: SliverToBoxAdapter(
-                  child: ReadingStatusSelector(bookId: widget.bookId),
+                  child: ReadingStatusSelector(bookId: _libraryId),
                 ),
               ),
               SliverPersistentHeader(
@@ -289,19 +291,19 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 sliver: SliverToBoxAdapter(
-                  child: ReadingSummaryCard(bookId: widget.bookId),
+                  child: ReadingSummaryCard(bookId: _libraryId),
                 ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 sliver: SliverToBoxAdapter(
-                  child: SeriesInfoSection(bookId: widget.bookId),
+                  child: SeriesInfoSection(bookId: _libraryId),
                 ),
               ),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 sliver: SliverToBoxAdapter(
-                  child: ReadingStatusSelector(bookId: widget.bookId),
+                  child: ReadingStatusSelector(bookId: _libraryId),
                 ),
               ),
               SliverPadding(

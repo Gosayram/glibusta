@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show BooleanExpressionOperators, innerJoin;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/app_database.dart';
@@ -30,6 +31,23 @@ final bookDetailsProvider = FutureProvider.autoDispose.family<BookDetails, Strin
 final savedBookProvider = StreamProvider.autoDispose.family<SavedBook?, String>((ref, bookId) {
   final db = ref.watch(databaseProvider);
   return db.bookDao.watchBookById(bookId);
+});
+
+/// A downloaded book has the id of its site here; its status, progress and notes belong
+/// to the library book with the same file.
+final libraryBookIdProvider = StreamProvider.autoDispose.family<String, String>((ref, bookId) {
+  final db = ref.watch(databaseProvider);
+  final query =
+      db.select(db.savedBooks).join([
+          innerJoin(
+            db.downloads,
+            db.downloads.targetPath.equalsExp(db.savedBooks.filePath),
+            useColumns: false,
+          ),
+        ])
+        ..where(db.downloads.bookId.equals(bookId) & db.savedBooks.deletedAt.isNull())
+        ..limit(1);
+  return query.watchSingleOrNull().map((row) => row?.readTable(db.savedBooks).id ?? bookId);
 });
 
 final bookReadingProgressProvider = StreamProvider.autoDispose.family<ReadingProgressData?, String>(
