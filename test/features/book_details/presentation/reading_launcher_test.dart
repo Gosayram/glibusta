@@ -78,7 +78,7 @@ void main() {
   testWidgets('loading a book for reading can be cancelled', (tester) async {
     final service = _SlowService();
     await open(tester, service);
-    expect(find.textContaining('40 %'), findsOneWidget);
+    expect(find.textContaining('40%'), findsOneWidget);
 
     await tester.tap(find.text('Отмена'));
     await tester.pumpAndSettle();
