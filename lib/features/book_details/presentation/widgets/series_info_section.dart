@@ -22,6 +22,7 @@ class SeriesInfoSection extends ConsumerWidget {
           padding: const EdgeInsets.only(bottom: 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
             children: [
               for (final s in seriesList)
                 Card(

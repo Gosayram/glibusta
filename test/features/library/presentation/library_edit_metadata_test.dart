@@ -125,7 +125,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Редактировать метаданные'), findsOneWidget);
+      expect(find.text('Данные книги'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, 'Война и мир'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, 'Толстой Л.Н.'), findsOneWidget);
       expect(find.widgetWithText(TextFormField, 'Роман-эпопея'), findsOneWidget);

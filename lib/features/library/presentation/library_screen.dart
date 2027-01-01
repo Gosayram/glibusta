@@ -1937,7 +1937,7 @@ class _EditMetadataSheetState extends ConsumerState<EditMetadataSheet> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Редактировать метаданные',
+                        'Данные книги',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                       ),
                     ),
