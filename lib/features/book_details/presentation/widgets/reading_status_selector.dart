@@ -18,6 +18,8 @@ class ReadingStatusSelector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final savedBookAsync = ref.watch(savedBookProvider(bookId));
     final theme = Theme.of(context);
+    // The status is kept with the book of the library; without it the buttons do nothing.
+    if (savedBookAsync.value == null) return const SizedBox.shrink();
 
     final currentStatus =
         savedBookAsync.whenOrNull(

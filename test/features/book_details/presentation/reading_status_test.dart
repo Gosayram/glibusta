@@ -48,7 +48,8 @@ void main() {
   group('ReadingStatusSelector', () {
     testWidgets('renders all three status options', (tester) async {
       await insertBook();
-      await tester.pumpWidget(buildTestWidget());
+      final book = await db.bookDao.getBookById('b1');
+      await tester.pumpWidget(buildTestWidget(savedBook: book));
       await tester.pumpAndSettle();
 
       expect(find.text('Читаю'), findsOneWidget);
@@ -56,9 +57,17 @@ void main() {
       expect(find.text('Прочитано'), findsOneWidget);
     });
 
+    testWidgets('is not there for a book that is not in the library', (tester) async {
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Статус чтения'), findsNothing);
+    });
+
     testWidgets('shows section label', (tester) async {
       await insertBook();
-      await tester.pumpWidget(buildTestWidget());
+      final book = await db.bookDao.getBookById('b1');
+      await tester.pumpWidget(buildTestWidget(savedBook: book));
       await tester.pumpAndSettle();
 
       expect(find.text('Статус чтения'), findsOneWidget);
