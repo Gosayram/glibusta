@@ -321,7 +321,9 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: Text(
-                  'Найдено: ${_results.length}',
+                  _results.length < BookSearchService.defaultMaxResults
+                      ? 'Найдено: ${_results.length}'
+                      : 'Показаны первые ${_results.length}',
                   style: TextStyle(color: hintColor, fontSize: 12),
                 ),
               ),

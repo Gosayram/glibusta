@@ -36,11 +36,14 @@ class BookSearchService {
   /// [_book] has only the chapters loaded so far.
   BookSearchService(this._book, [this._searchSaved]);
 
+  /// A common word is in a long book thousands of times.
+  static const defaultMaxResults = 500;
+
   String get bookId => _book.id;
 
   Future<List<BookSearchResult>> search(
     String query, {
-    int maxResults = 50,
+    int maxResults = defaultMaxResults,
     int? chapterIndex,
     bool matchCase = false,
     bool useRegex = false,

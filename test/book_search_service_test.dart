@@ -22,6 +22,16 @@ NormalizedBook _makeBook(List<List<String>> chapterParagraphs) {
 
 void main() {
   group('BookSearchService', () {
+    test('a common word is found to the end of a long book', () async {
+      final service = BookSearchService(
+        _makeBook([
+          [for (var i = 0; i < 120; i++) 'The ship number $i'],
+        ]),
+      );
+      final results = await service.search('ship');
+      expect(results, hasLength(120));
+    });
+
     group('search', () {
       test('finds matching paragraphs case-insensitively', () async {
         final book = _makeBook([
