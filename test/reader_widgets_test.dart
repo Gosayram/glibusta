@@ -1185,6 +1185,13 @@ void main() {
       expect(controller.hasLinkBack, isFalse);
       expect(controller.state.currentPosition.paragraphIndex, 0);
 
+      // A bookmark of the very place the book was left at: back has to close the book.
+      final here = controller.state.currentPosition;
+      await controller.jumpToPositionWhenReady(here);
+      expect(controller.hasLinkBack, isFalse);
+      await controller.jumpToPositionWhenReady(here.copyWith(paragraphIndex: 1));
+      expect(controller.hasLinkBack, isTrue);
+
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
     });

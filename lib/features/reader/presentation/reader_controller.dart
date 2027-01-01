@@ -1243,7 +1243,11 @@ final class ReaderController {
       return;
     }
     if (_disposed || _state.errorMessage != null || _state.chapterCount == 0) return;
-    pushLinkPosition(); // «Назад» leads to where the book was left.
+    final left = _state.currentPosition;
+    if (left.chapterIndex != position.chapterIndex ||
+        left.paragraphIndex != position.paragraphIndex) {
+      pushLinkPosition(); // «Назад» leads to where the book was left.
+    }
     jumpToPosition(position);
   }
 
