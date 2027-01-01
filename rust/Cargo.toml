@@ -24,7 +24,7 @@ hyphenation = { version = "0.8", features = ["embed_all", "unicode-normalization
 memchr = "2"
 memmap2 = "0.9"
 nom = { version = "8.0.0", features = ["std"] }
-quick-xml = { version = "0.41", features = ["serialize", "escape-html"] }
+quick-xml = { version = "0.43", features = ["serialize", "escape-html"] }
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-perl", "unicode-case"] }
 scraper = "0.29"
 serde = { version = "1", features = ["derive"] }
