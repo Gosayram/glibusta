@@ -42,10 +42,12 @@ class NeuralVoice {
       if (run != _run) return false;
       if (_started != pack) _release();
       _started = pack;
+      final dir = Directory('${(await getTemporaryDirectory()).path}/speech');
+      // The sound of what was read before is not needed any more.
+      if (_synthesizer == null && dir.existsSync()) await dir.delete(recursive: true);
+      await dir.create(recursive: true);
+      if (run != _run) return false;
       final synthesizer = await (_synthesizer ??= Synthesizer.start(pack.engine, folder));
-      final dir = await Directory(
-        '${(await getTemporaryDirectory()).path}/speech',
-      ).create(recursive: true);
       // Long sentences take longer than a short one before them sounds.
       const ahead = 3;
       final ready = <Future<String>>[];

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:sherpa_onnx/sherpa_onnx.dart';
@@ -12,6 +13,19 @@ import 'voice_pack.dart';
 
 typedef _Sound = ({Float32List samples, int sampleRate});
 typedef _Engine = ({_Sound Function(String text, int speaker) speak, void Function() free});
+
+/// Makes the stops between sentences even: some voices put half a second of silence on both
+/// sides of a sentence, others none at all.
+Float32List withEvenPause(Float32List samples, int sampleRate) {
+  bool sounds(double sample) => sample.abs() > 0.003;
+  final first = samples.indexWhere(sounds);
+  if (first < 0) return samples;
+  // The quiet edges of the sound itself are kept, the rest of the pause is silent.
+  final edge = sampleRate ~/ 20;
+  final from = max(0, first - edge);
+  final to = min(samples.length, samples.lastIndexWhere(sounds) + 1 + edge);
+  return Float32List(to - from + sampleRate ~/ 4)..setRange(0, to - from, samples, from);
+}
 
 /// The voice model in its own isolate: one sentence takes up to seconds.
 class Synthesizer {
@@ -58,10 +72,14 @@ class Synthesizer {
       }
       final (text, speaker, path, done) = request;
       try {
-        final sound = engine.speak(text, speaker);
+        final (:samples, :sampleRate) = engine.speak(text, speaker);
         final written =
-            sound.samples.isNotEmpty &&
-            writeWave(filename: path, samples: sound.samples, sampleRate: sound.sampleRate);
+            samples.isNotEmpty &&
+            writeWave(
+              filename: path,
+              samples: withEvenPause(samples, sampleRate),
+              sampleRate: sampleRate,
+            );
         done.send(written ? null : 'no sound');
       } on Object catch (e) {
         done.send('$e');

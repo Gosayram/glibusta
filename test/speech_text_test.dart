@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/speech/speech_text.dart';
+import 'package:glibusta/core/speech/synthesizer.dart';
 
 void main() {
   test('numbers are spoken in words', () {
@@ -48,5 +51,17 @@ void main() {
 
   test('Latin words are written in Russian letters', () {
     expect(latinToRussian('это Windows и The Book'), 'это виндовс и те бук');
+  });
+
+  test('the pause after a sentence is the same for every voice', () {
+    final tight = Float32List(1000)..fillRange(0, 1000, 0.01);
+    final loose = Float32List(3000)..setRange(1000, 2000, tight);
+    // 50 ms of its own silence on each side at most, then 250 ms.
+    expect(withEvenPause(tight, 1000).length, 1000 + 250);
+    final even = withEvenPause(loose, 1000);
+    expect(even.length, 50 + 1000 + 50 + 250);
+    expect(even[49], 0);
+    expect(even[50], closeTo(0.01, 1e-6));
+    expect(withEvenPause(Float32List(10), 1000).length, 10);
   });
 }
