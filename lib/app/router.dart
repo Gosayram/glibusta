@@ -25,6 +25,7 @@ import '../features/settings/presentation/more_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/settings/presentation/storage_management_screen.dart';
 import '../features/settings/presentation/tag_management_screen.dart';
+import '../features/settings/presentation/voices_screen.dart';
 import '../shared/widgets/adaptive_navigation.dart';
 import 'routes.dart';
 
@@ -168,6 +169,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         name: 'fonts',
         parentNavigatorKey: rootNavigatorKey,
         builder: (BuildContext context, GoRouterState state) => const FontDownloadScreen(),
+      ),
+      GoRoute(
+        path: '/settings/voices',
+        name: 'voices',
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (BuildContext context, GoRouterState state) => const VoicesScreen(),
       ),
       GoRoute(
         path: '/settings/storage',

@@ -88,6 +88,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onTap: () => context.push('/settings/fonts'),
               ),
               _SettingsTile(
+                icon: Icons.record_voice_over_outlined,
+                title: 'Голоса для чтения вслух',
+                subtitle: 'Скачать и послушать русские голоса',
+                onTap: () => context.push('/settings/voices'),
+              ),
+              _SettingsTile(
                 icon: Icons.info_outline,
                 title: 'Строки информации',
                 subtitle: 'Что показывать сверху и снизу страницы',

@@ -5,6 +5,8 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../speech/neural_voice.dart';
+
 /// LW-11.1/11.2: TTS controller with headphone auto-pause/resume.
 /// ponytail: singleton — single TTS instance shared across app.
 /// Listeners hear only of speech that ended by itself: at its end, by an error, by the sleep
@@ -23,18 +25,26 @@ class TtsController with ChangeNotifier {
     FlutterTts Function()? ttsFactory,
     Timer Function(Duration, void Function())? timerFactory,
   }) : _ttsFactory = ttsFactory ?? FlutterTts.new,
-       _timerFactory = timerFactory ?? Timer.new;
+       _timerFactory = timerFactory ?? Timer.new,
+       _neural = NeuralVoice();
   static final TtsController instance = TtsController._();
 
   @visibleForTesting
   TtsController.forTesting(
     FlutterTts Function() ttsFactory, {
     Timer Function(Duration, void Function())? timerFactory,
-  }) : _ttsFactory = ttsFactory,
+    NeuralVoice? neural,
+  }) : _neural = neural,
+       _ttsFactory = ttsFactory,
        _timerFactory = timerFactory ?? Timer.new;
 
   final FlutterTts Function() _ttsFactory;
   final Timer Function(Duration, void Function()) _timerFactory;
+
+  /// The downloaded voices, used instead of the system when the reader chose one.
+  final NeuralVoice? _neural;
+  var _neuralSpeaks = false;
+  var _request = 0;
   late FlutterTts _tts;
   var _isTtsInitialized = false;
   var _ttsAvailable = false;
@@ -98,6 +108,50 @@ class TtsController with ChangeNotifier {
   }
 
   Future<void> speak(String text, {String? lang, double? rate}) async {
+    final request = ++_request;
+    final neural = _neural;
+    if (neural != null) {
+      int? speaker;
+      try {
+        speaker = await neural.chosenSpeaker();
+      } on Object catch (e) {
+        debugPrint('Downloaded voice is unavailable: $e');
+      }
+      if (request != _request) return;
+      if (speaker != null) {
+        if (_isTtsInitialized && _ttsAvailable) await _tts.stop();
+        if (request != _request) return;
+        _lastText = text;
+        _neuralSpeaks = true;
+        _isPlaying = true;
+        _isPaused = false;
+        unawaited(_speakNeural(neural, text, speaker));
+        return;
+      }
+      if (_neuralSpeaks) await neural.stop();
+      _neuralSpeaks = false;
+    }
+    await _speakSystem(text, lang: lang, rate: rate);
+  }
+
+  Future<void> _speakNeural(NeuralVoice neural, String text, int speaker) async {
+    final request = _request;
+    try {
+      final ended = await neural.speak(text, speaker: speaker, rate: () => _playbackRate);
+      if (!ended || request != _request) return;
+    } on Object catch (e) {
+      debugPrint('Downloaded voice failed: $e');
+      if (request != _request) return;
+      // The system still can read the text.
+      _neuralSpeaks = false;
+      if (_isPlaying) return _speakSystem(text);
+    }
+    _isPlaying = false;
+    _isPaused = false;
+    notifyListeners();
+  }
+
+  Future<void> _speakSystem(String text, {String? lang, double? rate}) async {
     _ensureTts();
     if (!_ttsAvailable) return;
     // Stopping would make the engine forget the position kept by pause().
@@ -126,6 +180,11 @@ class TtsController with ChangeNotifier {
   /// The `flutter_tts` Android implementation resumes through its own tracked
   /// range offset when [resume] speaks the same text again.
   Future<void> pause() async {
+    if (_neuralSpeaks && _isPlaying) {
+      _isPlaying = false;
+      _isPaused = true;
+      return _neural!.pause();
+    }
     if (!_isTtsInitialized || !_isPlaying || !_ttsAvailable) return;
     await _tts.pause();
     _isPlaying = false;
@@ -134,14 +193,24 @@ class TtsController with ChangeNotifier {
 
   /// Resumes the last paused utterance through the platform TTS engine.
   Future<void> resume() async {
+    if (_neuralSpeaks && _isPaused) {
+      _isPlaying = true;
+      _isPaused = false;
+      return _neural!.resume();
+    }
     if (_isPaused && _lastText != null) {
       await speak(_lastText!, lang: _lastLang, rate: _lastRate);
     }
   }
 
   void stop() {
+    _request++;
     _isPlaying = false;
     _isPaused = false;
+    if (_neuralSpeaks) {
+      _neuralSpeaks = false;
+      unawaited(_neural!.stop());
+    }
     if (_isTtsInitialized && _ttsAvailable) {
       _tts.stop(); // ignore: discarded_futures
     }
@@ -232,6 +301,7 @@ class TtsController with ChangeNotifier {
     _noisySub?.cancel(); // ignore: discarded_futures
     _noisySub = null;
     _lastText = null;
+    if (_neuralSpeaks) unawaited(_neural!.stop());
     if (_isTtsInitialized && _ttsAvailable) {
       _tts.stop(); // ignore: discarded_futures
     }

@@ -64,6 +64,15 @@ android {
     }
 
     packaging {
+        // The voice engine is called through its C library only, and the book
+        // core is not built for x86_64, so the app cannot run there.
+        jniLibs {
+            excludes += listOf(
+                "**/libsherpa-onnx-cxx-api.so",
+                "lib/x86_64/libsherpa-onnx-c-api.so",
+                "lib/x86_64/libonnxruntime.so",
+            )
+        }
         resources {
             excludes += listOf(
                 "META-INF/LICENSE*",

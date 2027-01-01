@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:glibusta/core/services/tts_controller.dart';
+import 'package:glibusta/core/speech/neural_voice.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockFlutterTts extends Mock implements FlutterTts {}
+
+class _MockNeuralVoice extends Mock implements NeuralVoice {}
 
 class _TestTimer implements Timer {
   _TestTimer(this._callback);
@@ -50,6 +53,62 @@ void main() {
     controller = TtsController.forTesting(() {
       createdPlayers++;
       return tts;
+    });
+  });
+
+  group('downloaded voice', () {
+    late _MockNeuralVoice neural;
+    late Completer<bool> speech;
+
+    setUp(() {
+      neural = _MockNeuralVoice();
+      speech = Completer<bool>();
+      when(() => neural.chosenSpeaker()).thenAnswer((_) async => 4);
+      when(
+        () => neural.speak(
+          any(),
+          speaker: any(named: 'speaker'),
+          rate: any(named: 'rate'),
+        ),
+      ).thenAnswer((_) => speech.future);
+      when(() => neural.pause()).thenAnswer((_) async {});
+      when(() => neural.stop()).thenAnswer((_) async {});
+      controller = TtsController.forTesting(() => tts, neural: neural);
+    });
+
+    test('speaks instead of the system and reports its end', () async {
+      var ends = 0;
+      controller.addListener(() => ends++);
+      await controller.speak('chapter');
+      verifyNever(() => tts.speak(any()));
+      await controller.pause();
+      expect(controller.isPaused, isTrue);
+      await controller.resume();
+      verify(() => neural.resume()).called(1);
+      expect(controller.isPlaying, isTrue);
+
+      speech.complete(true);
+      await pumpEventQueue();
+      expect(controller.isPlaying, isFalse);
+      expect(ends, 1);
+    });
+
+    test('gives the text to the system when it fails', () async {
+      await controller.speak('chapter');
+      speech.completeError(StateError('no memory'));
+      await pumpEventQueue();
+      verify(() => tts.speak('chapter')).called(1);
+      expect(controller.isPlaying, isTrue);
+    });
+
+    test('a stopped voice does not come back through the system', () async {
+      await controller.speak('chapter');
+      controller.stop();
+      speech.completeError(StateError('stopped'));
+      await pumpEventQueue();
+      verify(() => neural.stop()).called(1);
+      verifyNever(() => tts.speak(any()));
+      expect(controller.isPlaying, isFalse);
     });
   });
 

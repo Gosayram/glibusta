@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -1002,6 +1003,15 @@ class _ReaderSelectionToolbarState extends ConsumerState<ReaderSelectionToolbar>
                 leading: Icon(Icons.record_voice_over_outlined),
                 title: Text('Язык озвучивания'),
                 subtitle: Text('Применится к следующему фрагменту, не прерывая текущий'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('Голоса'),
+                subtitle: const Text('Скачать и выбрать голос'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(context.push('/settings/voices'));
+                },
               ),
               for (final _SpeechLanguage speechLanguage in _speechLanguages)
                 RadioListTile<String>(

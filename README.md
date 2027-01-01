@@ -194,6 +194,15 @@ DjVuLibre is licensed under GPL-2.0-or-later. Consequently, any future native
 Android/macOS linking is subject to a separate distribution and license-compliance
 decision; the opt-in oracle test only invokes an already installed developer tool.
 
+## Voices for Reading Aloud
+
+Besides the system voice, the reader can download ten offline voices (Russian and
+English, 138 MB) in Settings. They are spoken by
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Keep it at 2.x:
+older versions link espeak-ng, which is GPL-3.0. The voices are
+[Supertonic 3](https://huggingface.co/Supertone/supertonic-3) under OpenRAIL-M; they
+are downloaded by the user and are not part of the app.
+
 ## License
 
 Licensed under the [Apache License 2.0](LICENSE).
