@@ -83,7 +83,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Перейти в каталог'), findsOneWidget);
-      expect(find.text('Импорт файла'), findsOneWidget);
+      expect(find.text('Добавить книги'), findsOneWidget);
+      // Nothing to filter yet.
+      expect(find.text('Непрочитано'), findsNothing);
     });
 
     testWidgets('has search button in app bar', (tester) async {

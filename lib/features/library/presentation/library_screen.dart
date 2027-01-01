@@ -297,6 +297,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       unawaited(_loadNextPage());
     }
 
+    final nothingYet =
+        _loadedBooks.isEmpty &&
+        !_isLoadingMore &&
+        !_hasMore &&
+        !_hasFilters &&
+        _paginationError == null;
+
     return PopScope(
       canPop: !_selectionMode && !_isSearchOpen && !_showTrash,
       onPopInvokedWithResult: (didPop, _) {
@@ -307,7 +314,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       },
       child: Scaffold(
         appBar: _selectionMode ? _buildSelectionAppBar(ref) : _buildNormalAppBar(ref),
-        floatingActionButton: _showTrash || _selectionMode
+        floatingActionButton: _showTrash || _selectionMode || nothingYet
             ? null
             : FloatingActionButton(
                 // The default tag flies into buttons of other screens and leaves this one hidden.
@@ -351,7 +358,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                 ),
               ),
-            if (!_showTrash) _buildFilterBar(context),
+            if (!_showTrash && !nothingYet) _buildFilterBar(context),
             if (_isSearchOpen && !_showTrash)
               ListTile(
                 leading: const Icon(Icons.manage_search),
@@ -1098,6 +1105,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void _showImportSummaryDialog(BuildContext context, ImportBatchResult batch) {
     final failures = batch.failures;
     final hasErrors = failures.isNotEmpty;
+    if (!hasErrors &&
+        !_isImportStopped &&
+        batch.error == null &&
+        batch.duplicateCount == 0 &&
+        batch.successCount > 0) {
+      unawaited(SmartDialog.showToast('Добавлено книг: ${batch.successCount}'));
+      return;
+    }
 
     showDialog<void>(
       context: context,
@@ -1129,12 +1144,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 '${batch.successCount}',
                 Theme.of(ctx).colorScheme.primary,
               ),
-              _summaryRow(
-                Icons.copy,
-                'Дубликатов',
-                '${batch.duplicateCount}',
-                Theme.of(ctx).colorScheme.secondary,
-              ),
+              if (batch.duplicateCount > 0)
+                _summaryRow(
+                  Icons.copy,
+                  'Уже были в библиотеке',
+                  '${batch.duplicateCount}',
+                  Theme.of(ctx).colorScheme.secondary,
+                ),
               if (hasErrors)
                 _summaryRow(
                   Icons.error_outline,
@@ -1453,7 +1469,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   Text(
                     filtered
                         ? 'Измените фильтры или запрос'
-                        : 'Откройте файл с устройства или найдите книгу в каталоге',
+                        : 'Добавьте файлы с устройства или найдите книгу в каталоге',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -1467,9 +1483,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     )
                   else ...[
                     FilledButton.icon(
-                      onPressed: () => _importBook(context, ref),
-                      icon: const Icon(Icons.file_open_outlined),
-                      label: const Text('Импорт файла'),
+                      onPressed: () => _showImportSheet(context, ref),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Добавить книги'),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
