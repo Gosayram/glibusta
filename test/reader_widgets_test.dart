@@ -2534,7 +2534,8 @@ void main() {
       matchesSemantics(label: 'Раздел доступности', isHeader: true),
     );
 
-    await tester.tap(find.text('Ссылка в заголовке'));
+    // The middle of the line may be empty: a font loaded by another test is narrower.
+    await tester.tapOnText(find.textRange.ofSubstring('Ссылка в заголовке'));
     expect(openedLink, '#note');
     expect(tester.takeException(), isNull);
     semantics.dispose();
