@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import '../speech/neural_voice.dart';
+import '../speech/voice_pack.dart';
 
 /// LW-11.1/11.2: TTS controller with headphone auto-pause/resume.
 /// ponytail: singleton — single TTS instance shared across app.
@@ -111,21 +112,21 @@ class TtsController with ChangeNotifier {
     final request = ++_request;
     final neural = _neural;
     if (neural != null) {
-      int? speaker;
+      VoiceChoice? voice;
       try {
-        speaker = await neural.chosenSpeaker();
+        voice = await neural.chosen();
       } on Object catch (e) {
         debugPrint('Downloaded voice is unavailable: $e');
       }
       if (request != _request) return;
-      if (speaker != null) {
+      if (voice != null) {
         if (_isTtsInitialized && _ttsAvailable) await _tts.stop();
         if (request != _request) return;
         _lastText = text;
         _neuralSpeaks = true;
         _isPlaying = true;
         _isPaused = false;
-        unawaited(_speakNeural(neural, text, speaker));
+        unawaited(_speakNeural(neural, text, voice));
         return;
       }
       if (_neuralSpeaks) await neural.stop();
@@ -134,10 +135,10 @@ class TtsController with ChangeNotifier {
     await _speakSystem(text, lang: lang, rate: rate);
   }
 
-  Future<void> _speakNeural(NeuralVoice neural, String text, int speaker) async {
+  Future<void> _speakNeural(NeuralVoice neural, String text, VoiceChoice voice) async {
     final request = _request;
     try {
-      final ended = await neural.speak(text, speaker: speaker, rate: () => _playbackRate);
+      final ended = await neural.speak(text, voice: voice, rate: () => _playbackRate);
       if (!ended || request != _request) return;
     } on Object catch (e) {
       debugPrint('Downloaded voice failed: $e');

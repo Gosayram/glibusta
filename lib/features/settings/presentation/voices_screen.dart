@@ -1,84 +1,112 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/tts_controller.dart';
+import '../../../core/speech/voice_catalog.dart';
 import '../../../core/speech/voice_pack.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 import 'settings_group.dart';
 
-typedef VoicesState = ({bool installed, int? speaker, double? progress});
+typedef VoicesState = ({
+  Set<VoicePack> installed,
+  VoiceChoice? choice,
+  Map<VoicePack, double> progress,
+});
 
-final voicePackProvider = Provider<VoicePack>((ref) => VoicePack());
+final voiceStoreProvider = Provider<VoiceStore>((ref) => VoiceStore(packs: voiceCatalog));
 
-/// Kept for the whole run of the app: the download goes on when the screen is closed.
+/// Kept for the whole run of the app: a download goes on when the screen is closed.
 final voicesProvider = AsyncNotifierProvider<VoicesNotifier, VoicesState>(VoicesNotifier.new);
 
 class VoicesNotifier extends AsyncNotifier<VoicesState> {
-  CancelToken? _cancel;
+  final _cancels = <VoicePack, CancelToken>{};
+  final _progress = <VoicePack, double>{};
 
-  VoicePack get _pack => ref.read(voicePackProvider);
+  VoiceStore get _store => ref.read(voiceStoreProvider);
 
   @override
   Future<VoicesState> build() => _read();
 
-  Future<VoicesState> _read() async {
-    final installed = await _pack.isInstalled();
-    return (
-      installed: installed,
-      speaker: installed ? await _pack.speaker() : null,
-      progress: null,
-    );
+  Future<VoicesState> _read() async => (
+    installed: {
+      for (final pack in _store.packs)
+        if (await _store.isInstalled(pack)) pack,
+    },
+    choice: await _store.choice(),
+    progress: {..._progress},
+  );
+
+  Future<void> _refresh() async => state = AsyncData(await _read());
+
+  Future<void> select(VoiceChoice? choice) async {
+    await _store.select(choice);
+    await _refresh();
   }
 
-  Future<void> select(int? speaker) async {
-    await _pack.select(speaker);
-    state = AsyncData(await _read());
-  }
+  Future<void> download(VoicePack pack) async {
+    if (_cancels.containsKey(pack)) return;
+    final cancel = _cancels[pack] = CancelToken();
+    void show(double progress) {
+      _progress[pack] = progress;
+      if (state.value case final now?) {
+        state = AsyncData((
+          installed: now.installed,
+          choice: now.choice,
+          progress: {..._progress},
+        ));
+      }
+    }
 
-  Future<void> download() async {
-    if (_cancel != null) return;
-    final cancel = _cancel = CancelToken();
-    var shown = 0.0;
-    void show(double progress) =>
-        state = AsyncData((installed: false, speaker: null, progress: shown = progress));
     show(0);
     try {
-      await _pack.download(
+      await _store.download(
+        pack,
         cancelToken: cancel,
         onProgress: (progress) {
-          if (progress - shown >= 0.01) show(progress);
+          if (progress - _progress[pack]! >= 0.01 || progress == 1) show(progress);
         },
       );
-      await _pack.select(0);
+      await _store.select((pack: pack, speaker: 0));
     } on Object catch (e) {
       debugPrint('Voice download failed: $e');
       if (!cancel.isCancelled) {
         unawaited(
           SmartDialog.showToast(
-            'Не удалось скачать голоса. Повторите: загрузка продолжится с этого места',
+            'Не удалось скачать голос. Повторите: загрузка продолжится с этого места',
           ),
         );
       }
     } finally {
-      _cancel = null;
-      state = AsyncData(await _read());
+      _cancels.remove(pack);
+      _progress.remove(pack);
+      await _refresh();
     }
   }
 
-  void cancelDownload() => _cancel?.cancel();
+  void cancelDownload(VoicePack pack) => _cancels[pack]?.cancel();
 
-  Future<void> delete() async {
+  Future<void> delete(VoicePack pack) async {
     TtsController.instance.stop();
-    await _pack.delete();
-    state = AsyncData(await _read());
+    await _store.delete(pack);
+    await _refresh();
   }
 }
+
+const _engines = {
+  VoiceEngine.silero: (
+    'Silero',
+    'Русские голоса. Ударения и «ё» расставляют по смыслу. '
+        'Только для личного, некоммерческого использования',
+  ),
+  VoiceEngine.rhvoice: ('RHVoice', 'Маленькие и быстрые русские голоса: подходят слабым телефонам'),
+  VoiceEngine.piper: ('Piper', 'Русские голоса среднего размера'),
+  VoiceEngine.supertonic: ('Supertonic', 'Читают по-русски и по-английски'),
+};
 
 class VoicesScreen extends ConsumerStatefulWidget {
   const VoicesScreen({super.key});
@@ -130,141 +158,136 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
   @override
   Widget build(BuildContext context) {
     final voices = ref.watch(voicesProvider).value;
-    if (voices == null) {
-      return const Scaffold(
-        appBar: AdaptiveAppBar(title: Text('Голоса для чтения вслух')),
-        body: Center(child: CircularProgressIndicator()),
-      );
-    }
-    final notifier = ref.read(voicesProvider.notifier);
-    final megabytes = ref.read(voicePackProvider).totalBytes ~/ (1024 * 1024);
-    final progress = voices.progress;
-
+    final packs = ref.read(voiceStoreProvider).packs;
     return Scaffold(
       appBar: const AdaptiveAppBar(title: Text('Голоса для чтения вслух')),
-      body: RadioGroup<int?>(
-        groupValue: voices.speaker,
-        onChanged: (speaker) async {
-          await notifier.select(speaker);
-          await _play();
-        },
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            SettingsGroup(
-              title: 'Голос устройства',
-              children: [
-                RadioListTile<int?>(
-                  value: null,
-                  title: const Text('Системный голос'),
-                  subtitle: const Text('Выбирается в настройках устройства'),
-                  secondary: voices.speaker == null ? _playButton() : null,
-                ),
-                if (defaultTargetPlatform == TargetPlatform.android)
-                  ListTile(
-                    leading: const Icon(Icons.open_in_new),
-                    title: const Text('RHVoice'),
-                    subtitle: const Text(
-                      'Отдельное приложение с лёгкими русскими голосами для слабых телефонов. '
-                      'После установки выберите его в настройках синтеза речи Android',
-                    ),
-                    onTap: () async {
-                      final opened = await launchUrl(
-                        Uri.parse(
-                          'https://f-droid.org/packages/com.github.olga_yakovleva.rhvoice.android/',
-                        ),
-                        mode: LaunchMode.externalApplication,
-                      ).onError((_, _) => false);
-                      if (!opened) {
-                        unawaited(SmartDialog.showToast('Не удалось открыть ссылку'));
-                      }
-                    },
-                  ),
-              ],
-            ),
-            SettingsGroup(
-              title: 'Живые голоса Supertonic',
-              children: [
-                if (voices.installed) ...[
-                  for (var speaker = 0; speaker < VoicePack.speakerCount; speaker++)
-                    RadioListTile<int?>(
-                      value: speaker,
-                      title: Text(
-                        speaker < 5 ? 'Женский ${speaker + 1}' : 'Мужской ${speaker - 4}',
+      body: voices == null
+          ? const Center(child: CircularProgressIndicator())
+          : RadioGroup<VoiceChoice?>(
+              groupValue: voices.choice,
+              onChanged: (choice) async {
+                await ref.read(voicesProvider.notifier).select(choice);
+                await _play();
+              },
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  SettingsGroup(
+                    title: 'Голос устройства',
+                    children: [
+                      RadioListTile<VoiceChoice?>(
+                        value: null,
+                        title: const Text('Системный голос'),
+                        subtitle: const Text('Выбирается в настройках устройства'),
+                        secondary: voices.choice == null ? _playButton() : null,
                       ),
-                      secondary: voices.speaker == speaker ? _playButton() : null,
-                    ),
-                  ListTile(
-                    leading: Icon(
-                      Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    title: const Text('Удалить голоса'),
-                    subtitle: Text('Освободит $megabytes МБ'),
-                    onTap: () => _delete(notifier),
+                    ],
                   ),
-                ] else ...[
-                  ListTile(
-                    title: const Text('5 женских и 5 мужских голосов'),
-                    subtitle: Text(
-                      'Читают по-русски и по-английски без интернета. Размер: $megabytes МБ',
-                    ),
-                  ),
-                  if (progress == null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                      child: FilledButton.icon(
-                        onPressed: notifier.download,
-                        icon: const Icon(Icons.download),
-                        label: const Text('Скачать'),
-                      ),
-                    )
-                  else ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        semanticsLabel: 'Загрузка голосов',
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Wrap(
-                        spacing: 16,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                  for (final MapEntry(key: engine, value: (title, about)) in _engines.entries)
+                    if (packs.any((pack) => pack.engine == engine))
+                      SettingsGroup(
+                        title: title,
                         children: [
-                          Text('${(progress * 100).floor()}%'),
-                          TextButton(
-                            onPressed: notifier.cancelDownload,
-                            child: const Text('Остановить'),
+                          ListTile(
+                            title: Text(about, style: Theme.of(context).textTheme.bodyMedium),
                           ),
+                          for (final pack in packs)
+                            if (pack.engine == engine) ..._packRows(pack, voices),
                         ],
                       ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
+                    child: Text(
+                      'Голоса работают без интернета и загружаются с сайтов их авторов: '
+                      'huggingface.co, github.com, rhvoice.org. Silero (CC BY-NC-SA 4.0), '
+                      'Руслан (CC BY-NC-SA 4.0) и часть голосов RHVoice (CC BY-NC-ND 4.0) '
+                      'разрешены только для личного, некоммерческого использования. '
+                      'Supertonic 3 — OpenRAIL-M.',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ],
+                  ),
                 ],
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
-              child: Text(
-                'Голоса: Supertone Supertonic 3, лицензия OpenRAIL-M. '
-                'Загружаются с huggingface.co.',
-                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
-          ],
-        ),
-      ),
     );
   }
 
-  Future<void> _delete(VoicesNotifier notifier) async {
+  Iterable<Widget> _packRows(VoicePack pack, VoicesState voices) {
+    final notifier = ref.read(voicesProvider.notifier);
+    final size = '${max(1, pack.totalBytes ~/ (1024 * 1024))} МБ';
+    final single = pack.speakers.length == 1;
+    final name = single ? pack.speakers.single : 'Голосов: ${pack.speakers.length}';
+    final error = Theme.of(context).colorScheme.error;
+
+    if (voices.installed.contains(pack)) {
+      return [
+        for (final (speaker, label) in pack.speakers.indexed)
+          if ((pack: pack, speaker: speaker) case final choice)
+            RadioListTile<VoiceChoice?>(
+              value: choice,
+              title: Text(label),
+              secondary: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (voices.choice == choice) _playButton(),
+                  if (single)
+                    IconButton(
+                      icon: Icon(Icons.delete_outline, color: error),
+                      tooltip: 'Удалить: $name',
+                      onPressed: () => _delete(pack, name),
+                    ),
+                ],
+              ),
+            ),
+        if (!single)
+          ListTile(
+            leading: Icon(Icons.delete_outline, color: error),
+            title: const Text('Удалить голоса'),
+            onTap: () => _delete(pack, _engines[pack.engine]!.$1),
+          ),
+      ];
+    }
+    final progress = voices.progress[pack];
+    return [
+      ListTile(
+        title: Text(name),
+        subtitle: progress == null
+            ? Text(size)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    progress < 1 ? '${(progress * 100).floor()}% из $size' : 'Распаковка…',
+                  ),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    value: progress < 1 ? progress : null,
+                    semanticsLabel: 'Загрузка: $name',
+                  ),
+                ],
+              ),
+        trailing: progress == null
+            ? IconButton(
+                icon: const Icon(Icons.download),
+                tooltip: 'Скачать: $name',
+                onPressed: () => notifier.download(pack),
+              )
+            : IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Остановить загрузку: $name',
+                onPressed: progress < 1 ? () => notifier.cancelDownload(pack) : null,
+              ),
+        onTap: progress == null ? () => notifier.download(pack) : null,
+      ),
+    ];
+  }
+
+  Future<void> _delete(VoicePack pack, String name) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Удалить голоса?'),
-        content: const Text('Вслух снова будет читать системный голос.'),
+        title: Text('Удалить: $name?'),
+        content: const Text('Скачать можно будет снова.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -281,6 +304,6 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
         ],
       ),
     );
-    if (confirmed == true) await notifier.delete();
+    if (confirmed == true) await ref.read(voicesProvider.notifier).delete(pack);
   }
 }

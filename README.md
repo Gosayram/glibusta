@@ -196,12 +196,33 @@ decision; the opt-in oracle test only invokes an already installed developer too
 
 ## Voices for Reading Aloud
 
-Besides the system voice, the reader can download ten offline voices (Russian and
-English, 138 MB) in Settings. They are spoken by
-[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). Keep it at 2.x:
-older versions link espeak-ng, which is GPL-3.0. The voices are
-[Supertonic 3](https://huggingface.co/Supertone/supertonic-3) under OpenRAIL-M; they
-are downloaded by the user and are not part of the app.
+Besides the system voice, the reader can download offline voices in Settings. They
+are not part of the app and are fetched by the user from the sites of their authors,
+with checked hashes (`lib/core/speech/voice_catalog.dart`).
+
+| Voices                                                                              | Speakers       | Size         | Licence of the voices                                                              |
+| ----------------------------------------------------------------------------------- | -------------- | ------------ | ---------------------------------------------------------------------------------- |
+| [Silero v5](https://github.com/snakers4/silero-models) (Android only)               | 5              | 162 MB       | CC BY-NC-SA 4.0                                                                    |
+| [RHVoice](https://github.com/RHVoice/RHVoice)                                       | 14, one by one | 6–18 MB each | CC BY-NC-ND 4.0 for the voices of RHVoice Lab, see its licence page for the others |
+| [Piper](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)              | 4, one by one  | 20 MB each   | Denis, Dmitri: CC0; Ruslan: CC BY-NC-SA 4.0; Irina: not stated                     |
+| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Russian and English) | 10             | 138 MB       | OpenRAIL-M                                                                         |
+
+> [!IMPORTANT]
+> Glibusta is a non-commercial project for private use, and several voices are allowed
+> **only** for that. Remove Silero, Ruslan, Irina and RHVoice from the catalogue before
+> any commercial use.
+
+The engines are part of the app:
+
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 (Apache-2.0) speaks Piper
+  and Supertonic. It links espeak-ng, so the built app is distributed under the terms of
+  GPL-3.0, while this source code stays under Apache-2.0. Versions 2.x have no espeak-ng
+  and cannot speak Piper.
+- RHVoice (LGPL-2.1 or later) is built without MAGE by `make rhvoice`.
+- Silero runs on ONNX Runtime (MIT) with the models converted by
+  [silero-tts-onnx](https://github.com/some1-in-here/silero-tts-onnx). Our
+  `lib/core/speech/silero.dart` is a port of its text preparation, so that file is under
+  CC BY-NC-SA 4.0 too, not under Apache-2.0.
 
 ## License
 

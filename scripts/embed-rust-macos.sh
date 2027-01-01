@@ -15,3 +15,8 @@ mkdir -p "$(dirname "$library")"
 cp -f "$target/release/libglibusta_core.dylib" "$library"
 install_name_tool -id @rpath/libglibusta_core.dylib "$library"
 codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$library"
+
+# The RHVoice voices for reading aloud.
+rhvoice="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/libRHVoice.dylib"
+cp -f "$PROJECT_DIR/Libraries/libRHVoice.dylib" "$rhvoice"
+codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$rhvoice"

@@ -4,11 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:glibusta/core/services/tts_controller.dart';
 import 'package:glibusta/core/speech/neural_voice.dart';
+import 'package:glibusta/core/speech/voice_pack.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockFlutterTts extends Mock implements FlutterTts {}
 
 class _MockNeuralVoice extends Mock implements NeuralVoice {}
+
+const VoiceChoice _voice = (
+  pack: VoicePack(id: 'one', engine: VoiceEngine.piper, speakers: ['А'], files: []),
+  speaker: 0,
+);
 
 class _TestTimer implements Timer {
   _TestTimer(this._callback);
@@ -57,17 +63,18 @@ void main() {
   });
 
   group('downloaded voice', () {
+    setUpAll(() => registerFallbackValue(_voice));
     late _MockNeuralVoice neural;
     late Completer<bool> speech;
 
     setUp(() {
       neural = _MockNeuralVoice();
       speech = Completer<bool>();
-      when(() => neural.chosenSpeaker()).thenAnswer((_) async => 4);
+      when(() => neural.chosen()).thenAnswer((_) async => _voice);
       when(
         () => neural.speak(
           any(),
-          speaker: any(named: 'speaker'),
+          voice: any(named: 'voice'),
           rate: any(named: 'rate'),
         ),
       ).thenAnswer((_) => speech.future);

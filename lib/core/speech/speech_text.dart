@@ -1,6 +1,8 @@
 /// Prepares text for a neural voice, which misreads digits and abbreviations.
 library;
 
+import 'dart:math';
+
 const _units = [
   '', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять', //
   'десять', 'одиннадцать', 'двенадцать', 'тринадцать', 'четырнадцать', 'пятнадцать',
@@ -88,6 +90,13 @@ final _roman = RegExp(
 final _groupedDigits = RegExp(r'(?<=\d)[\u00A0\u202F\u2009](?=\d{3}(?!\d))');
 final _ordinal = RegExp(r'(?<!\d)(\d{1,4})-(й|я|е|ю|го|му|м|х)(?![а-яё])');
 final _year = RegExp(r'(?<!\d)(\d{4})(\s+)(год(?:у|а|ом)?)(?![а-яё])');
+final _measure = RegExp(r'(\d+)(,\d+)?\s*(кг|км|см|мм)(?![а-яё])\.?');
+const _measures = {
+  'кг': ('килограмм', 'килограмма', 'килограммов'),
+  'км': ('километр', 'километра', 'километров'),
+  'см': ('сантиметр', 'сантиметра', 'сантиметров'),
+  'мм': ('миллиметр', 'миллиметра', 'миллиметров'),
+};
 final _digits = RegExp(r'\d+');
 final _cyrillic = RegExp('[а-яё]', caseSensitive: false);
 
@@ -110,6 +119,13 @@ String speakableRussian(String text) {
         return '${_romanValue(m[0]!)}$ending';
       })
       .replaceAll(_groupedDigits, '')
+      .replaceAllMapped(_measure, (m) {
+        final (one, few, many) = _measures[m[3]]!;
+        final word = m[2] == null
+            ? _plural(int.parse(m[1]!.substring(max(0, m[1]!.length - 2))), one, few, many)
+            : few;
+        return '${m[1]}${m[2] ?? ''} $word';
+      })
       .replaceAllMapped(_ordinal, (m) => _ordinalWords(int.parse(m[1]!), m[2]!))
       .replaceAllMapped(_year, (m) {
         final ending = switch (m[3]) {
@@ -223,3 +239,15 @@ List<String> speechPieces(String text, {int maxLength = 250}) {
   }
   return pieces;
 }
+
+const _latin = {
+  'sh': 'ш', 'ch': 'ч', 'th': 'т', 'ph': 'ф', 'ck': 'к', 'qu': 'кв', 'ee': 'и', 'oo': 'у', //
+  'a': 'а', 'b': 'б', 'c': 'к', 'd': 'д', 'e': 'е', 'f': 'ф', 'g': 'г', 'h': 'х', 'i': 'и',
+  'j': 'дж', 'k': 'к', 'l': 'л', 'm': 'м', 'n': 'н', 'o': 'о', 'p': 'п', 'q': 'к', 'r': 'р',
+  's': 'с', 't': 'т', 'u': 'у', 'v': 'в', 'w': 'в', 'x': 'кс', 'y': 'и', 'z': 'з',
+};
+final _latinPattern = RegExp(_latin.keys.join('|'), caseSensitive: false);
+
+/// For the voices that pass over Latin letters in silence.
+String latinToRussian(String text) =>
+    text.replaceAllMapped(_latinPattern, (m) => _latin[m[0]!.toLowerCase()]!);

@@ -7,27 +7,46 @@ import 'package:glibusta/core/speech/voice_pack.dart';
 import 'package:glibusta/features/settings/presentation/voices_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _Pack extends VoicePack {
-  bool installed = false;
-  int? chosen;
+const _many = VoicePack(
+  id: 'many',
+  engine: VoiceEngine.silero,
+  speakers: ['Айдар', 'Бая'],
+  files: [VoiceFile('https://voices.test/a', 3 << 20, '')],
+);
+const _one = VoicePack(
+  id: 'one',
+  engine: VoiceEngine.rhvoice,
+  speakers: ['Анна'],
+  files: [VoiceFile('https://voices.test/b', 7 << 20, '')],
+);
+
+class _Store extends VoiceStore {
+  _Store() : super(packs: const [_many, _one]);
+
+  final installed = <VoicePack>{};
+  VoiceChoice? chosen;
   final finish = Completer<void>();
 
   @override
-  Future<bool> isInstalled() async => installed;
+  Future<bool> isInstalled(VoicePack pack) async => installed.contains(pack);
   @override
-  Future<int?> speaker() async => chosen;
+  Future<VoiceChoice?> choice() async => chosen;
   @override
-  Future<void> select(int? speaker) async => chosen = speaker;
+  Future<void> select(VoiceChoice? choice) async => chosen = choice;
   @override
-  Future<void> download({void Function(double)? onProgress, CancelToken? cancelToken}) async {
+  Future<void> download(
+    VoicePack pack, {
+    void Function(double)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
     onProgress?.call(0.42);
     await finish.future;
-    installed = true;
+    installed.add(pack);
   }
 
   @override
-  Future<void> delete() async {
-    installed = false;
+  Future<void> delete(VoicePack pack) async {
+    installed.remove(pack);
     chosen = null;
   }
 }
@@ -37,10 +56,10 @@ void main() {
     tester.view.physicalSize = const Size(360, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final pack = _Pack();
+    final store = _Store();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [voicePackProvider.overrideWithValue(pack)],
+        overrides: [voiceStoreProvider.overrideWithValue(store)],
         child: const MaterialApp(
           home: MediaQuery(
             data: MediaQueryData(
@@ -53,24 +72,27 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.text('Скачать'));
+    expect(find.text('7 МБ'), findsOneWidget);
+    await tester.tap(find.byTooltip('Скачать: Голосов: 2'));
+    await tester.tap(find.byTooltip('Скачать: Анна'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('42%'), findsOneWidget);
+    expect(find.text('42% из 3 МБ'), findsOneWidget);
+    expect(find.text('42% из 7 МБ'), findsOneWidget);
 
-    pack.finish.complete();
+    store.finish.complete();
     await tester.pumpAndSettle();
-    expect(pack.chosen, 0);
-    expect(find.text('Мужской 5'), findsOneWidget);
+    expect(store.installed, {_many, _one});
+    expect(find.text('Бая'), findsOneWidget);
     expect(find.byTooltip('Послушать'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Удалить голоса'));
+    await tester.ensureVisible(find.byTooltip('Удалить: Анна'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Удалить голоса'));
+    await tester.tap(find.byTooltip('Удалить: Анна'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Удалить'));
     await tester.pumpAndSettle();
-    expect(pack.chosen, isNull);
-    expect(find.text('Скачать'), findsOneWidget);
+    expect(store.installed, {_many});
+    expect(find.byTooltip('Скачать: Анна'), findsOneWidget);
   });
 }

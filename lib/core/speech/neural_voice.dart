@@ -1,35 +1,35 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:sherpa_onnx/sherpa_onnx.dart';
 
 import 'speech_text.dart';
+import 'synthesizer.dart';
+import 'voice_catalog.dart';
 import 'voice_pack.dart';
 
 /// Speaks with the downloaded voices. A sentence is played while the next ones are prepared.
 class NeuralVoice {
-  NeuralVoice({VoicePack? pack}) : _pack = pack ?? VoicePack();
-
-  final VoicePack _pack;
+  final _store = VoiceStore(packs: voiceCatalog);
   late final AudioPlayer _player = AudioPlayer();
-  Future<_Synthesizer>? _synthesizer;
+  Future<Synthesizer>? _synthesizer;
+  VoicePack? _started;
   Timer? _idle;
   var _run = 0;
   var _active = 0;
   var _paused = false;
   var _loaded = false;
 
-  /// The chosen speaker, or null when the system must speak.
-  Future<int?> chosenSpeaker() async {
-    final speaker = await _pack.speaker();
-    return speaker != null && await _pack.isInstalled() ? speaker : null;
-  }
+  /// The chosen voice, or null when the system must speak.
+  Future<VoiceChoice?> chosen() => _store.choice();
 
   /// Returns when [text] is spoken to the end or stopped; true means the end.
-  Future<bool> speak(String text, {required int speaker, required double Function() rate}) async {
+  Future<bool> speak(
+    String text, {
+    required VoiceChoice voice,
+    required double Function() rate,
+  }) async {
     await stop();
     final run = _run;
     _idle?.cancel();
@@ -37,9 +37,12 @@ class NeuralVoice {
     try {
       final pieces = speechPieces(text);
       if (pieces.isEmpty) return true;
-      final synthesizer = await (_synthesizer ??= _Synthesizer.start(
-        (await _pack.directory()).path,
-      ));
+      final pack = voice.pack;
+      final folder = (await _store.directory(pack)).path;
+      if (run != _run) return false;
+      if (_started != pack) _release();
+      _started = pack;
+      final synthesizer = await (_synthesizer ??= Synthesizer.start(pack.engine, folder));
       final dir = await Directory(
         '${(await getTemporaryDirectory()).path}/speech',
       ).create(recursive: true);
@@ -51,7 +54,11 @@ class NeuralVoice {
         if (i >= pieces.length) return;
         Future<String> prepare() => run != _run
             ? Future.syncValue('')
-            : synthesizer.speak(pieces[i], speaker, '${dir.path}/$run-${i % (ahead + 2)}.wav');
+            : synthesizer.speak(
+                pieces[i],
+                voice.speaker,
+                '${dir.path}/$run-${i % (ahead + 2)}.wav',
+              );
         ready.add((i == 0 ? prepare() : ready.last.then((_) => prepare()))..ignore());
       }
 
@@ -108,77 +115,5 @@ class NeuralVoice {
   void _release() {
     unawaited(_synthesizer?.then((s) => s.close(), onError: (_) {}));
     _synthesizer = null;
-  }
-}
-
-/// The voice model in its own isolate: one sentence takes up to seconds.
-class _Synthesizer {
-  _Synthesizer(this._requests);
-
-  final SendPort _requests;
-
-  static Future<_Synthesizer> start(String dir) async {
-    final ready = ReceivePort();
-    await Isolate.spawn(_serve, (dir, ready.sendPort), onError: ready.sendPort);
-    final answer = await ready.first;
-    if (answer is! SendPort) throw StateError('The voice did not start: $answer');
-    return _Synthesizer(answer);
-  }
-
-  Future<String> speak(String text, int speaker, String path) async {
-    final done = ReceivePort();
-    _requests.send((text, speaker, path, done.sendPort));
-    final error = await done.first;
-    if (error != null) throw StateError('The voice failed: $error');
-    return path;
-  }
-
-  void close() => _requests.send(null);
-
-  static void _serve((String, SendPort) start) {
-    final (dir, ready) = start;
-    initBindings();
-    final tts = OfflineTts(
-      OfflineTtsConfig(
-        model: OfflineTtsModelConfig(
-          supertonic: OfflineTtsSupertonicModelConfig(
-            durationPredictor: '$dir/duration_predictor.int8.onnx',
-            textEncoder: '$dir/text_encoder.int8.onnx',
-            vectorEstimator: '$dir/vector_estimator.int8.onnx',
-            vocoder: '$dir/vocoder.int8.onnx',
-            ttsJson: '$dir/tts.json',
-            unicodeIndexer: '$dir/unicode_indexer.bin',
-            voiceStyle: '$dir/voice.bin',
-          ),
-          numThreads: (Platform.numberOfProcessors ~/ 2).clamp(1, 4),
-        ),
-      ),
-    );
-    final requests = ReceivePort();
-    ready.send(requests.sendPort);
-    requests.listen((request) {
-      if (request is! (String, int, String, SendPort)) {
-        tts.free();
-        requests.close();
-        return;
-      }
-      final (text, speaker, path, done) = request;
-      try {
-        final russian = isRussian(text);
-        final audio = tts.generateWithConfig(
-          text: russian ? speakableRussian(text) : text,
-          config: OfflineTtsGenerationConfig(
-            sid: speaker,
-            extra: {'lang': russian ? 'ru' : 'en'},
-          ),
-        );
-        final written =
-            audio.samples.isNotEmpty &&
-            writeWave(filename: path, samples: audio.samples, sampleRate: audio.sampleRate);
-        done.send(written ? null : 'no sound');
-      } on Object catch (e) {
-        done.send('$e');
-      }
-    });
   }
 }

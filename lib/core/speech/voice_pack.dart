@@ -1,111 +1,152 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
+import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The downloadable Supertonic 3 voices: ten speakers, Russian and English, work offline.
+/// What speaks the voices of a pack.
+enum VoiceEngine { silero, rhvoice, piper, supertonic }
+
+/// A file of a voice. An archive is unpacked into the folder [unpackTo] of the pack.
+class VoiceFile {
+  const VoiceFile(this.url, this.size, this.hash, {this.unpackTo});
+
+  final String url;
+  final int size;
+
+  /// SHA-256: the engines read these files in native code.
+  final String hash;
+  final String? unpackTo;
+
+  String get name => url.substring(url.lastIndexOf('/') + 1);
+}
+
+/// Voices that are downloaded and deleted together, and work offline.
 class VoicePack {
-  VoicePack({Dio? dio, Future<Directory> Function()? root, this.files = supertonic})
+  const VoicePack({
+    required this.id,
+    required this.engine,
+    required this.speakers,
+    required this.files,
+    this.unused = const [],
+  });
+
+  final String id;
+  final VoiceEngine engine;
+  final List<String> speakers;
+  final List<VoiceFile> files;
+
+  /// Files of the archives that are not needed.
+  final List<String> unused;
+
+  int get totalBytes => files.fold(0, (sum, file) => sum + file.size);
+}
+
+typedef VoiceChoice = ({VoicePack pack, int speaker});
+
+/// The voices on this device and the one chosen by the reader.
+class VoiceStore {
+  VoiceStore({required this.packs, Dio? dio, Future<Directory> Function()? root})
     // Not the shared client: it signs requests in to the library site.
     : _dio = dio ?? Dio(BaseOptions(connectTimeout: const Duration(seconds: 30))),
       _root = root ?? getApplicationSupportDirectory;
 
+  final List<VoicePack> packs;
   final Dio _dio;
   final Future<Directory> Function() _root;
 
-  /// Size and SHA-256 of each file.
-  final Map<String, (int, String)> files;
+  static const _choiceKey = 'speech_voice';
 
-  static const _speakerKey = 'speech_speaker';
-  static const speakerCount = 10;
+  Future<Directory> directory(VoicePack pack) async =>
+      Directory('${(await _root()).path}/voices/${pack.id}');
 
-  static const _url =
-      'https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/'
-      'cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/';
-
-  static const supertonic = {
-    'duration_predictor.int8.onnx': (
-      3700147,
-      'c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db',
-    ),
-    'text_encoder.int8.onnx': (
-      36416150,
-      'c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff',
-    ),
-    'tts.json': (8253, '42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09'),
-    'unicode_indexer.bin': (
-      262144,
-      '8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30',
-    ),
-    'vector_estimator.int8.onnx': (
-      78400833,
-      '20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd',
-    ),
-    'vocoder.int8.onnx': (
-      25991073,
-      'e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152',
-    ),
-    'voice.bin': (517168, '67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8'),
-  };
-
-  int get totalBytes => files.values.fold(0, (sum, file) => sum + file.$1);
-
-  Future<Directory> directory() async => Directory('${(await _root()).path}/voices/supertonic-3');
-
-  Future<bool> isInstalled() async {
-    final dir = await directory();
-    for (final name in files.keys) {
-      if (!File('${dir.path}/$name').existsSync()) return false;
-    }
-    return true;
-  }
+  Future<bool> isInstalled(VoicePack pack) async => (await directory(pack)).existsSync();
 
   /// Downloads what is missing. An interrupted download goes on from where it stopped.
-  Future<void> download({void Function(double)? onProgress, CancelToken? cancelToken}) async {
-    final dir = await (await directory()).create(recursive: true);
+  Future<void> download(
+    VoicePack pack, {
+    void Function(double)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    final target = await directory(pack);
+    if (target.existsSync()) return;
+    // Renamed when everything is in its place, so a folder is always a whole voice.
+    final dir = await Directory('${target.path}.part').create(recursive: true);
     var ready = 0;
-    for (final MapEntry(key: name, value: (size, hash)) in files.entries) {
-      final file = File('${dir.path}/$name');
-      if (!file.existsSync()) {
-        final part = File('${file.path}.part');
+    for (final (i, file) in pack.files.indexed) {
+      // Several archives have the same name.
+      final saved = File('${dir.path}/${file.unpackTo == null ? '' : '$i-'}${file.name}');
+      if (!saved.existsSync()) {
+        final part = File('${saved.path}.part');
         final start = part.existsSync() ? part.lengthSync() : 0;
-        if (start < size) {
+        if (start < file.size) {
           await _dio.download(
-            '$_url$name',
+            file.url,
             part.path,
             cancelToken: cancelToken,
             deleteOnError: false,
             fileAccessMode: FileAccessMode.append,
             options: Options(headers: {if (start > 0) 'range': 'bytes=$start-'}),
             onReceiveProgress: (received, _) =>
-                onProgress?.call(min(1, (ready + start + received) / totalBytes)),
+                onProgress?.call(min(1, (ready + start + received) / pack.totalBytes)),
           );
         }
-        if ('${await sha256.bind(part.openRead()).first}' != hash) {
+        if ('${await sha256.bind(part.openRead()).first}' != file.hash) {
           await part.delete();
           throw const FormatException('The downloaded voice file is damaged');
         }
-        await part.rename(file.path);
+        await part.rename(saved.path);
       }
-      ready += size;
-      onProgress?.call(ready / totalBytes);
+      ready += file.size;
+      onProgress?.call(ready / pack.totalBytes);
     }
+    for (final (i, file) in pack.files.indexed) {
+      final folder = file.unpackTo;
+      if (folder == null) continue;
+      final archive = '${dir.path}/$i-${file.name}';
+      final to = '${dir.path}/$folder';
+      await _unpack(archive, to);
+    }
+    for (final (i, file) in pack.files.indexed) {
+      if (file.unpackTo != null) await File('${dir.path}/$i-${file.name}').delete();
+    }
+    for (final name in pack.unused) {
+      await File('${dir.path}/$name').delete();
+    }
+    await dir.rename(target.path);
   }
 
-  Future<void> delete() async {
-    await select(null);
-    final dir = await directory();
+  /// Apart, so that the isolate does not take the variables of [download] with it.
+  static Future<void> _unpack(String archive, String to) =>
+      Isolate.run(() => extractFileToDisk(archive, to));
+
+  Future<void> delete(VoicePack pack) async {
+    if ((await choice())?.pack == pack) await select(null);
+    final dir = await directory(pack);
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
 
-  /// The speaker chosen by the reader, or null for the voice of the system.
-  Future<int?> speaker() async => (await SharedPreferences.getInstance()).getInt(_speakerKey);
+  /// The chosen voice, or null for the voice of the system.
+  Future<VoiceChoice?> choice() async {
+    final saved = (await SharedPreferences.getInstance()).getString(_choiceKey)?.split(':');
+    if (saved == null) return null;
+    for (final pack in packs) {
+      if (pack.id == saved.first && await isInstalled(pack)) {
+        final speaker = int.tryParse(saved.last) ?? 0;
+        return (pack: pack, speaker: speaker.clamp(0, pack.speakers.length - 1));
+      }
+    }
+    return null;
+  }
 
-  Future<void> select(int? speaker) async {
+  Future<void> select(VoiceChoice? choice) async {
     final prefs = await SharedPreferences.getInstance();
-    await (speaker == null ? prefs.remove(_speakerKey) : prefs.setInt(_speakerKey, speaker));
+    await (choice == null
+        ? prefs.remove(_choiceKey)
+        : prefs.setString(_choiceKey, '${choice.pack.id}:${choice.speaker}'));
   }
 }

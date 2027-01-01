@@ -1,10 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/core/speech/voice_catalog.dart';
 import 'package:glibusta/core/speech/voice_pack.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,11 +44,35 @@ class _Server implements HttpClientAdapter {
 
 void main() {
   late Directory root;
-  final content = {'a.bin': utf8.encode('first voice file'), 'b.bin': utf8.encode('second')};
-  final files = content.map((k, v) => MapEntry(k, (v.length, '${sha256.convert(v)}')));
+  final zip = ZipEncoder().encode(
+    Archive()
+      ..addFile(ArchiveFile.string('model.onnx', 'model'))
+      ..addFile(ArchiveFile.string('big.onnx', 'not needed')),
+  );
+  final content = {'a.bin': utf8.encode('first voice file'), 'data.zip': zip};
+  VoiceFile file(String name, {String? unpackTo}) => VoiceFile(
+    'https://voices.test/$name',
+    content[name]!.length,
+    '${sha256.convert(content[name]!)}',
+    unpackTo: unpackTo,
+  );
+  final pack = VoicePack(
+    id: 'one',
+    engine: VoiceEngine.rhvoice,
+    speakers: const ['А', 'Б'],
+    files: [
+      file('a.bin'),
+      file('data.zip', unpackTo: 'voice'),
+      file('data.zip', unpackTo: 'lang'),
+    ],
+    unused: const ['voice/big.onnx'],
+  );
 
-  VoicePack pack(_Server server) =>
-      VoicePack(dio: Dio()..httpClientAdapter = server, root: () async => root, files: files);
+  VoiceStore store(_Server server) => VoiceStore(
+    packs: [pack],
+    dio: Dio()..httpClientAdapter = server,
+    root: () async => root,
+  );
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -53,36 +80,58 @@ void main() {
   });
   tearDown(() => root.deleteSync(recursive: true));
 
-  test('an interrupted download goes on from the same place', () async {
+  test('an interrupted download goes on from the same place and is unpacked', () async {
     final server = _Server(content, cutAfter: 5);
-    final voices = pack(server);
-    await expectLater(voices.download(), throwsA(isA<DioException>()));
-    expect(await voices.isInstalled(), isFalse);
+    final voices = store(server);
+    await expectLater(voices.download(pack), throwsA(isA<DioException>()));
+    expect(await voices.isInstalled(pack), isFalse);
 
     final progress = <double>[];
-    await voices.download(onProgress: progress.add);
-    expect(server.ranges, [null, 'bytes=5-', null]);
-    expect(await voices.isInstalled(), isTrue);
+    // Like a screen, it holds what cannot be sent to another isolate.
+    final screen = ReceivePort();
+    addTearDown(screen.close);
+    await voices.download(
+      pack,
+      onProgress: (value) => screen.isBroadcast ? null : progress.add(value),
+    );
+    expect(server.ranges, [null, 'bytes=5-', null, null]);
+    expect(await voices.isInstalled(pack), isTrue);
     expect(progress.last, 1);
-    final dir = await voices.directory();
+    final dir = await voices.directory(pack);
+    final names = [
+      for (final entry in dir.listSync(recursive: true))
+        if (entry is File) entry.path.substring(dir.path.length + 1),
+    ]..sort();
+    expect(names, ['a.bin', 'lang/big.onnx', 'lang/model.onnx', 'voice/model.onnx']);
     expect(File('${dir.path}/a.bin').readAsStringSync(), 'first voice file');
   });
 
   test('a damaged file is not accepted', () async {
-    final voices = pack(_Server({...content, 'b.bin': utf8.encode('SECOND')}));
-    await expectLater(voices.download(), throwsFormatException);
-    expect(await voices.isInstalled(), isFalse);
-    await pack(_Server(content)).download();
-    expect(await voices.isInstalled(), isTrue);
+    final voices = store(_Server({...content, 'a.bin': utf8.encode('FIRST voice file')}));
+    await expectLater(voices.download(pack), throwsFormatException);
+    expect(await voices.isInstalled(pack), isFalse);
+    await store(_Server(content)).download(pack);
+    expect(await voices.isInstalled(pack), isTrue);
   });
 
-  test('deleting the voices returns the system voice', () async {
-    final voices = pack(_Server(content));
-    await voices.download();
-    await voices.select(3);
-    expect(await voices.speaker(), 3);
-    await voices.delete();
-    expect(await voices.speaker(), isNull);
-    expect(await voices.isInstalled(), isFalse);
+  test('deleting the chosen voice returns the system voice', () async {
+    final voices = store(_Server(content));
+    await voices.download(pack);
+    await voices.select((pack: pack, speaker: 1));
+    expect(await voices.choice(), (pack: pack, speaker: 1));
+    await voices.delete(pack);
+    expect(await voices.choice(), isNull);
+    expect(await voices.isInstalled(pack), isFalse);
+  });
+
+  test('every voice of the catalogue has its own place and checked files', () {
+    expect({for (final pack in voiceCatalog) pack.id}, hasLength(voiceCatalog.length));
+    for (final pack in voiceCatalog) {
+      expect(pack.id, isNot(contains(':')));
+      for (final file in pack.files) {
+        expect(file.url, startsWith('https://'));
+        expect(file.hash, hasLength(64));
+      }
+    }
   });
 }
