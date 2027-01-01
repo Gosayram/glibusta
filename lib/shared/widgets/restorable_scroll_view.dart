@@ -54,6 +54,8 @@ class _RestorableCustomScrollViewState extends State<RestorableCustomScrollView>
   void _restoreOffset() {
     final controller = _controller;
     if (!mounted || controller == null || !controller.hasClients) return;
+    // The list may have no size yet, and then no extent either.
+    if (!controller.position.hasContentDimensions) return;
     final maxOffset = controller.position.maxScrollExtent;
     final offset = _offset.value.clamp(0.0, maxOffset);
     if (offset > 0 && (controller.position.pixels - offset).abs() > 1) {
@@ -120,6 +122,8 @@ class _RestorableListViewState extends State<RestorableListView> with Restoratio
   void _restoreOffset() {
     final controller = _controller;
     if (!mounted || controller == null || !controller.hasClients) return;
+    // The list may have no size yet, and then no extent either.
+    if (!controller.position.hasContentDimensions) return;
     final maxOffset = controller.position.maxScrollExtent;
     final offset = _offset.value.clamp(0.0, maxOffset);
     if (offset > 0 && (controller.position.pixels - offset).abs() > 1) {
