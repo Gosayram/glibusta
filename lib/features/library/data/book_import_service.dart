@@ -630,56 +630,63 @@ class BookImportService {
       return ImportBatchResult(directory: dirPath, results: [], error: 'Директория не найдена');
     }
 
-    final importableFiles = <File>[];
+    final importableFiles = <String>[];
     await for (final entity in listFiles(dir)) {
       final ext = entity.path.split('.').last.toLowerCase();
-      if (importableExtensions.contains(ext)) importableFiles.add(entity);
+      if (importableExtensions.contains(ext)) importableFiles.add(entity.path);
     }
+    return importFiles(
+      importableFiles,
+      directory: dirPath,
+      isCancelled: isCancelled,
+      onProgress: onProgress,
+    );
+  }
 
-    if (importableFiles.isEmpty) {
-      return ImportBatchResult(directory: dirPath, results: []);
-    }
-
+  /// Imports [paths] one after another.
+  Future<ImportBatchResult> importFiles(
+    List<String> paths, {
+    String directory = '',
+    bool Function()? isCancelled,
+    void Function(int current, int total, String fileName)? onProgress,
+  }) async {
     final fileResults = <ImportFileResult>[];
-    final totalFiles = importableFiles.length;
 
-    for (var i = 0; i < importableFiles.length; i++) {
+    for (final (i, path) in paths.indexed) {
       if (isCancelled != null && isCancelled()) {
-        _logger.info('Directory import cancelled', name: 'Import');
+        _logger.info('Batch import cancelled', name: 'Import');
         break;
       }
 
-      final entity = importableFiles[i];
-      final fileName = entity.path.split('/').last;
-      onProgress?.call(i + 1, totalFiles, fileName);
+      onProgress?.call(i + 1, paths.length, path.split('/').last);
 
       var size = 0;
       ImportResult result;
       try {
-        size = await entity.length();
-        result = await importFile(entity.path);
+        size = await File(path).length();
+        result = await importFile(path);
       } on Object catch (e) {
         // One unreadable file must not end the import of the others.
         result = ImportResult.failure(_friendlyImportError(e));
       }
       fileResults.add(
-        ImportFileResult(path: entity.path, sizeBytes: size, result: result),
+        ImportFileResult(path: path, sizeBytes: size, result: result),
       );
 
       if (!result.isSuccess && !result.isDuplicate) {
         _logger.warning(
-          'Directory import failed for ${entity.path} (${formatBytes(size)}): ${result.error}',
+          'Batch import failed for $path (${formatBytes(size)}): ${result.error}',
           name: 'Import',
         );
       }
     }
 
     final batch = ImportBatchResult(
-      directory: dirPath,
+      directory: directory,
       fileResults: fileResults,
     );
     _logger.info(
-      'Directory import complete: ${batch.successCount} imported, '
+      'Batch import complete: ${batch.successCount} imported, '
       '${batch.duplicateCount} duplicates, ${batch.failureCount} errors',
       name: 'Import',
     );

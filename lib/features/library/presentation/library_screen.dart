@@ -111,7 +111,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Timer? _searchDebounce;
 
   /// Number of the file in the folder that is being imported.
-  ({int current, int total})? _folderImport;
+  ({int current, int total})? _batchImport;
   bool _isImportStopped = false;
 
   bool get _selectionMode => _selectedBookIds.isNotEmpty;
@@ -318,7 +318,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
         body: Column(
           children: [
-            if (_folderImport case (:final current, :final total)?)
+            if (_batchImport case (:final current, :final total)?)
               Material(
                 color: Theme.of(context).colorScheme.primaryContainer,
                 child: Padding(
@@ -370,7 +370,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               child: _showTrash
                   ? _buildTrashView(context, ref)
                   : BookDropZone(
-                      onBooksDropped: (paths) => _handleBooksDropped(ref, paths),
+                      onBooksDropped: (paths) => unawaited(_importPaths(context, ref, paths)),
                       child: RefreshIndicator(
                         onRefresh: () async {
                           _resetPagination();
@@ -955,47 +955,30 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   String _pluralBooks(int count) => pluralRu(count, 'книга', 'книги', 'книг');
 
-  void _handleBooksDropped(WidgetRef ref, List<String> paths) {
-    try {
-      final service = ref.read(bookImportServiceProvider);
-      for (final path in paths) {
-        unawaited(_inspectAndImport(ref, path, service));
-      }
-    } on Object catch (e) {
-      AppLogger().warning('Import failed: $e', name: 'Library', error: e);
-      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
-    }
-  }
-
-  Future<void> _inspectAndImport(
-    WidgetRef ref,
-    String path,
-    BookImportService service,
-  ) async {
-    try {
-      final inspection = await ref.read(bookFileInspectionProvider(path).future);
-      final result = await ref
-          .read(taskQueueProvider)
-          .run<ImportResult>(
-            type: BackgroundTaskType.import,
-            message: 'Импорт: ${inspection.title ?? path.split('/').last}',
-            task: () => service.importFromInspection(inspection),
-          );
-      if (result.isSuccess) {
-        _invalidateAndReload(ref);
-      }
-    } on Object catch (e) {
-      AppLogger().warning('Import failed: $e', name: 'Library', error: e);
-      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
-    }
-  }
-
   Future<void> _importBook(BuildContext context, WidgetRef ref) async {
     try {
-      final picker = BookFilePicker();
-      final filePath = await picker.pickBookFile();
-      if (filePath == null) return;
+      final paths = await BookFilePicker().pickBookFiles();
+      if (context.mounted) await _importPaths(context, ref, paths);
+    } on Object catch (e) {
+      AppLogger().warning('Picking files failed: $e', name: 'Library', error: e);
+      unawaited(SmartDialog.showToast('Не удалось импортировать книгу'));
+    }
+  }
 
+  /// Several books end with a summary, one book with a message about it.
+  Future<void> _importPaths(BuildContext context, WidgetRef ref, List<String> paths) async {
+    if (paths.isEmpty) return;
+    if (paths.length > 1) {
+      return _importBatch(
+        context,
+        ref,
+        'Импорт файлов...',
+        (service, isCancelled, onProgress) =>
+            service.importFiles(paths, isCancelled: isCancelled, onProgress: onProgress),
+      );
+    }
+    try {
+      final filePath = paths.single;
       final inspection = await ref.read(bookFileInspectionProvider(filePath).future);
 
       if (inspection.decision == ImportDecision.duplicate) {
@@ -1047,10 +1030,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   /// The books of a folder that the user picks, or of [path].
   Future<void> _importFolder(BuildContext context, WidgetRef ref, {String? path}) async {
-    if (_folderImport != null) {
-      unawaited(SmartDialog.showToast('Импорт папки уже идёт'));
-      return;
-    }
     try {
       if (!await StorageBridgeImpl().requestFolderAccess()) {
         // Without it a folder looks empty.
@@ -1058,36 +1037,61 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         return;
       }
       final dirPath = path ?? await BookFilePicker().pickDirectory();
-      if (dirPath == null) return;
-
-      final service = ref.read(bookImportServiceProvider);
-      if (!context.mounted) return;
-      setState(() {
-        _folderImport = (current: 0, total: 0);
-        _isImportStopped = false;
-      });
-      final batchResult = await ref
-          .read(taskQueueProvider)
-          .run<ImportBatchResult>(
-            type: BackgroundTaskType.directoryScan,
-            message: 'Импорт папки...',
-            task: () => service.importDirectory(
-              dirPath,
-              isCancelled: () => _isImportStopped,
-              onProgress: (current, total, _) {
-                if (mounted) setState(() => _folderImport = (current: current, total: total));
-              },
-            ),
-          );
-      if (context.mounted) {
-        _showImportSummaryDialog(context, batchResult);
-      }
-      _invalidateAndReload(ref);
+      if (dirPath == null || !context.mounted) return;
+      await _importBatch(
+        context,
+        ref,
+        'Импорт папки...',
+        (service, isCancelled, onProgress) =>
+            service.importDirectory(dirPath, isCancelled: isCancelled, onProgress: onProgress),
+      );
     } on Object catch (e) {
       AppLogger().warning('Import failed: $e', name: 'Library', error: e);
       unawaited(SmartDialog.showToast('Не удалось импортировать папку'));
+    }
+  }
+
+  Future<void> _importBatch(
+    BuildContext context,
+    WidgetRef ref,
+    String message,
+    Future<ImportBatchResult> Function(
+      BookImportService service,
+      bool Function() isCancelled,
+      void Function(int current, int total, String fileName) onProgress,
+    )
+    import,
+  ) async {
+    if (_batchImport != null) {
+      unawaited(SmartDialog.showToast('Импорт уже идёт'));
+      return;
+    }
+    final service = ref.read(bookImportServiceProvider);
+    setState(() {
+      _batchImport = (current: 0, total: 0);
+      _isImportStopped = false;
+    });
+    try {
+      final result = await ref
+          .read(taskQueueProvider)
+          .run<ImportBatchResult>(
+            type: BackgroundTaskType.directoryScan,
+            message: message,
+            task: () => import(
+              service,
+              () => _isImportStopped,
+              (current, total, _) {
+                if (mounted) setState(() => _batchImport = (current: current, total: total));
+              },
+            ),
+          );
+      if (context.mounted) _showImportSummaryDialog(context, result);
+      _invalidateAndReload(ref);
+    } on Object catch (e) {
+      AppLogger().warning('Import failed: $e', name: 'Library', error: e);
+      unawaited(SmartDialog.showToast('Не удалось импортировать книги'));
     } finally {
-      if (mounted) setState(() => _folderImport = null);
+      if (mounted) setState(() => _batchImport = null);
     }
   }
 

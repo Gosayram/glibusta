@@ -38,16 +38,6 @@ class BookFilePicker {
     if (Platform.isAndroid) await FilePicker.clearTemporaryFiles();
   }
 
-  /// Pick a single book file.
-  /// Returns the file path or null if cancelled.
-  Future<String?> pickBookFile() async {
-    final file = await FilePicker.pickFile(
-      type: _showAllFiles ? FileType.any : FileType.custom,
-      allowedExtensions: _showAllFiles ? null : _bookExtensions,
-    );
-    return file?.path;
-  }
-
   /// Pick multiple book files.
   /// Returns list of file paths (empty if cancelled).
   Future<List<String>> pickBookFiles() async {
