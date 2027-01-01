@@ -22,7 +22,6 @@ import '../data/parsers/quiz_parser.dart';
 import '../data/reader_colors.dart';
 import '../domain/reader.dart';
 import 'block_selection.dart';
-import 'fillable_field_widget.dart';
 import 'highlighted_text.dart';
 import 'image_size.dart';
 import 'quiz_widget.dart';
@@ -2060,12 +2059,6 @@ class _QuizRenderItem extends _ChapterRenderItem {
   final int startIndex;
 }
 
-class _FillableRenderItem extends _ChapterRenderItem {
-  _FillableRenderItem(this.blocks, this.startIndex);
-  final List<FillableBlock> blocks;
-  final int startIndex;
-}
-
 List<_ChapterRenderItem> _computeChapterRenderItems(
   ReaderChapter chapter,
   List<BlockTransformer>? blockTransformers,
@@ -2095,13 +2088,6 @@ List<_ChapterRenderItem> _computeChapterRenderItems(
       if (quiz != null && quiz.isNotEmpty) {
         items.add(_QuizRenderItem(quiz, i));
         skipUntil = i + length - 1;
-        continue;
-      }
-    }
-    if (QuizParser.hasGap(block.text)) {
-      final fillable = QuizParser.tryParseFillable([block.text]);
-      if (fillable != null && fillable.isNotEmpty) {
-        items.add(_FillableRenderItem(fillable, i));
         continue;
       }
     }
@@ -2281,7 +2267,6 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
               block: switch (item) {
                 _BlockRenderItem(:final blockIndex) => blockIndex,
                 _QuizRenderItem(:final startIndex) => startIndex,
-                _FillableRenderItem(:final startIndex) => startIndex,
               },
               item: item,
             ),
@@ -2639,17 +2624,6 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         );
       case _QuizRenderItem(:final blocks, :final startIndex):
         return QuizWidget(blocks: blocks, key: ValueKey('quiz-$chapterIndex-$startIndex'));
-      case _FillableRenderItem(:final blocks, :final startIndex):
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < blocks.length; i++)
-              FillableFieldWidget(
-                block: blocks[i],
-                key: ValueKey('fill-$chapterIndex-$startIndex-$i'),
-              ),
-          ],
-        );
       case null when row.block < 0:
         return _buildChapterTitle(
           ctx,

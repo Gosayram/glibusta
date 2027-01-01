@@ -14,17 +14,14 @@ import 'package:html/parser.dart' show parse;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  group('tests and gaps in a book', () {
-    test('a dialogue, footnotes and a divider stay plain text', () {
+  group('tests in a book', () {
+    test('a dialogue stays plain text', () {
       expect(QuizParser.testLength(['— Куда ты?', '- Домой.', '- Я с тобой.']), 0);
       expect(QuizParser.testLength(['1. Кто там?', 'Никто не ответил.']), 0);
-      expect(QuizParser.hasGap('Он уехал [1] в город {Прим. ред.}.'), isFalse);
-      expect(QuizParser.hasGap('_______'), isFalse);
     });
 
     test('a numbered question takes only its own answers', () {
       expect(QuizParser.testLength(['1. Сколько?', 'a) Два', 'b) Три', 'Дальше текст']), 3);
-      expect(QuizParser.hasGap('Столица — ___.'), isTrue);
     });
   });
 

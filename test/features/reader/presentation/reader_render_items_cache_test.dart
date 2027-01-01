@@ -20,6 +20,20 @@ void main() {
       expect(renderItemsCountForTest(0), 2);
     });
 
+    test('a name hidden behind underscores does not break the chapter', () {
+      const chapter = ReaderChapter(
+        index: 0,
+        title: 'Test',
+        blocks: [
+          ReaderBlock(index: 0, text: 'Дело было в городе N___ зимой.'),
+          ReaderBlock(index: 1, text: 'Конец.'),
+        ],
+      );
+
+      putRenderItemsForTest(0, chapter, null);
+      expect(renderItemsCountForTest(0), 2);
+    });
+
     test('returns cached instance on subsequent calls with same content', () {
       const chapter = ReaderChapter(
         index: 0,
