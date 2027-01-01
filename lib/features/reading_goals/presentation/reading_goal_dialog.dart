@@ -23,7 +23,8 @@ class ReadingGoalDialog extends ConsumerStatefulWidget {
 class _ReadingGoalDialogState extends ConsumerState<ReadingGoalDialog> {
   late final ProviderSubscription<AsyncValue<ReadingGoal>> _goalSubscription;
   double _dailyMinutes = 30;
-  bool _isEnabled = false;
+  // Whoever opens the dialog wants a goal; the switch is there to turn it off.
+  bool _isEnabled = true;
   bool _hasLoadedGoal = false;
 
   @override
@@ -45,7 +46,6 @@ class _ReadingGoalDialogState extends ConsumerState<ReadingGoalDialog> {
   void _loadInitialGoal(ReadingGoal goal) {
     if (_hasLoadedGoal) return;
     _dailyMinutes = goal.dailyMinutes.toDouble().clamp(5.0, 180.0);
-    _isEnabled = goal.isEnabled;
     _hasLoadedGoal = true;
     if (mounted) setState(() {});
   }
