@@ -91,6 +91,28 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('a tag is created from the sheet of a book', (tester) async {
+    await open(tester, const LibraryScreen());
+    await tester.longPress(find.byType(BookCard).first);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Действия с книгой'));
+    await tap(tester, find.text('Теги'));
+    await tap(tester, find.text('Новый'));
+    await tester.enterText(find.byType(TextField), 'Дача');
+    await tap(tester, find.text('Создать'));
+    await tap(tester, find.text('Сохранить'));
+
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 1)); // the toast
+    }
+    final tag = (await db.tagDao.getAllTags()).singleWhere((tag) => tag.name == 'Дача');
+    expect(
+      await db.select(db.bookTags).get(),
+      contains(predicate<BookTag>((t) => t.tagId == tag.id)),
+    );
+    await close(tester);
+  });
+
   testWidgets('a tag keeps the new name when its colour changes too', (tester) async {
     await open(tester, const TagManagementScreen());
     await tap(tester, find.byTooltip('Переименовать тег'));

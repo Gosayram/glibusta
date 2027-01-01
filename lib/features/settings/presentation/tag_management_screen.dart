@@ -7,6 +7,48 @@ import '../../../core/database/app_database.dart';
 import '../../../core/services/tag_service.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
 
+Future<Tag?> showCreateTagDialog(BuildContext context, TagService service) async {
+  final nameController = TextEditingController();
+  String selectedColor = '#2196F3';
+  final name = await showDialog<String>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        scrollable: true,
+        title: const Text('Новый тег'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(
+                labelText: 'Название',
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 16),
+            _ColorPicker(
+              selectedColor: selectedColor,
+              onColorSelected: (c) => setDialogState(() => selectedColor = c),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () {
+              final name = nameController.text.trim();
+              if (name.isNotEmpty) Navigator.pop(ctx, name);
+            },
+            child: const Text('Создать'),
+          ),
+        ],
+      ),
+    ),
+  );
+  return name == null ? null : service.createTag(name, color: selectedColor);
+}
+
 class TagManagementScreen extends ConsumerStatefulWidget {
   const TagManagementScreen({super.key});
 
@@ -26,7 +68,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: 'Новый тег',
-            onPressed: () => _showCreateTagDialog(context),
+            onPressed: () => showCreateTagDialog(context, ref.read(tagServiceProvider)),
           ),
         ],
       ),
@@ -51,7 +93,7 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton.tonal(
-                    onPressed: () => _showCreateTagDialog(context),
+                    onPressed: () => showCreateTagDialog(context, ref.read(tagServiceProvider)),
                     child: const Text('Создать тег'),
                   ),
                 ],
@@ -89,56 +131,6 @@ class _TagManagementScreenState extends ConsumerState<TagManagementScreen> {
         },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Ошибка: $e')),
-      ),
-    );
-  }
-
-  void _showCreateTagDialog(BuildContext context) {
-    final nameController = TextEditingController();
-    String selectedColor = '#2196F3';
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          scrollable: true,
-          title: const Text('Новый тег'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(
-                  labelText: 'Название',
-                ),
-                autofocus: true,
-              ),
-              const SizedBox(height: 16),
-              _ColorPicker(
-                selectedColor: selectedColor,
-                onColorSelected: (c) => setDialogState(() => selectedColor = c),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-            FilledButton(
-              onPressed: () {
-                if (nameController.text.trim().isNotEmpty) {
-                  unawaited(
-                    ref
-                        .read(tagServiceProvider)
-                        .createTag(
-                          nameController.text.trim(),
-                          color: selectedColor,
-                        ),
-                  );
-                  Navigator.pop(ctx);
-                }
-              },
-              child: const Text('Создать'),
-            ),
-          ],
-        ),
       ),
     );
   }

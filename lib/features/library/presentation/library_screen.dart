@@ -32,6 +32,7 @@ import '../../../shared/widgets/error_state_widget.dart';
 import '../../../shared/widgets/restorable_scroll_view.dart';
 import '../../../shared/widgets/whole_words_text.dart';
 import '../../collections/presentation/user_collections_provider.dart';
+import '../../settings/presentation/tag_management_screen.dart' show showCreateTagDialog;
 import '../data/book_data_export.dart';
 import '../data/book_delete_service.dart';
 import '../data/book_import_service.dart';
@@ -1799,10 +1800,7 @@ class _TagPickerSheetState extends ConsumerState<_TagPickerSheet> {
                           const Text('Нет тегов'),
                           const SizedBox(height: 8),
                           TextButton(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              unawaited(context.push('/settings/tags'));
-                            },
+                            onPressed: _createTag,
                             child: const Text('Создать тег'),
                           ),
                         ],
@@ -1842,18 +1840,30 @@ class _TagPickerSheetState extends ConsumerState<_TagPickerSheet> {
             if (!_isLoading)
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: () => _saveTags(ctx),
-                    child: const Text('Сохранить'),
-                  ),
+                child: Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: _createTag,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Новый'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => _saveTags(ctx),
+                      child: const Text('Сохранить'),
+                    ),
+                  ],
                 ),
               ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _createTag() async {
+    final tag = await showCreateTagDialog(context, ref.read(tagServiceProvider));
+    if (tag != null && mounted) setState(() => _selectedTagIds.add(tag.id));
   }
 
   Future<void> _saveTags(BuildContext ctx) async {
