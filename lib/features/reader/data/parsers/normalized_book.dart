@@ -384,6 +384,9 @@ class ReaderBlock {
     this.rawCssProps,
   });
 
+  /// An empty line of the book: a separator is one itself, other blocks have it above.
+  bool get hasEmptyLine => rawCssProps?.contains('gap:1') ?? false;
+
   ReaderBlock mapText(String Function(String) map) => ReaderBlock(
     index: index,
     text: map(text),
@@ -528,7 +531,7 @@ TextAlign? _parseTextAlign(dynamic raw) {
     return null;
   }
   // Simple format: just a name or ws: prefix
-  if (r.startsWith('ws:')) return null;
+  if (r.contains(':')) return null;
   return TextAlign.values.firstWhere(
     (e) => e.name == r,
     orElse: () => TextAlign.left,

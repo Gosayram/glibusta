@@ -15,6 +15,10 @@ pub mod txt;
 
 pub(crate) use hash::{sha256_hex, sha256_hex_of_file};
 
+/// Stands in `text_align` of a block: on a separator, it is an empty line and not a
+/// mark between two scenes; on any other block, there is an empty line before it.
+pub(crate) const EMPTY_LINE: &str = "gap:1";
+
 /// Strip schemes the native reader must not navigate (javascript:, vbscript:,
 /// data:, file:). HTTP(S) links are presented for explicit user confirmation.
 pub(crate) fn sanitize_href(href: &str) -> Option<String> {

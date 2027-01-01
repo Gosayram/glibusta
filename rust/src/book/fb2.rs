@@ -430,6 +430,7 @@ fn parse_fb2_xml(
                                     index: block_index,
                                     text: String::new(),
                                     block_type: BlockType::Separator,
+                                    text_align: Some(crate::book::EMPTY_LINE.to_string()),
                                     ..default_block()
                                 });
                                 block_index += 1;
@@ -903,13 +904,15 @@ fn parse_fb2_xml(
                                 image_url: None,
                                 note_ref: current_note_ref.take(),
                                 rich_spans: rich,
-                                heading_level: in_content_title.then_some(section_depth.max(1)),
+                                // The name of a poem is smaller than the name of its chapter.
+                                heading_level: in_content_title
+                                    .then_some(section_depth.max(1) + if in_poem { 2 } else { 0 }),
                                 ordered: None,
                                 list_items: None,
                                 table_rows: None,
                                 image_alt: None,
                                 text_indent: None,
-                                text_align: None,
+                                text_align: in_content_title.then(|| "center".to_string()),
                                 note_id: None,
                                 page_break_before: false,
                                 page_break_inside_avoid: false,
@@ -1031,6 +1034,7 @@ fn parse_fb2_xml(
                                 index: block_index,
                                 text: String::new(),
                                 block_type: BlockType::Separator,
+                                text_align: Some(crate::book::EMPTY_LINE.to_string()),
                                 ..default_block()
                             });
                             block_index += 1;
@@ -1122,7 +1126,7 @@ fn parse_fb2_xml(
                             table_rows: None,
                             image_alt: None,
                             text_indent: None,
-                            text_align: None,
+                            text_align: Some(crate::book::EMPTY_LINE.to_string()),
                             note_id: None,
                             page_break_before: false,
                             page_break_inside_avoid: false,
@@ -1328,7 +1332,7 @@ fn parse_fb2_xml(
                             table_rows: None,
                             image_alt: None,
                             text_indent: None,
-                            text_align: None,
+                            text_align: Some(crate::book::EMPTY_LINE.to_string()),
                             note_id: None,
                             page_break_before: false,
                             page_break_inside_avoid: false,

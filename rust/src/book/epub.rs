@@ -212,6 +212,8 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
     let mut font_faces: std::collections::HashMap<String, String> =
         std::collections::HashMap::new();
 
+    let mut stylesheets: HashMap<String, CssRules> = HashMap::new();
+
     for spine_id in &spine_ids {
         let Some(item) = manifest_items.get(spine_id.as_str()) else {
             continue;
@@ -258,7 +260,22 @@ pub fn parse_epub(bytes: &[u8], forced_encoding: Option<&str>) -> Result<Normali
                 DAMAGED_CHAPTER.to_string()
             }
         };
-        let css = extract_css(&xhtml_text);
+        let mut css: CssRules = HashMap::new();
+        for href in linked_stylesheets(&xhtml_text) {
+            let Some(path) = resolve_epub_href(&item_href, &href) else {
+                continue;
+            };
+            let path = crate::book::percent_decode(&path);
+            let rules = stylesheets.entry(path).or_insert_with_key(|path| {
+                zip.read_file_limited(path, crate::api::models::MAX_CHAPTER_SIZE)
+                    .ok()
+                    .flatten()
+                    .map(|bytes| look_rules(&decode_epub_xml(&bytes, None)))
+                    .unwrap_or_default()
+            });
+            merge_rules(&mut css, rules.clone());
+        }
+        merge_rules(&mut css, extract_css(&xhtml_text));
         // CRT-1.14: extract @font-face declarations
         for (family, src) in extract_font_faces(&xhtml_text) {
             font_faces.entry(family).or_insert(src);
@@ -1876,7 +1893,11 @@ fn apply_props(block: &mut ReaderBlock, props: &HashMap<String, String>) {
         }
     }
     if let Some(align) = props.get("text-align") {
-        block.text_align = Some(align.clone());
+        let mark = crate::book::EMPTY_LINE;
+        block.text_align = Some(match block.text_align.take() {
+            Some(old) if old.contains(mark) => format!("{align}|{mark}"),
+            _ => align.clone(),
+        });
     }
     // MD-1.7: white-space: pre/pre-wrap — store as special value with ws: prefix
     if let Some(ws) = props.get("white-space") {
@@ -2053,6 +2074,159 @@ fn locate_block(parts: &[ReaderChapter], mut block: usize) -> (i32, usize) {
     (last as i32, blocks.saturating_sub(1))
 }
 
+type CssRules = HashMap<String, HashMap<String, String>>;
+
+fn merge_rules(rules: &mut CssRules, more: CssRules) {
+    for (selector, props) in more {
+        rules.entry(selector).or_default().extend(props);
+    }
+}
+
+fn linked_stylesheets(text: &str) -> Vec<String> {
+    let mut reader = Reader::from_str(text);
+    reader.config_mut().allow_dangling_amp = true;
+    let mut links = Vec::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(ref e) | Event::Empty(ref e)) => match e.local_name().as_ref() {
+                b"body" => break,
+                b"link"
+                    if get_xml_attr(e, b"rel")
+                        .is_some_and(|rel| rel.eq_ignore_ascii_case("stylesheet")) =>
+                {
+                    links.extend(get_normalized_xml_attr(e, b"href"));
+                }
+                _ => {}
+            },
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    links
+}
+
+/// What a stylesheet says about the look of titles, verses and stressed words. The
+/// rest, such as colors, sizes and justified text, is for the reader to choose.
+fn look_rules(css: &str) -> CssRules {
+    let mut rules = parse_css_rules(css);
+    for props in rules.values_mut() {
+        props.retain(|name, value| match name.as_str() {
+            "text-align" => is_set_apart(value),
+            "font-weight" | "font-style" => true,
+            _ => false,
+        });
+    }
+    rules.retain(|_, props| !props.is_empty());
+    rules
+}
+
+fn is_set_apart(align: &str) -> bool {
+    matches!(align, "center" | "right" | "end")
+}
+
+/// The look an element gets from itself and the elements around it.
+#[derive(Clone, Default)]
+struct Look {
+    align: Option<String>,
+    bold: bool,
+    italic: bool,
+    role: Option<(BlockType, Option<i32>)>,
+}
+
+impl Look {
+    fn inside(&self, e: &quick_xml::events::BytesStart<'_>, css: &CssRules) -> Self {
+        let mut look = self.clone();
+        let local_name = e.local_name();
+        let tag = std::str::from_utf8(local_name.as_ref()).unwrap_or_default();
+        let class = get_xml_attr(e, b"class").unwrap_or_default();
+        look.apply(css.get(tag));
+        for class in class.split_whitespace() {
+            look.apply(css.get(&format!(".{class}")));
+            look.apply(css.get(&format!("{tag}.{class}")));
+        }
+        if let Some(style) = get_xml_attr(e, b"style") {
+            look.apply(parse_css_rules(&format!("x{{{style}}}")).get("x"));
+        }
+        match tag {
+            "b" | "strong" => look.bold = true,
+            "i" | "em" => look.italic = true,
+            _ => {}
+        }
+        if let Some(role) = class.split_whitespace().find_map(class_role) {
+            look.role = Some(role);
+        }
+        look
+    }
+
+    fn apply(&mut self, props: Option<&HashMap<String, String>>) {
+        let Some(props) = props else { return };
+        if let Some(align) = props.get("text-align") {
+            match align.as_str() {
+                "inherit" => {}
+                align => self.align = is_set_apart(align).then(|| align.to_string()),
+            }
+        }
+        if let Some(weight) = props.get("font-weight") {
+            self.bold = weight.starts_with("bold")
+                || weight.parse::<u32>().is_ok_and(|weight| weight >= 600);
+        }
+        if let Some(style) = props.get("font-style") {
+            self.italic = style == "italic" || style == "oblique";
+        }
+    }
+
+    /// Gives the look to a block that has just been read.
+    fn dress(&self, block: &mut ReaderBlock) {
+        if block.block_type == BlockType::Paragraph {
+            match &self.role {
+                // A whole page inside an element named "title" is not a title.
+                Some((BlockType::Heading, _)) if block.text.chars().count() > 200 => {}
+                Some((role, level)) => {
+                    block.block_type = role.clone();
+                    block.heading_level = *level;
+                }
+                None => {}
+            }
+        }
+        let is_text = matches!(
+            block.block_type,
+            BlockType::Paragraph | BlockType::Heading | BlockType::Subtitle | BlockType::Poem
+        );
+        let has_align = block
+            .text_align
+            .as_deref()
+            .is_some_and(|align| align.split('|').any(|part| !part.contains(':')));
+        if let Some(align) = self.align.as_ref().filter(|_| is_text && !has_align) {
+            block.text_align = Some(match block.text_align.take() {
+                Some(rest) => format!("{align}|{rest}"),
+                None => align.clone(),
+            });
+        }
+    }
+}
+
+/// Books made from FB2 name its elements in the classes: "title1", "epigraph".
+fn class_role(class: &str) -> Option<(BlockType, Option<i32>)> {
+    let class = class.to_ascii_lowercase();
+    let name = class.trim_end_matches(|c: char| c.is_ascii_digit());
+    Some(match name {
+        "title" => {
+            let depth = class[name.len()..].parse::<i32>().unwrap_or(0);
+            (BlockType::Heading, Some(depth.clamp(0, 5) + 1))
+        }
+        "subtitle" => (BlockType::Subtitle, None),
+        "epigraph" => (BlockType::Epigraph, None),
+        "cite" => (BlockType::Cite, None),
+        "text-author" => (BlockType::TextAuthor, None),
+        _ => return None,
+    })
+}
+
+fn is_empty_line(e: &quick_xml::events::BytesStart<'_>) -> bool {
+    get_xml_attr(e, b"class")
+        .is_some_and(|class| class.split_whitespace().any(|class| class == "empty-line"))
+}
+
 /// Elements that hold text of their own when the book has no <p> inside.
 fn is_text_container(tag: &[u8]) -> bool {
     matches!(
@@ -2148,6 +2322,28 @@ fn flush_list(
     *index += 1;
 }
 
+fn dress_new_blocks(
+    blocks: &mut [ReaderBlock],
+    dressed: &mut usize,
+    empty_line: &mut bool,
+    look: &Look,
+) {
+    for block in &mut blocks[*dressed..] {
+        look.dress(block);
+        if block.text.trim().is_empty() && block.block_type == BlockType::Paragraph {
+            continue;
+        }
+        if std::mem::take(empty_line) {
+            let mark = crate::book::EMPTY_LINE;
+            block.text_align = Some(match block.text_align.take() {
+                Some(rest) => format!("{rest}|{mark}"),
+                None => mark.to_string(),
+            });
+        }
+    }
+    *dressed = blocks.len();
+}
+
 /// Blocks, next block index, page breaks, ids with their block, and whether
 /// the whole document was read.
 type ParsedXhtml = (
@@ -2190,6 +2386,10 @@ fn parse_xhtml_to_blocks(
     let mut hidden_elements: Vec<bool> = Vec::new();
     let mut hidden_depth = 0usize;
     let mut pending_page_break_before = false;
+    // The look of every open element, the innermost last.
+    let mut looks: Vec<Look> = vec![Look::default()];
+    let mut dressed = 0usize;
+    let mut empty_line = false;
 
     // Rich span tracking
     let mut rich_spans: Vec<RichSpan> = Vec::new();
@@ -2584,6 +2784,27 @@ fn parse_xhtml_to_blocks(
                 if let Some(id) = get_normalized_xml_attr(e, b"id") {
                     ids.push((id, blocks.len()));
                 }
+                // What ended here belongs to the element around this one.
+                dress_new_blocks(
+                    &mut blocks,
+                    &mut dressed,
+                    &mut empty_line,
+                    &looks[looks.len() - 1],
+                );
+                let look = looks[looks.len() - 1].inside(e, css);
+                if in_block && (bold, italic) != (look.bold, look.italic) {
+                    flush_rich_span(
+                        &mut rich_spans,
+                        &mut span_text,
+                        bold,
+                        italic,
+                        superscript,
+                        &href,
+                    );
+                    (bold, italic) = (look.bold, look.italic);
+                }
+                looks.push(look);
+                empty_line |= in_body && is_empty_line(e);
             }
             Ok(Event::Text(ref e)) => {
                 if in_body && hidden_depth == 0 {
@@ -2711,6 +2932,10 @@ fn parse_xhtml_to_blocks(
                                 Some(rich_spans.clone())
                             }
                         };
+                        // A space or a line break holds such a line open.
+                        if t.is_empty() && !current_text.is_empty() {
+                            empty_line = true;
+                        }
                         if !t.is_empty() || rich.is_some() {
                             let has_pb = pending_page_break_before;
                             pending_page_break_before = false;
@@ -3109,8 +3334,30 @@ fn parse_xhtml_to_blocks(
                 if hidden_elements.pop().unwrap_or(false) {
                     hidden_depth = hidden_depth.saturating_sub(1);
                 }
+                dress_new_blocks(
+                    &mut blocks,
+                    &mut dressed,
+                    &mut empty_line,
+                    &looks[looks.len() - 1],
+                );
+                if looks.len() > 1 {
+                    looks.pop();
+                }
+                let look = &looks[looks.len() - 1];
+                if in_block && (bold, italic) != (look.bold, look.italic) {
+                    flush_rich_span(
+                        &mut rich_spans,
+                        &mut span_text,
+                        bold,
+                        italic,
+                        superscript,
+                        &href,
+                    );
+                    (bold, italic) = (look.bold, look.italic);
+                }
             }
             Ok(Event::Empty(ref e)) => {
+                empty_line |= in_body && hidden_depth == 0 && is_empty_line(e);
                 if let Some(id) = get_normalized_xml_attr(e, b"id") {
                     ids.push((id, blocks.len()));
                 }
@@ -3502,8 +3749,8 @@ mod tests {
     #[cfg(not(miri))]
     use super::extract_font_faces;
     use super::{
-        extract_chapter_title, parse_nav_xhtml, parse_ncx, parse_xhtml_to_blocks,
-        resolve_toc_entries,
+        extract_chapter_title, linked_stylesheets, look_rules, parse_nav_xhtml, parse_ncx,
+        parse_xhtml_to_blocks, resolve_toc_entries,
     };
     use crate::api::models::BlockType;
 
@@ -3993,6 +4240,53 @@ mod tests {
         </package>"#;
         let refs = super::parse_opf_guide(opf);
         assert!(refs.is_empty());
+    }
+
+    #[test]
+    fn classes_and_linked_styles_around_the_text_give_it_its_look() {
+        let css = look_rules(
+            ".title1 { font-weight: bold; text-align: center } .p { text-align: inherit } \
+             .it { font-style: italic; color: #000 } .p1 { text-align: justify }",
+        );
+        let xhtml = "<html><body><span><div class=\"title1\"><p class=\"p\">Chapter</p></div>\
+             <div class=\"epigraph\"><p class=\"p1\">Motto</p></div><p class=\"p1\">First</p>\
+             <p class=\"empty-line\"></p><p class=\"p1\">A <span class=\"it\">soft</span> word</p>\
+             <p>\u{a0}</p><p style=\"text-align: right\">Signed</p><p>Last</p></span></body></html>";
+        let blocks = parse_xhtml_to_blocks(xhtml, 0, &css).0;
+        let looks: Vec<_> = blocks
+            .iter()
+            .filter(|b| !b.text.is_empty())
+            .map(|b| {
+                (
+                    b.block_type.as_str(),
+                    b.text.as_str(),
+                    b.text_align.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            looks,
+            [
+                ("heading", "Chapter", Some("center")),
+                ("epigraph", "Motto", None),
+                ("paragraph", "First", None),
+                ("paragraph", "A soft word", Some("gap:1")),
+                ("paragraph", "Signed", Some("right|gap:1")),
+                ("paragraph", "Last", None),
+            ]
+        );
+        assert_eq!(blocks[0].heading_level, Some(2));
+        let spans = blocks[3].rich_spans.as_ref().unwrap();
+        assert!(spans[1].italic && !spans[0].italic && !spans[2].italic);
+    }
+
+    #[test]
+    fn stylesheets_are_found_in_the_head() {
+        let links = linked_stylesheets(
+            "<html><head><link rel=\"icon\" href=\"a.png\"/><link rel=\"stylesheet\" \
+             href=\"../style.css\"></link></head><body/></html>",
+        );
+        assert_eq!(links, ["../style.css"]);
     }
 
     fn blocks_of(body: &str) -> Vec<(BlockType, String)> {

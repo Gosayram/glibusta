@@ -429,18 +429,42 @@ void _extractCssProperties(String cssBlock, Map<String, double> result) {
   }
 }
 
-bool _blockNeedsExtraGap(BlockType prev, BlockType next) {
-  // Paragraphs following paragraphs — standard spacing (already have padding)
-  if (prev == BlockType.paragraph && next == BlockType.paragraph) return false;
-  // Separator already has generous vertical padding
-  if (prev == BlockType.separator || next == BlockType.separator) return false;
-  // Headings/subtitles have their own top/bottom spacing
-  if (next == BlockType.heading || next == BlockType.subtitle) return false;
-  // Epigraphs/poems/cites have generous margins
-  if (prev == BlockType.epigraph || prev == BlockType.poem || prev == BlockType.cite) return false;
-  if (next == BlockType.epigraph || next == BlockType.poem || next == BlockType.cite) return false;
-  // Everything else gets a small gap
-  return true;
+double _firstLineIndent(ReaderBlock block, ReaderSettings s) {
+  const apart = {TextAlign.center, TextAlign.right, TextAlign.end};
+  if (!s.ignoreBookAlignment && apart.contains(block.textAlign)) return 0;
+  final indent = switch (s.paragraphIndentMode) {
+    ParagraphIndentMode.asInBook => s.ignoreBookIndent ? 0.0 : block.textIndent ?? 0.0,
+    ParagraphIndentMode.emptyLine => 0.0,
+    ParagraphIndentMode.firstLine || ParagraphIndentMode.custom => s.paragraphFirstLineIndent,
+  };
+  // HG-1.2: a quote mark or a bracket hangs out of the indent.
+  return math.max(0, indent - _hangingPunctuationOffset(block.text, s.fontSize));
+}
+
+/// The space above a block besides the one it has inside.
+double _gapAbove(List<ReaderBlock> blocks, int index, ReaderSettings s) {
+  final next = blocks[index];
+  final prev = index == 0 ? null : blocks[index - 1];
+  if (next.type == BlockType.heading) {
+    // The author and the name of a book are one title.
+    if (prev?.type == BlockType.heading) return 0;
+    return _headingSpacing(s.blockSpacing, next.headingLevel ?? 2);
+  }
+  if (prev == null) return 0;
+  final emptyLine = next.hasEmptyLine && next.type != BlockType.separator ? s.blockSpacing : 0.0;
+  const setApart = {BlockType.epigraph, BlockType.poem, BlockType.cite, BlockType.quote};
+  final isPrevApart = setApart.contains(prev.type);
+  final isNextApart = setApart.contains(next.type);
+  // The lines of a poem and the paragraphs of a quote stay together.
+  if (prev.type == next.type && isPrevApart) return math.max(s.paragraphGap, emptyLine);
+  if (next.type == BlockType.textAuthor && isPrevApart) return 0;
+  // These have their own space.
+  const spaced = {BlockType.heading, BlockType.subtitle, BlockType.separator};
+  if (spaced.contains(next.type)) return 0;
+  if (spaced.contains(prev.type)) return prev.type == BlockType.separator ? 0 : emptyLine;
+  if (isPrevApart || isNextApart || prev.type == BlockType.textAuthor) return s.blockSpacing;
+  if (prev.type == BlockType.paragraph && next.type == BlockType.paragraph) return emptyLine;
+  return math.max(s.blockSpacing * 0.5, emptyLine);
 }
 
 Widget _buildReaderBlock(
@@ -480,9 +504,8 @@ Widget _buildReaderBlock(
     case BlockType.heading:
       final level = block.headingLevel ?? 2;
       final scale = _headingScale(level);
-      final spacing = _headingSpacing(s.blockSpacing, level);
       return Padding(
-        padding: EdgeInsets.only(top: spacing, bottom: s.blockSpacing),
+        padding: EdgeInsets.only(bottom: s.blockSpacing),
         child: Semantics(
           header: true,
           child: LayoutBuilder(
@@ -517,8 +540,8 @@ Widget _buildReaderBlock(
       );
     case BlockType.epigraph:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 2),
-        padding: EdgeInsets.symmetric(horizontal: s.margin * 0.5, vertical: 12),
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: s.margin * 0.5),
         child: text(
           style.copyWith(fontStyle: FontStyle.italic, fontSize: s.fontSize * 0.95),
           block.textAlign ?? TextAlign.end,
@@ -527,18 +550,18 @@ Widget _buildReaderBlock(
     // HG-16.3: poems preserve line structure; a line longer than the screen wraps
     case BlockType.poem:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 2),
-        padding: EdgeInsetsDirectional.only(start: s.margin * 0.6, end: s.margin * 0.4),
+        width: double.infinity,
+        padding: EdgeInsetsDirectional.only(start: s.margin, end: s.margin * 0.5),
         child: text(
           style.copyWith(fontStyle: FontStyle.italic),
-          block.textAlign ?? TextAlign.center,
+          block.textAlign ?? TextAlign.start,
           richSpans: block.richSpans,
         ),
       );
     case BlockType.cite:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 1.5),
-        padding: const EdgeInsetsDirectional.fromSTEB(24, 12, 12, 12),
+        width: double.infinity,
+        padding: const EdgeInsetsDirectional.only(start: 24, end: 12),
         decoration: BoxDecoration(
           border: BorderDirectional(
             start: BorderSide(
@@ -554,7 +577,7 @@ Widget _buildReaderBlock(
       );
     case BlockType.textAuthor:
       return Padding(
-        padding: EdgeInsetsDirectional.only(top: s.blockSpacing, start: s.margin),
+        padding: EdgeInsetsDirectional.only(top: s.blockSpacing * 0.25, start: s.margin),
         child: _readerPartText(
           ctx,
           block.text,
@@ -571,8 +594,8 @@ Widget _buildReaderBlock(
       );
     case BlockType.quote:
       return Container(
-        margin: EdgeInsets.symmetric(vertical: s.blockSpacing * 1.5),
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
+        width: double.infinity,
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 12),
         decoration: BoxDecoration(
           border: BorderDirectional(
             start: BorderSide(
@@ -587,6 +610,7 @@ Widget _buildReaderBlock(
         ),
       );
     case BlockType.separator:
+      if (block.hasEmptyLine) return SizedBox(height: s.blockSpacing);
       return Padding(
         padding: EdgeInsets.symmetric(vertical: s.blockSpacing * 2),
         child: Center(child: Text('* * *', style: style)),
@@ -697,17 +721,7 @@ Widget _buildReaderBlock(
         ),
       );
     case BlockType.paragraph:
-      final indentValue = switch (s.paragraphIndentMode) {
-        ParagraphIndentMode.asInBook when !s.ignoreBookIndent =>
-          (block.textIndent != null && block.textIndent! > 0) ? block.textIndent! : 0.0,
-        ParagraphIndentMode.asInBook => 0.0,
-        ParagraphIndentMode.firstLine => s.paragraphFirstLineIndent,
-        ParagraphIndentMode.emptyLine => 0.0,
-        ParagraphIndentMode.custom => s.paragraphFirstLineIndent,
-      };
-      // HG-1.2: hanging punctuation — paragraphs starting with quotes/brackets get negative indent
-      final hangingOffset = _hangingPunctuationOffset(block.text, s.fontSize);
-      final effectiveIndent = (indentValue - hangingOffset).clamp(0.0, double.infinity);
+      final effectiveIndent = _firstLineIndent(block, s);
       final bottomPadding = s.paragraphGap;
       // MD-1.7: white-space detection — ws:pre uses monospace, ws:nowrap prevents wrapping
       final wsMode = block.whiteSpaceMode;
@@ -2602,23 +2616,26 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         return BlockPlace(
           chapter: chapterIndex,
           block: blockIndex,
-          child: _buildReaderBlock(
-            context,
-            ctx,
-            block,
-            settings.textAlign == ReaderTextAlign.asInBook
-                ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
-                : baseAlign,
-            blockHighlights: widget.chapterHighlights[chapterIndex]
-                ?.where((h) => h.blockIndex == blockIndex)
-                .toList(),
-            chapterImages: _chapterImagesCache.putIfAbsent(
-              chapterIndex,
-              () => [
-                for (final b in chapter.blocks)
-                  if (b.type == BlockType.image && b.imageUrl != null && b.imageUrl!.isNotEmpty)
-                    b.imageUrl!,
-              ],
+          child: Padding(
+            padding: EdgeInsets.only(top: _gapAbove(chapter.blocks, blockIndex, settings)),
+            child: _buildReaderBlock(
+              context,
+              ctx,
+              block,
+              settings.textAlign == ReaderTextAlign.asInBook
+                  ? _resolveTextAlign(settings.textAlign, blockAlign: block.textAlign)
+                  : baseAlign,
+              blockHighlights: widget.chapterHighlights[chapterIndex]
+                  ?.where((h) => h.blockIndex == blockIndex)
+                  .toList(),
+              chapterImages: _chapterImagesCache.putIfAbsent(
+                chapterIndex,
+                () => [
+                  for (final b in chapter.blocks)
+                    if (b.type == BlockType.image && b.imageUrl != null && b.imageUrl!.isNotEmpty)
+                      b.imageUrl!,
+                ],
+              ),
             ),
           ),
         );
@@ -3379,9 +3396,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final tops = <double>[];
     var y = startY;
     for (var i = start; i < end; i++) {
-      if (i > start && _blockNeedsExtraGap(blocks[i - 1].type, blocks[i].type)) {
-        y += settings.blockSpacing * 0.5;
-      }
+      if (i > start || i == 0) y += _gapAbove(blocks, i, settings);
       tops.add(y);
       y += heights[i];
     }
@@ -3459,7 +3474,20 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
   bool _isHeading(ReaderBlock block) =>
       block.type == BlockType.heading || block.type == BlockType.subtitle;
 
-  bool _isMeasuredExactly(ReaderBlock block) => _hasPlainLines(block) || _isHeading(block);
+  static const _italicBlocks = {
+    BlockType.subtitle,
+    BlockType.epigraph,
+    BlockType.poem,
+    BlockType.cite,
+    BlockType.quote,
+    BlockType.textAuthor,
+  };
+
+  bool _isMeasuredExactly(ReaderBlock block) =>
+      _hasPlainLines(block) ||
+      _isHeading(block) ||
+      _italicBlocks.contains(block.type) ||
+      block.type == BlockType.separator;
 
   int _blockHeightCacheKey(
     ReaderBlock block,
@@ -3472,6 +3500,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       block.type,
       block.headingLevel,
       block.textIndent,
+      block.textAlign,
+      block.hasEmptyLine,
       block.fontSize,
       block.richSpans,
       _hashListItems(block.listItems),
@@ -3563,7 +3593,6 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     switch (block.type) {
       case BlockType.heading:
         final level = block.headingLevel ?? 2;
-        final spacing = _headingSpacing(ps, level);
         final heading =
             _readerTextStyle(
               settings,
@@ -3582,24 +3611,36 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
           textScaler,
           fontScale: size / settings.fontSize,
         );
-        return h + spacing + ps;
+        return h + ps;
       case BlockType.subtitle:
         return _measureBlockHeight(block, settings, colors, width, textScaler) + ps * 3;
       case BlockType.epigraph:
-        return _measureBlockHeight(block, settings, colors, width - settings.margin, textScaler) +
-            ps * 2 +
-            24;
+        return _measureBlockHeight(block, settings, colors, width - settings.margin, textScaler);
       case BlockType.poem:
-        return _measureBlockHeight(block, settings, colors, width - settings.margin, textScaler) +
-            ps * 4;
+        return _measureBlockHeight(
+          block,
+          settings,
+          colors,
+          width - settings.margin * 1.5,
+          textScaler,
+        );
       case BlockType.cite:
-        return _measureBlockHeight(block, settings, colors, width - 40, textScaler) + ps + 16;
+        return _measureBlockHeight(block, settings, colors, width - 39, textScaler);
       case BlockType.textAuthor:
-        return _measureBlockHeight(block, settings, colors, width, textScaler, fontScale: 0.9) + ps;
+        return _measureBlockHeight(
+              ReaderBlock(index: block.index, text: '— ${block.text}', type: block.type),
+              settings,
+              colors,
+              width - settings.margin,
+              textScaler,
+              fontScale: 0.9,
+            ) +
+            ps * 0.25;
       case BlockType.quote:
-        return _measureBlockHeight(block, settings, colors, width - 32, textScaler) + ps + 16;
+        return _measureBlockHeight(block, settings, colors, width - 31, textScaler);
       case BlockType.separator:
-        return ps * 4;
+        if (block.hasEmptyLine) return ps;
+        return ps * 4 + textScaler.scale(settings.fontSize) * settings.lineHeight;
       case BlockType.image:
         if (!settings.showImages) return 0;
         if (block.imageUrl == null || block.imageUrl!.isEmpty) {
@@ -3664,21 +3705,13 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
       case BlockType.preformatted:
         return _measureBlockHeight(block, settings, colors, width, textScaler) + ps;
       case BlockType.paragraph:
-        final indent = switch (settings.paragraphIndentMode) {
-          ParagraphIndentMode.asInBook when !settings.ignoreBookIndent => (block.textIndent ?? 0.0),
-          ParagraphIndentMode.asInBook => 0.0,
-          ParagraphIndentMode.firstLine => settings.paragraphFirstLineIndent,
-          ParagraphIndentMode.emptyLine => 0.0,
-          ParagraphIndentMode.custom => settings.paragraphFirstLineIndent,
-        };
-        final hanging = _hangingPunctuationOffset(block.text, settings.fontSize);
         return _measureBlockHeight(
               block,
               settings,
               colors,
               width,
               textScaler,
-              firstLineIndent: (indent - hanging).clamp(0.0, double.infinity),
+              firstLineIndent: _firstLineIndent(block, settings),
             ) +
             settings.paragraphGap;
     }
@@ -3712,6 +3745,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final textStyle = base.copyWith(
       fontSize:
           block.fontSize ?? (effectiveFontScale == 1 ? null : s.fontSize * effectiveFontScale),
+      fontWeight: block.type == BlockType.heading ? FontWeight.bold : null,
+      fontStyle: _italicBlocks.contains(block.type) ? FontStyle.italic : null,
     );
     Size? dropCap;
     if (block.type == BlockType.paragraph && block.hasDropCap && block.text.trim().isNotEmpty) {
@@ -3860,12 +3895,9 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
         }
       }
       // Add spacing between consecutive blocks (except after first block)
-      if (i > page.blockStart) {
-        final prevBlock = chapter.blocks[i - 1];
-        final needsExtraGap = _blockNeedsExtraGap(prevBlock.type, block.type);
-        if (needsExtraGap) {
-          content.add(SizedBox(height: settings.blockSpacing * 0.5));
-        }
+      if (i > page.blockStart || (i == 0 && page.top == 0)) {
+        final gap = _gapAbove(chapter.blocks, i, settings);
+        if (gap > 0) content.add(SizedBox(height: gap));
       }
       content.add(
         BlockPlace(
@@ -3893,7 +3925,8 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final Widget body = Padding(
       padding: EdgeInsets.only(left: margin.left, right: margin.right),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        // A short title is in the middle of the page, not of its own width.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: content,
       ),
     );

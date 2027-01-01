@@ -143,6 +143,38 @@ void main() {
       expect(text.style?.fontStyle, FontStyle.italic);
     });
 
+    testWidgets('verses stay together, an empty line parts the stanzas', (tester) async {
+      const verses = ['Белеет парус', 'В тумане моря', 'Играют волны'];
+      await tester.pumpWidget(
+        _wrap(
+          ReaderContentBody(
+            metadata: _meta(),
+            loadedChapters: _chapters([
+              const ReaderBlock(index: 0, text: 'До'),
+              for (var i = 0; i < 2; i++)
+                ReaderBlock(index: i + 1, text: verses[i], type: BlockType.poem),
+              const ReaderBlock(
+                index: 3,
+                text: '',
+                type: BlockType.separator,
+                rawCssProps: 'gap:1',
+              ),
+              ReaderBlock(index: 4, text: verses[2], type: BlockType.poem),
+            ]),
+            settings: _settings(),
+            scrollController: ScrollController(),
+            onTap: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Rect at(String text) => tester.getRect(find.textContaining(text, findRichText: true).last);
+      expect(at(verses[1]).top - at(verses[0]).bottom, closeTo(0, 1));
+      expect(at(verses[0]).top - at('До').bottom, greaterThan(10));
+      expect(at(verses[2]).top - at(verses[1]).bottom, greaterThan(10));
+      expect(find.text('* * *'), findsNothing);
+    });
+
     testWidgets('has bilateral indentation via padding', (tester) async {
       final blocks = [
         const ReaderBlock(

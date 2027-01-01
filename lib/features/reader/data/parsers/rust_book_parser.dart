@@ -210,7 +210,7 @@ class RustBookParser implements BookParser {
     if (raw == null) return null;
     if (!raw.contains('|')) {
       // Simple format
-      if (raw.startsWith('ws:')) return null;
+      if (raw.contains(':')) return null;
       return TextAlign.values.firstWhere(
         (e) => e.name == raw,
         orElse: () => TextAlign.left,
