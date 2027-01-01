@@ -79,4 +79,4 @@ final class PopularBooksProvider
   }
 }
 
-String _$popularBooksHash() => r'721e696a0094ddcaafbd2e2d32ee9109c6d991e3';
+String _$popularBooksHash() => r'07e9d2aae92198628a5f90c3e080be9797d211b8';
