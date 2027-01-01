@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/tables.dart' show DownloadStatusDb;
 import '../../../core/errors/failures.dart';
@@ -24,7 +25,6 @@ import '../data/book_search_service.dart';
 import '../data/parsers/normalized_book.dart';
 import '../data/per_book_settings_service.dart';
 import '../data/place_keeper.dart';
-import '../data/reader_typography_persistence.dart';
 import '../domain/reader.dart';
 import 'reader_content.dart'
     show
@@ -1558,28 +1558,12 @@ final class ReaderController {
     final requestVersion = ++_perBookSettingsRequestVersion;
     try {
       final service = _ref.read(perBookSettingsServiceProvider);
-      var effective = await service.getEffectiveSettings(_bookId, deviceClass: deviceClass);
-      if (requestVersion != _perBookSettingsRequestVersion) return;
-
-      // Apply per-book typography overrides on top of DB-based per-book settings
-      final typo = await ReaderTypographyPersistence.load(_bookId);
+      final effective = await service.getEffectiveSettings(
+        _bookId,
+        deviceClass: deviceClass,
+        isLowVision: _ref.read(lowVisionProvider),
+      );
       if (_disposed || requestVersion != _perBookSettingsRequestVersion) return;
-      if (!typo.isEmpty) {
-        effective = effective.copyWith(
-          fontSize: typo.fontSize ?? effective.fontSize,
-          lineHeight: typo.lineHeight ?? effective.lineHeight,
-          margin: typo.marginHorizontal ?? effective.margin,
-          font: typo.fontFamily != null
-              ? ReaderFont.values.firstWhere(
-                  (f) => f.name == typo.fontFamily,
-                  orElse: () => effective.font,
-                )
-              : effective.font,
-          theme: typo.darkMode != null
-              ? (typo.darkMode! ? ReaderTheme.dark : ReaderTheme.light)
-              : effective.theme,
-        );
-      }
 
       _ref.read(readerSettingsProvider.notifier).applyProfile(effective, bookId: _bookId);
     } on Object catch (e) {

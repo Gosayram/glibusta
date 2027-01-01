@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/app/theme.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/database/daos/per_book_settings_dao.dart';
 import 'package:glibusta/features/reader/data/per_book_settings_service.dart';
@@ -109,5 +110,38 @@ void main() {
     expect(await ReaderSettingsPersistence.load(), global.copyWith(brightness: 0.4));
     expect((await service.getEffectiveSettings('book')).fontSize, 28);
     expect((await ReaderTypographyPersistence.load('book')).lineHeight, 1.8);
+  });
+
+  test('the small print of a book waits while low vision mode is on', () async {
+    SharedPreferences.setMockInitialValues({});
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final service = PerBookSettingsService(PerBookSettingsDao(db));
+    await service.saveBookSetting(bookId: 'book', key: 'fontSize', value: 14.0);
+    await ReaderTypographyPersistence.save('book', const ReaderTypography(lineHeight: 1.1));
+    final container = ProviderContainer(
+      overrides: [perBookSettingsServiceProvider.overrideWithValue(service)],
+    );
+    addTearDown(container.dispose);
+    container.listen(readerSettingsProvider, (_, _) {});
+    final notifier = container.read(readerSettingsProvider.notifier);
+    await Future<void>.delayed(Duration.zero);
+    notifier.applyProfile(await service.getEffectiveSettings('book'), bookId: 'book');
+    expect(container.read(readerSettingsProvider).fontSize, 14);
+
+    container.read(lowVisionProvider.notifier).set(true);
+    await notifier.setLowVision(true);
+    expect(container.read(readerSettingsProvider).fontSize, 26);
+    expect((await service.getEffectiveSettings('book', isLowVision: true)).lineHeight, 1.5);
+
+    // A size chosen in this mode is for all books and leaves the own one alone.
+    notifier.updateFontSize(30);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect((await service.getEffectiveSettings('book', isLowVision: true)).fontSize, 30);
+
+    container.read(lowVisionProvider.notifier).set(false);
+    await notifier.setLowVision(false);
+    expect(container.read(readerSettingsProvider).fontSize, 14);
+    expect(container.read(readerSettingsProvider).lineHeight, 1.1);
   });
 }

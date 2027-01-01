@@ -25,13 +25,28 @@ class PerBookSettingsService {
   Future<ReaderSettings> getEffectiveSettings(
     String bookId, {
     ReaderLayoutDeviceClass? deviceClass,
+    bool isLowVision = false,
   }) async {
     final global = await ReaderSettingsPersistence.load();
-    final perBook = await _dao.getSettings(bookId);
-    if (perBook == null) return global;
-    return deviceClass == null
+    final perBook = await _dao.getSettings(bookId) ?? const {};
+    final own = deviceClass == null
         ? mergeReaderSettings(global, perBook)
         : mergeReaderSettingsForDeviceClass(global, perBook, deviceClass);
+    // The small print a book was once given must not come back in large print.
+    if (isLowVision) return mergeReaderSettings(own, readingAppearanceOverrides(global));
+    final typo = await ReaderTypographyPersistence.load(bookId);
+    if (typo.isEmpty) return own;
+    return own.copyWith(
+      fontSize: typo.fontSize ?? own.fontSize,
+      lineHeight: typo.lineHeight ?? own.lineHeight,
+      margin: typo.marginHorizontal ?? own.margin,
+      font: ReaderFont.values.asNameMap()[typo.fontFamily] ?? own.font,
+      theme: switch (typo.darkMode) {
+        true => ReaderTheme.dark,
+        false => ReaderTheme.light,
+        null => own.theme,
+      },
+    );
   }
 
   Future<void> saveBookSetting({
@@ -70,8 +85,21 @@ class PerBookSettingsService {
   }
 
   /// Saves the [changes] of values that this book has of its own and returns
-  /// the others, which are common to all books.
-  Future<Map<String, Object?>> saveOwnChanges(String bookId, Map<String, Object?> changes) async {
+  /// the others, which are common to all books. So is the look in low vision mode.
+  Future<Map<String, Object?>> saveOwnChanges(
+    String bookId,
+    Map<String, Object?> changes, {
+    bool isLowVision = false,
+  }) async {
+    if (isLowVision) {
+      final look = readingAppearanceOverrides(const ReaderSettings()).keys.toSet();
+      final others = {...changes}..removeWhere((key, _) => look.contains(key));
+      return {
+        for (final MapEntry(:key, :value) in changes.entries)
+          if (look.contains(key)) key: value,
+        if (others.isNotEmpty) ...await saveOwnChanges(bookId, others),
+      };
+    }
     final common = {...changes};
     final typography = await ReaderTypographyPersistence.load(bookId);
     if (!typography.isEmpty) {
@@ -112,7 +140,6 @@ class PerBookSettingsService {
 /// Per-book settings are intentionally sparse: a book-specific font size, for
 /// example, must not reset unrelated global preferences such as gestures,
 /// typography, or image handling.
-@visibleForTesting
 ReaderSettings mergeReaderSettings(ReaderSettings global, Map<String, dynamic> overrides) {
   return global.copyWith(
     theme: _enumOverride(overrides, 'theme', ReaderTheme.values, global.theme),
@@ -357,7 +384,6 @@ Map<String, dynamic> _layoutOverridesForDeviceClass(
   return twoPageEnabled is bool ? {'twoPageEnabled': twoPageEnabled} : const {};
 }
 
-@visibleForTesting
 Map<String, dynamic> readingAppearanceOverrides(ReaderSettings settings) => {
   'theme': settings.theme.name,
   'fontSize': settings.fontSize,

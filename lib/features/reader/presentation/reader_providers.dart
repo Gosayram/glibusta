@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/logging/app_logger.dart';
 import '../data/per_book_settings_service.dart';
 import '../data/reader_settings_persistence.dart';
@@ -22,9 +23,13 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
   /// The open book and the store of its own settings.
   (String, PerBookSettingsService)? _book;
 
+  // A field: the last save runs when ref cannot be read.
+  bool _isLowVision = false;
+
   @override
   ReaderSettings build() {
     _loadFromPrefs();
+    ref.listen(lowVisionProvider, (_, on) => _isLowVision = on, fireImmediately: true);
     listenSelf((prev, next) {
       // The first value is a stand-in until the saved settings are read.
       if (prev != null && prev != next) {
@@ -45,7 +50,7 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     _unsaved = {};
     try {
       if (_book case (final bookId, final service)?) {
-        changes = await service.saveOwnChanges(bookId, changes);
+        changes = await service.saveOwnChanges(bookId, changes, isLowVision: _isLowVision);
       }
     } on Object catch (e) {
       AppLogger().warning('Settings of a book are not saved: $e', name: 'Reader', error: e);
@@ -266,7 +271,14 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
     );
     await ReaderSettingsPersistence.save(apply(global));
     // An open book may have its own settings, they must not become the common ones.
-    if (ref.mounted) applyProfile(apply(state));
+    if (!ref.mounted) return;
+    var shown = apply(state);
+    if (_book case (final bookId, final service)?) {
+      final own = await service.getEffectiveSettings(bookId, isLowVision: on);
+      if (!ref.mounted) return;
+      shown = mergeReaderSettings(shown, readingAppearanceOverrides(own));
+    }
+    applyProfile(shown);
   }
 
   void updateTextAlign(ReaderTextAlign align) {
