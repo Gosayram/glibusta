@@ -144,242 +144,255 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     }
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      backgroundColor: colorScheme.surface,
-      appBar: AdaptiveAppBar(
-        title: Text(_appBarTitle),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: _textAvailability == PdfTextAvailability.unavailable
-                ? 'В книге нет текста для поиска'
-                : 'Поиск по книге',
-            onPressed: _textAvailability == PdfTextAvailability.unavailable
-                ? null
-                : () => setState(() => _showSearch = !_showSearch),
-          ),
-          PopupMenuButton<String>(
-            onSelected: _handleMenuAction,
-            itemBuilder: (context) => [
-              const PopupMenuItem(value: 'fit_width', child: Text('По ширине')),
-              const PopupMenuItem(value: 'fit_page', child: Text('Вся страница')),
-              const PopupMenuItem(value: 'first', child: Text('Первая страница')),
-              const PopupMenuItem(value: 'last', child: Text('Последняя страница')),
-              if (_currentPage != null && _totalPages != null)
-                const PopupMenuItem(
-                  value: 'go_to',
-                  child: Text('Перейти к странице…'),
-                ),
-            ],
-          ),
-        ],
-      ),
-      // Above the page and not over it: the first match is often in the first lines.
-      body: Column(
-        children: [
-          if (_showSearch)
-            _SearchOverlay(
-              searcher: searcher!,
-              searchController: _searchController,
-              onClose: () => setState(() => _showSearch = false),
+    return PopScope(
+      canPop: !_showSearch,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeSearch();
+      },
+      child: Scaffold(
+        backgroundColor: colorScheme.surface,
+        appBar: AdaptiveAppBar(
+          title: Text(_appBarTitle),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.search),
+              tooltip: _textAvailability == PdfTextAvailability.unavailable
+                  ? 'В книге нет текста для поиска'
+                  : 'Поиск по книге',
+              onPressed: _textAvailability == PdfTextAvailability.unavailable
+                  ? null
+                  : () => _showSearch ? _closeSearch() : setState(() => _showSearch = true),
             ),
-          Expanded(
-            child: Stack(
-              children: [
-                widget.testViewer ??
-                    PdfViewer.file(
-                      widget.filePath,
-                      controller: _controller,
-                      initialPageNumber: widget.initialPage,
-                      params: PdfViewerParams(
-                        backgroundColor: colorScheme.surface,
-                        layoutStrategy: const SequentialPagesLayout(margin: 4, spacing: 4),
-                        textSelectionParams: PdfTextSelectionParams(
-                          enabled: isPdfTextSelectionEnabled(_textAvailability),
-                        ),
-                        sizeDelegateProvider: const PdfViewerSizeDelegateProviderLegacy(
-                          maxScale: 8.0,
-                          minScale: 0.1,
-                          useAlternativeFitScaleAsMinScale: true,
-                          onePassRenderingScaleThreshold: 200 / 72,
-                        ),
-                        scrollPhysics: const FixedOverscrollPhysics(maxOverscroll: 120),
-                        onPageChanged: (pageNumber) {
-                          if (!mounted) return;
-                          setState(() => _currentPage = pageNumber);
-                          if (pageNumber != null) {
-                            widget.onPageShown?.call(pageNumber, _controller.pageCount);
-                          }
-                        },
-                        onDocumentChanged: (document) {
-                          if (document != null && mounted) {
-                            setState(() => _totalPages = document.pages.length);
-                          }
-                        },
-                        onDocumentLoadFinished: (documentRef, loadSucceeded) {
-                          if (!loadSucceeded || !mounted) return;
-                          final doc = documentRef.resolveListenable().document;
-                          if (doc != null && mounted) {
-                            setState(() {
-                              _totalPages = doc.pages.length;
-                              // The viewer tells only of a change of the page.
-                              _currentPage ??= widget.initialPage.clamp(1, doc.pages.length);
-                            });
-                            widget.onPageShown?.call(_currentPage!, doc.pages.length);
-                            unawaited(_detectTextAvailability(doc));
-                          }
-                        },
-                        pagePaintCallbacks: [
-                          searcher!.pageTextMatchPaintCallback,
-                        ],
-                        viewerOverlayBuilder: (context, size, handleLinkTap) {
-                          return [
-                            Positioned(
-                              right: 8,
-                              top: size.height * 0.1,
-                              bottom: size.height * 0.1,
-                              child: PdfViewerScrollThumb(
-                                controller: _controller,
-                                thumbBuilder: _buildThumb,
-                              ),
-                            ),
-                            Positioned(
-                              bottom: 8,
-                              left: size.width * 0.1,
-                              right: size.width * 0.1,
-                              child: PdfViewerScrollThumb(
-                                controller: _controller,
-                                orientation: ScrollbarOrientation.bottom,
-                                thumbBuilder: _buildThumb,
-                              ),
-                            ),
-                          ];
-                        },
-                        pageOverlaysBuilder: (context, pageRect, page) {
-                          return [
-                            Positioned(
-                              bottom: 4,
-                              right: 8,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.4),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  '${page.pageNumber}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ];
-                        },
-                        loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
-                          return Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircularProgressIndicator(
-                                  value: totalBytes != null ? bytesDownloaded / totalBytes : null,
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  totalBytes != null
-                                      ? '${(bytesDownloaded / 1024).toStringAsFixed(0)} KB / ${(totalBytes / 1024).toStringAsFixed(0)} KB'
-                                      : 'Загрузка...',
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        errorBannerBuilder: (context, error, stackTrace, documentRef) {
-                          AppLogger().warning('PDF: $error', name: 'Reader', error: error);
-                          return Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.error_outline, size: 48, color: colorScheme.error),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'Не удалось открыть книгу: файл повреждён или это не PDF',
-                                  textAlign: TextAlign.center,
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        linkHandlerParams: PdfLinkHandlerParams(
-                          onLinkTap: (link) {
-                            final destination = link.dest;
-                            if (isSafePdfLink(link, _controller.pageCount) && destination != null) {
-                              unawaited(_controller.goToDest(destination));
-                            }
-                          },
-                        ),
-                        getPageRenderingScale: (context, page, controller, estimatedScale) {
-                          final w = page.width * estimatedScale;
-                          final h = page.height * estimatedScale;
-                          if (w > 4096 || h > 4096) {
-                            return (200 / 72.0).clamp(
-                              estimatedScale * 0.5,
-                              estimatedScale,
-                            );
-                          }
-                          return estimatedScale;
-                        },
-                        buildContextMenu: (context, params) {
-                          if (!params.isTextSelectionEnabled) return null;
-                          return PopupMenuButton<String>(
-                            onSelected: (value) {
-                              params.dismissContextMenu();
-                              if (value == 'copy') {
-                                unawaited(
-                                  params.textSelectionDelegate.copyTextSelection(),
-                                );
-                              } else if (value == 'clear') {
-                                unawaited(
-                                  params.textSelectionDelegate.clearTextSelection(),
-                                );
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              const PopupMenuItem(
-                                value: 'copy',
-                                child: Text('Копировать'),
-                              ),
-                              const PopupMenuItem(
-                                value: 'clear',
-                                child: Text('Снять выделение'),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                if (_textAvailability == PdfTextAvailability.unavailable && !_noticeClosed)
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16 + MediaQuery.paddingOf(context).bottom,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: _NoExtractablePdfTextNotice(
-                        onClose: () => setState(() => _noticeClosed = true),
-                      ),
-                    ),
+            PopupMenuButton<String>(
+              onSelected: _handleMenuAction,
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: 'fit_width', child: Text('По ширине')),
+                const PopupMenuItem(value: 'fit_page', child: Text('Вся страница')),
+                const PopupMenuItem(value: 'first', child: Text('Первая страница')),
+                const PopupMenuItem(value: 'last', child: Text('Последняя страница')),
+                if (_currentPage != null && _totalPages != null)
+                  const PopupMenuItem(
+                    value: 'go_to',
+                    child: Text('Перейти к странице…'),
                   ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
+        // Above the page and not over it: the first match is often in the first lines.
+        body: Column(
+          children: [
+            if (_showSearch)
+              _SearchOverlay(
+                searcher: searcher!,
+                searchController: _searchController,
+                onClose: _closeSearch,
+              ),
+            Expanded(
+              child: Stack(
+                children: [
+                  widget.testViewer ??
+                      PdfViewer.file(
+                        widget.filePath,
+                        controller: _controller,
+                        initialPageNumber: widget.initialPage,
+                        params: PdfViewerParams(
+                          backgroundColor: colorScheme.surface,
+                          layoutStrategy: const SequentialPagesLayout(margin: 4, spacing: 4),
+                          textSelectionParams: PdfTextSelectionParams(
+                            enabled: isPdfTextSelectionEnabled(_textAvailability),
+                          ),
+                          sizeDelegateProvider: const PdfViewerSizeDelegateProviderLegacy(
+                            maxScale: 8.0,
+                            minScale: 0.1,
+                            useAlternativeFitScaleAsMinScale: true,
+                            onePassRenderingScaleThreshold: 200 / 72,
+                          ),
+                          scrollPhysics: const FixedOverscrollPhysics(maxOverscroll: 120),
+                          onPageChanged: (pageNumber) {
+                            if (!mounted) return;
+                            setState(() => _currentPage = pageNumber);
+                            if (pageNumber != null) {
+                              widget.onPageShown?.call(pageNumber, _controller.pageCount);
+                            }
+                          },
+                          onDocumentChanged: (document) {
+                            if (document != null && mounted) {
+                              setState(() => _totalPages = document.pages.length);
+                            }
+                          },
+                          onDocumentLoadFinished: (documentRef, loadSucceeded) {
+                            if (!loadSucceeded || !mounted) return;
+                            final doc = documentRef.resolveListenable().document;
+                            if (doc != null && mounted) {
+                              setState(() {
+                                _totalPages = doc.pages.length;
+                                // The viewer tells only of a change of the page.
+                                _currentPage ??= widget.initialPage.clamp(1, doc.pages.length);
+                              });
+                              widget.onPageShown?.call(_currentPage!, doc.pages.length);
+                              unawaited(_detectTextAvailability(doc));
+                            }
+                          },
+                          pagePaintCallbacks: [
+                            searcher!.pageTextMatchPaintCallback,
+                          ],
+                          viewerOverlayBuilder: (context, size, handleLinkTap) {
+                            return [
+                              Positioned(
+                                right: 8,
+                                top: size.height * 0.1,
+                                bottom: size.height * 0.1,
+                                child: PdfViewerScrollThumb(
+                                  controller: _controller,
+                                  thumbBuilder: _buildThumb,
+                                ),
+                              ),
+                              Positioned(
+                                bottom: 8,
+                                left: size.width * 0.1,
+                                right: size.width * 0.1,
+                                child: PdfViewerScrollThumb(
+                                  controller: _controller,
+                                  orientation: ScrollbarOrientation.bottom,
+                                  thumbBuilder: _buildThumb,
+                                ),
+                              ),
+                            ];
+                          },
+                          pageOverlaysBuilder: (context, pageRect, page) {
+                            return [
+                              Positioned(
+                                bottom: 4,
+                                right: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.4),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    '${page.pageNumber}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ];
+                          },
+                          loadingBannerBuilder: (context, bytesDownloaded, totalBytes) {
+                            return Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  CircularProgressIndicator(
+                                    value: totalBytes != null ? bytesDownloaded / totalBytes : null,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    totalBytes != null
+                                        ? '${(bytesDownloaded / 1024).toStringAsFixed(0)} KB / ${(totalBytes / 1024).toStringAsFixed(0)} KB'
+                                        : 'Загрузка...',
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          errorBannerBuilder: (context, error, stackTrace, documentRef) {
+                            AppLogger().warning('PDF: $error', name: 'Reader', error: error);
+                            return Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.error_outline, size: 48, color: colorScheme.error),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Не удалось открыть книгу: файл повреждён или это не PDF',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          linkHandlerParams: PdfLinkHandlerParams(
+                            onLinkTap: (link) {
+                              final destination = link.dest;
+                              if (isSafePdfLink(link, _controller.pageCount) &&
+                                  destination != null) {
+                                unawaited(_controller.goToDest(destination));
+                              }
+                            },
+                          ),
+                          getPageRenderingScale: (context, page, controller, estimatedScale) {
+                            final w = page.width * estimatedScale;
+                            final h = page.height * estimatedScale;
+                            if (w > 4096 || h > 4096) {
+                              return (200 / 72.0).clamp(
+                                estimatedScale * 0.5,
+                                estimatedScale,
+                              );
+                            }
+                            return estimatedScale;
+                          },
+                          buildContextMenu: (context, params) {
+                            if (!params.isTextSelectionEnabled) return null;
+                            return PopupMenuButton<String>(
+                              onSelected: (value) {
+                                params.dismissContextMenu();
+                                if (value == 'copy') {
+                                  unawaited(
+                                    params.textSelectionDelegate.copyTextSelection(),
+                                  );
+                                } else if (value == 'clear') {
+                                  unawaited(
+                                    params.textSelectionDelegate.clearTextSelection(),
+                                  );
+                                }
+                              },
+                              itemBuilder: (context) => [
+                                const PopupMenuItem(
+                                  value: 'copy',
+                                  child: Text('Копировать'),
+                                ),
+                                const PopupMenuItem(
+                                  value: 'clear',
+                                  child: Text('Снять выделение'),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                  if (_textAvailability == PdfTextAvailability.unavailable && !_noticeClosed)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: 16 + MediaQuery.paddingOf(context).bottom,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: _NoExtractablePdfTextNotice(
+                          onClose: () => setState(() => _noticeClosed = true),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
+  }
+
+  void _closeSearch() {
+    _searcher?.resetTextSearch();
+    _searchController.clear();
+    setState(() => _showSearch = false);
   }
 
   /// The one of the package is white in every theme, with a number in the text colour.
@@ -523,6 +536,8 @@ class _SearchOverlay extends StatefulWidget {
 }
 
 class _SearchOverlayState extends State<_SearchOverlay> {
+  final _focus = FocusNode();
+
   void _listener() {
     if (mounted) setState(() {});
   }
@@ -531,11 +546,14 @@ class _SearchOverlayState extends State<_SearchOverlay> {
   void initState() {
     super.initState();
     widget.searcher.addListener(_listener);
+    // Not autofocus: a touched page keeps the focus.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
   @override
   void dispose() {
     widget.searcher.removeListener(_listener);
+    _focus.dispose();
     super.dispose();
   }
 
@@ -559,9 +577,9 @@ class _SearchOverlayState extends State<_SearchOverlay> {
               Expanded(
                 child: TextField(
                   controller: widget.searchController,
-                  autofocus: true,
+                  focusNode: _focus,
                   decoration: InputDecoration(
-                    hintText: 'Поиск в тексте...',
+                    hintText: 'Найти',
                     isDense: true,
                     prefixIcon: const Icon(Icons.search, size: 20),
                     suffixIcon: widget.searchController.text.isNotEmpty
@@ -616,11 +634,7 @@ class _SearchOverlayState extends State<_SearchOverlay> {
               ),
               IconButton(
                 icon: const Icon(Icons.close, size: 22),
-                onPressed: () {
-                  widget.searcher.resetTextSearch();
-                  widget.searchController.clear();
-                  widget.onClose();
-                },
+                onPressed: widget.onClose,
                 tooltip: 'Закрыть',
               ),
             ],
