@@ -99,6 +99,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   String? _selectedTagId;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
+
+  /// Stands for the open menu in the history of the screen.
+  LocalHistoryEntry? _menuHistory;
   final Set<String> _selectedBookIds = {};
   bool _showTrash = false;
   String? _openingBookId;
@@ -308,6 +311,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       canPop: !_selectionMode && !_isSearchOpen && !_showTrash,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (_menuHistory case final menu?) return menu.remove();
         if (_selectionMode) return _exitSelectionMode();
         if (_showTrash) return setState(() => _showTrash = false);
         _toggleSearch();
@@ -518,11 +522,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
 
     final isPinned = ref.watch(pinnedBooksProvider).value?.contains(bookId) ?? false;
-    return MenuAnchor(
-      builder: (_, menu, _) => IconButton(
+    return _menu(
+      button: (toggle) => IconButton(
         icon: const Icon(Icons.more_vert),
         tooltip: 'Действия с книгой',
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        onPressed: toggle,
       ),
       menuChildren: [
         MenuItemButton(
@@ -554,6 +558,35 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     );
   }
 
+  /// A [MenuAnchor] that the back button closes: by itself it lets back leave the app.
+  Widget _menu({
+    required Widget Function(VoidCallback toggle) button,
+    required List<Widget> menuChildren,
+  }) {
+    late MenuController controller;
+    return MenuAnchor(
+      onOpen: () {
+        final entry = LocalHistoryEntry(
+          onRemove: () {
+            if (_menuHistory != null) controller.close();
+          },
+        );
+        ModalRoute.of(context)?.addLocalHistoryEntry(entry);
+        _menuHistory = entry;
+      },
+      onClose: () {
+        final entry = _menuHistory;
+        _menuHistory = null;
+        entry?.remove();
+      },
+      builder: (_, menu, _) {
+        controller = menu;
+        return button(() => menu.isOpen ? menu.close() : menu.open());
+      },
+      menuChildren: menuChildren,
+    );
+  }
+
   /// View, order and trash: things changed rarely share one menu.
   Widget _buildViewMenu() {
     final viewMode = ref.watch(libraryViewModeProvider).value ?? LibraryViewMode.grid;
@@ -565,11 +598,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           child: Text(label),
         );
 
-    return MenuAnchor(
-      builder: (_, menu, _) => IconButton(
+    return _menu(
+      button: (toggle) => IconButton(
         icon: const Icon(Icons.more_vert),
         tooltip: 'Вид и порядок',
-        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+        onPressed: toggle,
       ),
       menuChildren: [
         for (final mode in LibraryViewMode.values)
@@ -616,14 +649,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           selected: _statusFilter == status,
           onSelected: (on) => _reload(() => _statusFilter = on ? status : null),
         ),
-      MenuAnchor(
-        builder: (_, menu, _) => FilterChip(
+      _menu(
+        button: (toggle) => FilterChip(
           label: Text(_selectedFormat?.toUpperCase() ?? 'Формат'),
           deleteIcon: const Icon(Icons.arrow_drop_down),
           deleteButtonTooltipMessage: 'Выбрать формат',
-          onDeleted: () => menu.isOpen ? menu.close() : menu.open(),
+          onDeleted: toggle,
           selected: _selectedFormat != null,
-          onSelected: (_) => menu.isOpen ? menu.close() : menu.open(),
+          onSelected: (_) => toggle(),
         ),
         menuChildren: [
           for (final format in [null, ...formats])
@@ -643,14 +676,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         onSelected: (_) => _showCollectionFilterSheet(context, ref),
       ),
       if (tags.isNotEmpty)
-        MenuAnchor(
-          builder: (_, menu, _) => FilterChip(
+        _menu(
+          button: (toggle) => FilterChip(
             label: Text(selectedTag?.name ?? 'Тег'),
             deleteIcon: const Icon(Icons.arrow_drop_down),
             deleteButtonTooltipMessage: 'Выбрать тег',
-            onDeleted: () => menu.isOpen ? menu.close() : menu.open(),
+            onDeleted: toggle,
             selected: selectedTag != null,
-            onSelected: (_) => menu.isOpen ? menu.close() : menu.open(),
+            onSelected: (_) => toggle(),
           ),
           menuChildren: [
             for (final tag in [null, ...tags])

@@ -71,6 +71,26 @@ void main() {
       expect(find.text('Библиотека'), findsOneWidget);
     });
 
+    testWidgets('back closes the open menu and not the app', (tester) async {
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Вид и порядок'));
+      await tester.pumpAndSettle();
+      expect(find.text('По автору'), findsOneWidget);
+
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('По автору'), findsNothing);
+
+      // Closed by itself, the menu leaves nothing to go back from.
+      await tester.tap(find.byTooltip('Вид и порядок'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Вид и порядок'));
+      await tester.pumpAndSettle();
+      expect(await tester.binding.handlePopRoute(), isFalse);
+    });
+
     testWidgets('shows empty state when no books', (tester) async {
       await tester.pumpWidget(buildTestWidget());
       await tester.pumpAndSettle();
