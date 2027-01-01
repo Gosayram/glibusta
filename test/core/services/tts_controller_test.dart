@@ -126,6 +126,13 @@ void main() {
     expect(createdPlayers, 1);
   });
 
+  test('a device without a voice for the language is reported', () async {
+    when(() => tts.setLanguage(any())).thenAnswer((_) async => 0);
+    await expectLater(controller.speak('chapter'), throwsA(isA<SpeechUnavailable>()));
+    expect(controller.isPlaying, isFalse);
+    verifyNever(() => tts.speak(any()));
+  });
+
   test('can stop before the first utterance', () {
     expect(controller.stop, returnsNormally);
   });

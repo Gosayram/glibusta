@@ -139,7 +139,13 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
   void _onSpeechEnded() => setState(() {});
 
   Future<void> _play() async {
-    await _speech.speak(_sample);
+    try {
+      await _speech.speak(_sample);
+    } on SpeechUnavailable {
+      unawaited(
+        SmartDialog.showToast('На устройстве нет русского голоса. Скачайте любой из списка'),
+      );
+    }
     if (mounted) setState(() {});
   }
 
@@ -155,12 +161,34 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
           onPressed: _play,
         );
 
+  /// The buttons stand beside the tile: inside it a screen reader does not find them.
+  Widget _voiceRow({
+    required VoiceChoice? value,
+    required bool chosen,
+    required String title,
+    String? subtitle,
+    Widget? delete,
+  }) => Row(
+    children: [
+      Expanded(
+        child: RadioListTile<VoiceChoice?>(
+          value: value,
+          title: Text(title),
+          subtitle: subtitle == null ? null : Text(subtitle),
+        ),
+      ),
+      if (chosen) _playButton(),
+      ?delete,
+      const SizedBox(width: 12),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final voices = ref.watch(voicesProvider).value;
     final packs = ref.read(voiceStoreProvider).packs;
     return Scaffold(
-      appBar: const AdaptiveAppBar(title: Text('Голоса для чтения вслух')),
+      appBar: const AdaptiveAppBar(title: Text('Голоса')),
       body: voices == null
           ? const Center(child: CircularProgressIndicator())
           : RadioGroup<VoiceChoice?>(
@@ -170,16 +198,16 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
                 await _play();
               },
               child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
+                padding: EdgeInsets.only(bottom: 24 + MediaQuery.paddingOf(context).bottom),
                 children: [
                   SettingsGroup(
                     title: 'Голос устройства',
                     children: [
-                      RadioListTile<VoiceChoice?>(
+                      _voiceRow(
                         value: null,
-                        title: const Text('Системный голос'),
-                        subtitle: const Text('Выбирается в настройках устройства'),
-                        secondary: voices.choice == null ? _playButton() : null,
+                        chosen: voices.choice == null,
+                        title: 'Системный голос',
+                        subtitle: 'Выбирается в настройках устройства',
                       ),
                     ],
                   ),
@@ -231,21 +259,17 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
       return [
         for (final MapEntry(key: speaker, value: label) in pack.speakers.entries)
           if ((pack: pack, speaker: speaker) case final choice)
-            RadioListTile<VoiceChoice?>(
+            _voiceRow(
               value: choice,
-              title: Text(label),
-              secondary: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (voices.choice == choice) _playButton(),
-                  if (single)
-                    IconButton(
+              chosen: voices.choice == choice,
+              title: label,
+              delete: single
+                  ? IconButton(
                       icon: Icon(Icons.delete_outline, color: error),
                       tooltip: 'Удалить: $name',
                       onPressed: () => _delete(pack, name),
-                    ),
-                ],
-              ),
+                    )
+                  : null,
             ),
         if (!single)
           ListTile(

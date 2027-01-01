@@ -8,6 +8,14 @@ import 'package:flutter_tts/flutter_tts.dart';
 import '../speech/neural_voice.dart';
 import '../speech/voice_pack.dart';
 
+/// The device has no voice for the language of the text.
+class SpeechUnavailable implements Exception {
+  const SpeechUnavailable();
+
+  static const message =
+      'На устройстве нет голоса для этого языка. Скачайте его: Настройки → Голоса для чтения вслух';
+}
+
 /// LW-11.1/11.2: TTS controller with headphone auto-pause/resume.
 /// ponytail: singleton — single TTS instance shared across app.
 /// Listeners hear only of speech that ended by itself: at its end, by an error, by the sleep
@@ -108,6 +116,7 @@ class TtsController with ChangeNotifier {
     }
   }
 
+  /// Throws [SpeechUnavailable] when nothing can read the text.
   Future<void> speak(String text, {String? lang, double? rate}) async {
     final request = ++_request;
     final neural = _neural;
@@ -145,7 +154,13 @@ class TtsController with ChangeNotifier {
       if (request != _request) return;
       // The system still can read the text.
       _neuralSpeaks = false;
-      if (_isPlaying) return _speakSystem(text);
+      if (_isPlaying) {
+        try {
+          return await _speakSystem(text);
+        } on SpeechUnavailable {
+          debugPrint('The system has no voice either');
+        }
+      }
     }
     _isPlaying = false;
     _isPaused = false;
@@ -154,7 +169,7 @@ class TtsController with ChangeNotifier {
 
   Future<void> _speakSystem(String text, {String? lang, double? rate}) async {
     _ensureTts();
-    if (!_ttsAvailable) return;
+    if (!_ttsAvailable) throw const SpeechUnavailable();
     // Stopping would make the engine forget the position kept by pause().
     final isResuming = _isPaused && text == _lastText;
     if (!isResuming) {
@@ -163,8 +178,13 @@ class TtsController with ChangeNotifier {
     _lastText = text;
     if (lang != null) _lastLang = lang;
     if (rate != null) _lastRate = rate;
+    // Without an engine speak() of the plugin never returns.
+    if (await _tts.setLanguage(_lastLang) == 0) {
+      _isPlaying = false;
+      _isPaused = false;
+      throw const SpeechUnavailable();
+    }
     try {
-      await _tts.setLanguage(_lastLang);
       await _tts.setSpeechRate(_lastRate);
       // Soft hyphens may be spoken as breaks inside words.
       await _tts.speak(text.replaceAll('\u00AD', ''));

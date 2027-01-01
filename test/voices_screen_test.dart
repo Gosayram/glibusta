@@ -85,6 +85,14 @@ void main() {
     expect(store.installed, {_many, _one});
     expect(find.text('Бая'), findsOneWidget);
     expect(find.byTooltip('Послушать'), findsOneWidget);
+    // Inside the tile of the voice a screen reader would not find the button.
+    expect(
+      find.ancestor(
+        of: find.byTooltip('Послушать'),
+        matching: find.byType(RadioListTile<VoiceChoice?>),
+      ),
+      findsNothing,
+    );
 
     await tester.ensureVisible(find.byTooltip('Удалить: Анна'));
     await tester.pumpAndSettle();
