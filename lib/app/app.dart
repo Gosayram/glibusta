@@ -310,7 +310,7 @@ class _GlobalKeyboardShortcutsState extends State<_GlobalKeyboardShortcuts> {
     if (navigator == null) return false;
 
     if (event.logicalKey == LogicalKeyboardKey.keyK) {
-      CommandPalette.show(navigator);
+      unawaited(CommandPalette.show(navigator));
       return true;
     }
 
