@@ -54,13 +54,14 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
                 suffixIcon: _filter.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear, size: 20),
+                        tooltip: 'Очистить',
                         onPressed: () {
                           _filterController.clear();
                           setState(() => _filter = '');
                         },
                       )
                     : null,
-                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
               onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
             ),
