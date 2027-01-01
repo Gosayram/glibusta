@@ -14,7 +14,7 @@ anyhow = "1"
 base64 = "0.23"
 bumpalo = "3"
 chardetng = "1.0"
-compact_str = "0.8"
+compact_str = "0.10"
 crc32fast = "1"
 djvu-rs = { version = "0.46.0", default-features = false, features = ["std", "mmap"] }
 encoding_rs = "0.8"
