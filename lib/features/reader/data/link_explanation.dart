@@ -48,3 +48,9 @@ String? explanationAt(ReaderChapter chapter, int from, bool Function(int paragra
   final text = parts.join('\n\n');
   return text.length <= _maxLength * 2 ? text : '${text.substring(0, _maxLength * 2)}…';
 }
+
+final _noteNumber = RegExp(r'^[^\p{L}\d]*\d+[^\p{L}\d]*\n+', unicode: true);
+
+/// A note as its window shows it: without the number that was tapped and without the
+/// places where the book allows to break words.
+String noteText(String text) => spokenText(text).trim().replaceFirst(_noteNumber, '');

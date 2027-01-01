@@ -39,4 +39,11 @@ void main() {
     );
     expect(explanationAt(chapter, 4, (_) => false), isNull);
   });
+
+  test('a note loses its number and the breaks of words, a year stays', () {
+    expect(noteText('1\n\nЗдесь и да\u00ADлее'), 'Здесь и далее');
+    expect(noteText('[2]\nЛодка'), 'Лодка');
+    expect(noteText('1812 год\n\nВойна'), '1812 год\n\nВойна');
+    expect(noteText('15'), '15');
+  });
 }

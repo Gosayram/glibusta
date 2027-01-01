@@ -686,8 +686,6 @@ Widget _buildReaderBlock(
         ),
       );
     case BlockType.footnote:
-      // RCE-9.4: footnote with tappable style — context unavailable here,
-      // bottom sheet requires plumbing BuildContext through _buildReaderBlock.
       final noteFontSize = s.noteFontSize ?? s.fontSize;
       return Padding(
         padding: EdgeInsets.symmetric(vertical: s.blockSpacing / 2),
@@ -695,7 +693,6 @@ Widget _buildReaderBlock(
           style.copyWith(
             fontSize: noteFontSize * 0.85,
             color: ctx.colors.footnote,
-            decoration: TextDecoration.underline,
           ),
           textAlign,
         ),

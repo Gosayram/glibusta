@@ -468,9 +468,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // CRT-1.13: check footnotes from metadata first
     final footnotes = readerState.metadata?.metadata?['footnotes'];
     if (footnotes is Map<String, dynamic>) {
-      final noteText = footnotes[anchor] as String?;
-      if (noteText != null && noteText.isNotEmpty) {
-        _showFootnotePopover(noteText);
+      final note = footnotes[anchor] as String?;
+      if (note != null && note.isNotEmpty) {
+        _showFootnotePopover(note);
         return;
       }
     }
@@ -567,7 +567,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                 child: Text(
-                  text,
+                  noteText(text),
                   style: TextStyle(fontSize: settings.fontSize, height: settings.lineHeight),
                 ),
               ),
