@@ -53,13 +53,17 @@ protect_breaking_commits = true
 tag_pattern = "v[0-9]+\\.[0-9]+\\.[0-9]+"
 sort_commits = "newest"
 # `[FIX] - Text;` becomes the conventional `fix: Text`, from which the next version follows too.
+# A type without a rule here (REFACTOR, TEST, DOCS, CI, STYLE) is for developers: it is not in the
+# changelog and makes no release. The types to use are in CLAUDE.md, `make commit-check` checks them.
 commit_preprocessors = [
   { pattern = '(?s)\n.*', replace = "" },
   { pattern = ';\s*$', replace = "" },
-  { pattern = '^\[BREAKING\] - ', replace = "feat!: " },
+  # Updates of dependencies by Dependabot say nothing to a reader.
+  { pattern = '^\[UPD\] - update: Bump ', replace = "[DEPS] - " },
+  { pattern = '^\[BREAKING\] - ', replace = "refactor!: " },
   { pattern = '^\[(FEATURE|ADD)\] - ', replace = "feat: " },
   { pattern = '^\[(FIX|BUGFIX)\] - ', replace = "fix: " },
-  { pattern = '^\[(UPD|REFACTOR)\] - ', replace = "refactor: " },
+  { pattern = '^\[UPD\] - ', replace = "refactor: " },
   { pattern = '^\[REMOVE\] - ', replace = "remove: " },
   { pattern = '^\[SECURITY\] - ', replace = "security: " },
 ]

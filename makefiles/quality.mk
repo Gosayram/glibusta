@@ -47,6 +47,17 @@ fix: require-dart ## Apply Dart automated fixes
 	@$(PRINT_STEP) "Applying Dart fixes"
 	$(DART_FIX) --apply .
 
+# [BREAKING], [FEATURE], [UPD], [REMOVE], [FIX] and [SECURITY] are in the changelog, see cliff.toml.
+COMMIT_TYPES := BREAKING|FEATURE|UPD|REMOVE|FIX|SECURITY|REFACTOR|TEST|DOCS|CI|STYLE|RELEASE
+
+.PHONY: commit-check
+commit-check: ## Check the subjects of the commits that are not in origin/main yet
+	@git rev-parse --quiet --verify origin/main >/dev/null || { $(PRINT_ERROR) "No origin/main, run git fetch"; exit 1; }
+	@bad="$$(git log --no-merges --format='%h %s' origin/main..HEAD | \
+		grep -vE '^[0-9a-f]+ \[($(COMMIT_TYPES))\] - ([^a-z[:space:]].*[^;.[:space:]];|update: Bump .*)$$')"; \
+	test -z "$$bad" || { $(PRINT_ERROR) "Write the subject as [TYPE] - Text; (types: $(COMMIT_TYPES))"; echo "$$bad"; exit 1; }
+	@$(PRINT_OK) "Commit subjects are fine"
+
 .PHONY: prettier
 prettier: require-node ## Format Markdown, YAML, and JSON files
 	@$(PRINT_STEP) "Formatting docs/config files"
@@ -293,7 +304,7 @@ fix-all: get npm-install-nvm install-python-tools format fix prettier ruff-forma
 	@$(PRINT_OK) "Automatic fixes completed"
 
 .PHONY: check-fast
-check-fast: format-check analyze test ## Run deterministic format, analysis, and tests
+check-fast: commit-check format-check analyze test ## Run deterministic format, analysis, and tests
 
 .PHONY: check-all
 check-all: check-fast install-python-tools prettier-check ruff-check shellcheck diagnostics-strict rustfmt-check rust-clippy rust-sort-check ## Run all local linting and formatting checks
