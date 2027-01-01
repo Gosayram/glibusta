@@ -186,16 +186,19 @@ class NormalizedBookMetadata {
 
 /// [text] for screen readers: without the invisible marks inside words, which
 /// may be spoken as breaks.
-String spokenText(String text) => text.replaceAll(RegExp('[\u00AD\u2060]'), '');
+String spokenText(String text) =>
+    text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll('\u2011', '-');
 
 /// Replaces soft hyphens with word joiners, except in words of more than [letters]
-/// letters. One pass without regular expressions: a chapter can be a whole book, and
+/// letters. A hyphen of a short word ("что-то") does not break it either. One pass without regular expressions: a chapter can be a whole book, and
 /// this runs again while the font size is being dragged.
 String _joinWords(String text, int letters) {
-  if (!text.contains('\u00AD')) return text;
+  if (!text.contains(RegExp('[\u00AD-]'))) return text;
   final units = Uint16List.fromList(text.codeUnits);
   var start = 0;
   var length = 0;
+  var wordStart = 0;
+  var wordLength = 0;
   for (var i = 0; i <= units.length; i++) {
     final unit = i < units.length ? units[i] : 0x20;
     if (unit <= 0x20 || unit == 0x2D || unit == 0xA0 || unit >= 0x2000 && unit <= 0x200A) {
@@ -203,7 +206,18 @@ String _joinWords(String text, int letters) {
         if (units[j] == 0xAD) units[j] = 0x2060;
       }
       start = i + 1;
+      wordLength += length;
       length = 0;
+      if (unit == 0x2D) {
+        wordLength++;
+        continue;
+      }
+      // A dash at the edge of a word belongs to the sentence.
+      for (var j = wordStart + 1; wordLength <= letters && j < i - 1; j++) {
+        if (units[j] == 0x2D) units[j] = 0x2011;
+      }
+      wordStart = i + 1;
+      wordLength = 0;
     } else if (unit != 0xAD && unit != 0x2060) {
       length++;
     }

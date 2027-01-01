@@ -1170,7 +1170,12 @@ List<InlineSpan> _readerHighlightedSpans(
   // The page text has invisible marks inside words, the query has none.
   final pattern = query
       .split(RegExp(r'\s+'))
-      .map((word) => word.split('').map(RegExp.escape).join('[\u00AD\u2060]*'))
+      .map(
+        (word) => word
+            .split('')
+            .map((letter) => letter == '-' ? '[-\u2011]' : RegExp.escape(letter))
+            .join('[\u00AD\u2060]*'),
+      )
       .join(r'\s+');
   final regex = RegExp(pattern, caseSensitive: false);
   final matches = regex.allMatches(text).toList();

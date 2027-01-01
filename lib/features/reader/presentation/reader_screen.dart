@@ -1483,7 +1483,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       areaKey: _selectionArea,
       onSelectionChanged: (selectedContent) {
         // Back to the text of the book, see ReaderChapter.withoutHyphenation.
-        final selectedText = selectedContent?.plainText.replaceAll('\u2060', '\u00AD');
+        final selectedText = selectedContent?.plainText
+            .replaceAll('\u2060', '\u00AD')
+            .replaceAll('\u2011', '-');
         if (!mounted) return;
         if (selectedText == _selectedText) return;
         // A sheet opened from the toolbar takes the focus and Flutter drops the

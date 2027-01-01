@@ -156,6 +156,18 @@ void main() {
     );
   });
 
+  test('a hyphen does not break a short word, a dash and a long word stay', () {
+    const chapter = ReaderChapter(
+      index: 0,
+      title: '',
+      blocks: [ReaderBlock(index: 0, text: '- Что-то из-\u00ADза светлого-светлого дня -')],
+    );
+
+    final shown = chapter.withoutHyphenation(lettersPerLine: 12).blocks.single.text;
+    expect(shown, '- Что\u2011то из\u2011\u2060за светлого-светлого дня -');
+    expect(spokenText(shown), '- Что-то из-за светлого-светлого дня -');
+  });
+
   test('old saved settings lose word breaks and gaps, a later choice is kept', () async {
     SharedPreferences.setMockInitialValues({
       'reader_settings': '{"hyphenation":true,"textAlign":"justify","fontSize":21}',

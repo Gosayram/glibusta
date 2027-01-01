@@ -2515,7 +2515,7 @@ void main() {
       (widget) => widget is SingleChildScrollView && widget.scrollDirection == Axis.horizontal,
     );
     expect(tableScroller, findsOneWidget);
-    expect(tester.getRect(find.text(lastCell)).left, greaterThan(320));
+    expect(tester.getRect(find.text('rightmost\u2011column')).left, greaterThan(320));
 
     final tableScrollable = tester.state<ScrollableState>(
       find.descendant(of: tableScroller, matching: find.byType(Scrollable)),
@@ -2524,7 +2524,7 @@ void main() {
     tableScrollable.position.jumpTo(tableScrollable.position.maxScrollExtent);
     await tester.pumpAndSettle();
 
-    expect(tester.getRect(find.text(lastCell)).left, lessThan(320));
+    expect(tester.getRect(find.text('rightmost\u2011column')).left, lessThan(320));
     expect(tester.takeException(), isNull);
   });
 
