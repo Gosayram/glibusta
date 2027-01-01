@@ -199,7 +199,8 @@ class _VoicesScreenState extends ConsumerState<VoicesScreen> {
                     padding: const EdgeInsets.fromLTRB(32, 12, 32, 0),
                     child: Text(
                       'Голоса работают без интернета и загружаются с сайтов их авторов: '
-                      'huggingface.co, github.com, rhvoice.org. Silero (CC BY-NC-SA 4.0), '
+                      'huggingface.co, github.com, rhvoice.org. '
+                      '${sileroIncluded ? 'Silero (CC BY-NC-SA 4.0), ' : ''}'
                       'Руслан (CC BY-NC-SA 4.0) и часть голосов RHVoice (CC BY-NC-ND 4.0) '
                       'разрешены только для личного, некоммерческого использования. '
                       'Supertonic 3 — OpenRAIL-M.',

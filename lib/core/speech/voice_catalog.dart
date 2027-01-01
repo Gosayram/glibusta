@@ -17,11 +17,15 @@ const _rhvoiceRussian = VoiceFile(
   unpackTo: 'lang',
 );
 
+/// The code of Silero may not be distributed together with espeak-ng, see README.md,
+/// «License». A build for oneself has it with `--dart-define=SILERO=true`.
+const sileroIncluded = bool.fromEnvironment('SILERO');
+
 /// Where the voices come from and their licences: README.md, «Voices for Reading Aloud».
 final voiceCatalog = [
   // shortcut: the ONNX Runtime of sherpa_onnx for macOS is hidden inside its library;
   // add a separate one when Silero is wanted there.
-  if (Platform.isAndroid) _silero,
+  if (sileroIncluded && Platform.isAndroid) _silero,
   const VoicePack(
     id: 'rhvoice-aleksandr',
     engine: VoiceEngine.rhvoice,

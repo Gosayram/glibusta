@@ -124,6 +124,10 @@ void main() {
     expect(await voices.isInstalled(pack), isFalse);
   });
 
+  test('a build to share has no Silero: its licence does not go with the GPL', () {
+    expect(voiceCatalog.where((pack) => pack.engine == VoiceEngine.silero), isEmpty);
+  });
+
   test('every voice of the catalogue has its own place and checked files', () {
     expect({for (final pack in voiceCatalog) pack.id}, hasLength(voiceCatalog.length));
     for (final pack in voiceCatalog) {

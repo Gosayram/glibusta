@@ -7,6 +7,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart';
 import 'rhvoice.dart';
 import 'silero.dart';
 import 'speech_text.dart';
+import 'voice_catalog.dart';
 import 'voice_pack.dart';
 
 typedef _Sound = ({Float32List samples, int sampleRate});
@@ -41,7 +42,8 @@ class Synthesizer {
     final (kind, dir, ready) = start;
     initBindings();
     final engine = switch (kind) {
-      VoiceEngine.silero => _silero(dir),
+      VoiceEngine.silero =>
+        sileroIncluded ? _silero(dir) : throw UnsupportedError('Built without Silero'),
       VoiceEngine.rhvoice => _rhvoice(dir),
       VoiceEngine.piper => _piper(dir),
       VoiceEngine.supertonic => _supertonic(dir),

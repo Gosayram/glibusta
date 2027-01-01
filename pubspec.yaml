@@ -134,6 +134,8 @@ flutter:
 
   assets:
     - .env
+    - LICENSES/GPL-3.0-or-later.txt
+    - LICENSES/RHVoice.txt
 
   fonts:
     - family: Inter

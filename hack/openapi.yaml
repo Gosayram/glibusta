@@ -34,7 +34,7 @@ info:
   contact:
     name: Glibusta
   license:
-    name: MIT
+    name: Apache-2.0 OR GPL-3.0-or-later
 
 servers:
   - description: Configured origin; supplied by BASE_URL rather than this file.

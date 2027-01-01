@@ -1,4 +1,4 @@
-[![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0%20or%20GPL%203.0-green.svg)](#license)
 [![CI](https://github.com/Gosayram/glibusta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Gosayram/glibusta/actions/workflows/ci.yml)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-blue.svg)](https://flutter.dev)
 [![Riverpod](https://img.shields.io/badge/Riverpod-3.x-02569B.svg)](https://riverpod.dev)
@@ -200,12 +200,12 @@ Besides the system voice, the reader can download offline voices in Settings. Th
 are not part of the app and are fetched by the user from the sites of their authors,
 with checked hashes (`lib/core/speech/voice_catalog.dart`).
 
-| Voices                                                                              | Speakers       | Size         | Licence of the voices                                                              |
-| ----------------------------------------------------------------------------------- | -------------- | ------------ | ---------------------------------------------------------------------------------- |
-| [Silero v5](https://github.com/snakers4/silero-models) (Android only)               | 5              | 162 MB       | CC BY-NC-SA 4.0                                                                    |
-| [RHVoice](https://github.com/RHVoice/RHVoice)                                       | 14, one by one | 6–18 MB each | CC BY-NC-ND 4.0 for the voices of RHVoice Lab, see its licence page for the others |
-| [Piper](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)              | 4, one by one  | 20 MB each   | Denis, Dmitri: CC0; Ruslan: CC BY-NC-SA 4.0; Irina: not stated                     |
-| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Russian and English) | 10             | 138 MB       | OpenRAIL-M                                                                         |
+| Voices                                                                               | Speakers       | Size         | Licence of the voices                                                              |
+| ------------------------------------------------------------------------------------ | -------------- | ------------ | ---------------------------------------------------------------------------------- |
+| [Silero v5](https://github.com/snakers4/silero-models) (own builds for Android only) | 5              | 162 MB       | CC BY-NC-SA 4.0                                                                    |
+| [RHVoice](https://github.com/RHVoice/RHVoice)                                        | 14, one by one | 6–18 MB each | CC BY-NC-ND 4.0 for the voices of RHVoice Lab, see its licence page for the others |
+| [Piper](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models)               | 4, one by one  | 20 MB each   | Denis, Dmitri: CC0; Ruslan: CC BY-NC-SA 4.0; Irina: not stated                     |
+| [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Russian and English)  | 10             | 138 MB       | OpenRAIL-M                                                                         |
 
 > [!IMPORTANT]
 > Glibusta is a non-commercial project for private use, and several voices are allowed
@@ -215,15 +215,31 @@ with checked hashes (`lib/core/speech/voice_catalog.dart`).
 The engines are part of the app:
 
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 1.13.8 (Apache-2.0) speaks Piper
-  and Supertonic. It links espeak-ng, so the built app is distributed under the terms of
-  GPL-3.0, while this source code stays under Apache-2.0. Versions 2.x have no espeak-ng
+  and Supertonic. It links espeak-ng (GPL-3.0-or-later). Versions 2.x have no espeak-ng
   and cannot speak Piper.
-- RHVoice (LGPL-2.1 or later) is built without MAGE by `make rhvoice`.
+- RHVoice (LGPL-2.1-or-later and GPL-2.0-or-later) is built without MAGE by
+  `make rhvoice`.
 - Silero runs on ONNX Runtime (MIT) with the models converted by
-  [silero-tts-onnx](https://github.com/some1-in-here/silero-tts-onnx). Our
-  `lib/core/speech/silero.dart` is a port of its text preparation, so that file is under
-  CC BY-NC-SA 4.0 too, not under Apache-2.0.
+  [silero-tts-onnx](https://github.com/some1-in-here/silero-tts-onnx). It is left out
+  unless the app is built with `--dart-define=SILERO=true`, see below.
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+The source code of Glibusta is dual-licensed: use it under the
+[Apache License 2.0](LICENSE) or the
+[GNU General Public License 3.0 or later](LICENSES/GPL-3.0-or-later.txt), at your option
+(`SPDX-License-Identifier: Apache-2.0 OR GPL-3.0-or-later`).
+
+- **The built app** contains espeak-ng and RHVoice, so it is distributed under
+  GPL-3.0-or-later. Whoever shares an APK or a DMG must offer the source code of the
+  same version too; a link to its commit here is enough.
+- **`lib/core/speech/silero.dart`** is a port of silero-tts-onnx and is only under
+  [CC BY-NC-SA 4.0](LICENSES/CC-BY-NC-SA-4.0.txt). Its ban on commercial use cannot be
+  combined with the GPL.
+
+> [!WARNING]
+> Do not share an app built with `--dart-define=SILERO=true`: it is for your own devices.
+
+Notices of the parts of RHVoice: [LICENSES/RHVoice.txt](LICENSES/RHVoice.txt). The app
+shows the licences of its parts in Settings → About → Licenses. The voices have their own
+licences, see [Voices for Reading Aloud](#voices-for-reading-aloud).

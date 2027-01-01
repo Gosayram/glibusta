@@ -8,4 +8,4 @@ const String kAppLegaleseOwner = 'GoSayram Glibusta';
 
 /// `Copyright © <current year> GoSayram Glibusta. All rights reserved.`
 String get appLegalese =>
-    'Copyright © ${DateTime.now().year} $kAppLegaleseOwner. All rights reserved.';
+    'Copyright © ${DateTime.now().year} $kAppLegaleseOwner. Apache 2.0 или GPL 3.0.';
