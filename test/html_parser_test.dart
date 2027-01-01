@@ -19,6 +19,20 @@ void main() {
       );
     });
 
+    test('books in other languages are left out, the old Russian spelling is not', () {
+      const russian = ['Исторія Россіи', 'Война и міръ', 'Александръ ІІ', 'Hamlet'];
+      const other = ['Дзяцел і дупло', 'Ніякай літасьці', 'Їжак', 'Міф', 'Світ'];
+      final page = [
+        for (final (i, title) in [...russian, ...other].indexed)
+          '<a href="/b/$i">$title</a><a href="/b/$i/read">(читать)</a>',
+      ].join();
+
+      expect(
+        FlibustaHtmlSource.parseBookItems(parse('<div id="main">$page</div>')).map((b) => b.name),
+        russian,
+      );
+    });
+
     test('books in no series are not put into the last one', () {
       final author = FlibustaHtmlSource.parseAuthorDetail(
         '''

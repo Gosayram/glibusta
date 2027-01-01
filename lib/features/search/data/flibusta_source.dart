@@ -157,9 +157,11 @@ class FlibustaHtmlSource extends BookSource {
 
   // ── Lists of books ────────────────────────────────────────────────────────
 
-  /// The app is for Russian and English books; these letters are in neither. The
-  /// letter і is left out: books in the old Russian spelling have it.
-  static final _otherLanguage = RegExp('[їєґў]', caseSensitive: false);
+  /// The app is for Russian and English books; these letters are in neither. Books in
+  /// the old Russian spelling have і too, but only before a vowel and in "міръ".
+  static final _otherLanguage = RegExp(
+    '[їєґўЇЄҐЎ]|(?<!м)і(?![аеёиіоуыэюяѣй])|мі(?![раеёиіоуыэюяѣй])',
+  );
 
   @visibleForTesting
   static List<SearchBookItem> parseBookItems(Document doc) {
@@ -170,10 +172,10 @@ class FlibustaHtmlSource extends BookSource {
     for (final a in main?.querySelectorAll('a[href^="/b/"]') ?? const <Element>[]) {
       final id = _extractId(a.attributes['href'] ?? '', '/b/');
       final name = a.text.trim();
+      // Only the first link is the title; the others are "read" and "download".
+      if (id == null || name.isEmpty || !seen.add(id)) continue;
       if (_otherLanguage.hasMatch(name)) continue;
-      if (id != null && name.isNotEmpty && seen.add(id)) {
-        books.add(SearchBookItem(id: id, name: name, authors: _authorsOf(a)));
-      }
+      books.add(SearchBookItem(id: id, name: name, authors: _authorsOf(a)));
     }
     return books;
   }
