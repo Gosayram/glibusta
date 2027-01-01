@@ -232,7 +232,6 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
             paragraphFirstLineIndent: 32,
             margin: 16,
             ignoreBookAlignment: true,
-            pageTurnAnimation: PageTurnAnimation.none,
           )
         : await ReaderSettingsPersistence.load(key: beforeKey);
     // Only the look changes: gestures and the rest stay as the reader set them.
@@ -259,7 +258,10 @@ class ReaderSettingsNotifier extends _$ReaderSettingsNotifier {
       hyphenation: look.hyphenation,
       smallCaps: look.smallCaps,
       oldStyleFigures: look.oldStyleFigures,
-      pageTurnAnimation: look.pageTurnAnimation,
+      // This mode once turned the animation off: then it comes back with the old look.
+      pageTurnAnimation: !on && current.pageTurnAnimation == PageTurnAnimation.none
+          ? look.pageTurnAnimation
+          : current.pageTurnAnimation,
     );
     await ReaderSettingsPersistence.save(apply(global));
     // An open book may have its own settings, they must not become the common ones.

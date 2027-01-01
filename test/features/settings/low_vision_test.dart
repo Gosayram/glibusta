@@ -16,6 +16,8 @@ void main() {
       fontSize: 20,
       textAlign: ReaderTextAlign.justify,
       volumeButtonsEnabled: true,
+      pageTurnAnimation: PageTurnAnimation.stack,
+      mode: ReaderMode.continuous,
     );
     await ReaderSettingsPersistence.save(mine);
     final container = ProviderContainer();
@@ -29,6 +31,8 @@ void main() {
     expect(on.fontSize, greaterThan(24));
     expect(on.textAlign, ReaderTextAlign.left);
     expect(on.volumeButtonsEnabled, isTrue);
+    expect(on.pageTurnAnimation, mine.pageTurnAnimation);
+    expect(on.mode, mine.mode);
     expect(container.read(readerSettingsProvider), on);
 
     // A setting changed meanwhile that is not a part of the look survives.
