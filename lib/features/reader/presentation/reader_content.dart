@@ -3113,7 +3113,10 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     final page = _pages[pageIndex];
     final isLoaded = _readyChapters[page.chapterIndex] != null;
     // A page of a chapter that is still loading must not reset the target.
-    if (page.chapterIndex != _shownChapter || (isLoaded && !page.contains(_shownParagraph))) {
+    // A paragraph that goes on over the next page is on this one too: after a turn
+    // back the place is the top of this page, not that paragraph.
+    final isPlaceHere = page.contains(_shownParagraph) && _shownPage() == index;
+    if (page.chapterIndex != _shownChapter || (isLoaded && !isPlaceHere)) {
       _shownChapter = page.chapterIndex;
       _shownParagraph = page.isCover ? _coverParagraph : page.blockStart;
     }
