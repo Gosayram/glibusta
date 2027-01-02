@@ -66,7 +66,7 @@ Glibusta — офлайн-библиотека книг на Flutter/Dart с н�
 
 1. `make emulator-old` (Android 11) или `make emulator-new`, в фоне.
 2. `make debug-collect` и `make debug-run`, оба в фоне: сбор включай до проверки, иначе ошибки
-   запуска потеряются. Для `emulator-new` добавь `DEBUG_SERIAL=emulator-5582`.
+   запуска потеряются. Для `emulator-new` добавь `DEBUG_SERIAL=emulator-5582` ко всем `debug-*`, и к `debug-stop`.
 3. Проверка экранов, затем `make debug-report`: ошибки и рост памяти, потоков, открытых файлов.
    Сырые данные — в `test_results/debug/`, в git они не попадают.
 4. Исправления с тестами, `make check-fast`, коммиты, push в `dev`. Статус GitHub Actions не жди.
