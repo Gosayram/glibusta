@@ -4691,6 +4691,7 @@ class _RsvpModeBodyState extends State<_RsvpModeBody> {
                     padding: const EdgeInsets.symmetric(horizontal: 32),
                     child: Text(
                       word,
+                      semanticsLabel: spokenText(word),
                       style: TextStyle(
                         fontSize: s.fontSize * 1.8,
                         height: 1.3,

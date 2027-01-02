@@ -21,6 +21,7 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.restore),
+            tooltip: 'Сбросить',
             onPressed: () => ref.read<ReadingInfoNotifier>(readingInfoProvider.notifier).reset(),
           ),
         ],

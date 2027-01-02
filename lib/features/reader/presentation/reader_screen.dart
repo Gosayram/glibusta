@@ -989,308 +989,370 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // The camera cutout takes space even when the system bars are hidden.
     final insets = MediaQuery.paddingOf(context);
     final position = readerState.currentPosition;
-    final selectionChapter = _selectionPlace?.chapter ?? position.chapterIndex;
-    final selectionOffset = _selectionPlace?.offset ?? 0;
-    final blocks = readerState.loadedChapters[selectionChapter]?.blocks ?? const <ReaderBlock>[];
-    var selection = const <SelectionPart>[];
-    if (_selectedText case final text?) {
-      if (_selectionPlace case final place?) {
-        selection = ReaderContentHelper.locateSelection(
-          blocks,
-          place.block,
-          text,
-          near: place.offset,
-        );
-      }
-      // The selection may begin above the touched paragraph.
-      if (selection.isEmpty) {
-        selection = ReaderContentHelper.locateSelection(blocks, position.paragraphIndex, text);
-      }
-    }
-    return Stack(
-      children: [
-        if (gradient != null)
-          Positioned.fill(
-            child: DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
-          ),
-        // Keeps the text clear of the info lines above and below it.
-        Padding(
-          padding: isFocusMode
-              ? EdgeInsets.zero
-              : EdgeInsets.only(
-                  top: hasHeader ? max(32, insets.top + _infoBarHeight(context)) : insets.top + 8,
-                  bottom:
-                      insets.bottom +
-                      (_hasInfoBar(settings, _ReadingInfoPosition.footer)
-                          ? _infoBarHeight(context)
-                          : 0),
+    return ValueListenableBuilder(
+      valueListenable: _selection,
+      builder: (context, selectedText, _) {
+        final selectionChapter = _selectionPlace?.chapter ?? position.chapterIndex;
+        final selectionOffset = _selectionPlace?.offset ?? 0;
+        final blocks =
+            readerState.loadedChapters[selectionChapter]?.blocks ?? const <ReaderBlock>[];
+        var selection = const <SelectionPart>[];
+        if (selectedText case final text?) {
+          if (_selectionPlace case final place?) {
+            selection = ReaderContentHelper.locateSelection(
+              blocks,
+              place.block,
+              text,
+              near: place.offset,
+            );
+          }
+          // The selection may begin above the touched paragraph.
+          if (selection.isEmpty) {
+            selection = ReaderContentHelper.locateSelection(blocks, position.paragraphIndex, text);
+          }
+        }
+        return Stack(
+          children: [
+            if (gradient != null)
+              Positioned.fill(
+                child: DecoratedBox(decoration: BoxDecoration(gradient: gradient)),
+              ),
+            // Keeps the text clear of the info lines above and below it.
+            Padding(
+              padding: isFocusMode
+                  ? EdgeInsets.zero
+                  : EdgeInsets.only(
+                      top: hasHeader
+                          ? max(32, insets.top + _infoBarHeight(context))
+                          : insets.top + 8,
+                      bottom:
+                          insets.bottom +
+                          (_hasInfoBar(settings, _ReadingInfoPosition.footer)
+                              ? _infoBarHeight(context)
+                              : 0),
+                    ),
+              child: content,
+            ),
+            // A swipe from the right edge opens the contents; taps go through to the page.
+            if (readerState.metadata != null)
+              Positioned(
+                key: const ValueKey('reader-contents-edge'),
+                top: 0,
+                right: 0,
+                bottom: 0,
+                width: 20,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  excludeFromSemantics: true,
+                  onHorizontalDragEnd: (details) {
+                    if (_canInteract && details.localPosition.dx < -20) _showToc(readerState);
+                  },
                 ),
-          child: content,
-        ),
-        // A swipe from the right edge opens the contents; taps go through to the page.
-        if (readerState.metadata != null)
-          Positioned(
-            key: const ValueKey('reader-contents-edge'),
-            top: 0,
-            right: 0,
-            bottom: 0,
-            width: 20,
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              excludeFromSemantics: true,
-              onHorizontalDragEnd: (details) {
-                if (_canInteract && details.localPosition.dx < -20) _showToc(readerState);
-              },
-            ),
-          ),
-        _buildEdgeFadeOverlay(settings),
-        _buildVerticalGestureFeedback(settings),
-        if (_shouldShowProgressBar(settings, readerState))
-          Positioned(
-            top: settings.progressBarPosition == ProgressBarPosition.top ? 0 : null,
-            bottom: settings.progressBarPosition == ProgressBarPosition.bottom ? 0 : null,
-            left: 0,
-            right: 0,
-            child: ReaderProgressBar(
-              scrollProgress: readerState.scrollProgress,
-              theme: settings.effectiveUiTheme,
-            ),
-          ),
-        if (settings.scrollbarIndicator && settings.mode == ReaderMode.continuous)
-          Positioned(
-            right: 2,
-            top: 48,
-            bottom: 60,
-            width: 3,
-            child: _ScrollbarIndicator(progress: readerState.scrollProgress),
-          ),
-        if (!isFocusMode && settings.showTopInfoBar)
-          _buildReadingInfoBar(
-            context,
-            readerState,
-            settings,
-            position: _ReadingInfoPosition.header,
-          ),
-        if (!isFocusMode && settings.showTopInfoBar)
-          _buildReadingInfoBar(
-            context,
-            readerState,
-            settings,
-            position: _ReadingInfoPosition.footer,
-          ),
-        if (settings.showTopToolbar)
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: Builder(
-              builder: (context) {
-                final dur = MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : AppDuration.fast;
-                return AnimatedSlide(
-                  offset: readerState.uiVisible ? Offset.zero : const Offset(0, -1),
-                  duration: dur,
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: readerState.uiVisible ? 1.0 : 0.0,
-                    duration: dur,
-                    child: Listener(
-                      onPointerDown: (_) => _ctrl.holdUi(),
-                      onPointerUp: (_) => _ctrl.releaseUi(),
-                      onPointerCancel: (_) => _ctrl.releaseUi(),
-                      child: ReaderTopBar(
-                        settings: settings,
-                        colors: _chromeColors(settings),
-                        bookTitle: readerState.metadata?.title ?? '',
-                        bookAuthor: readerState.metadata?.authors.join(', '),
-                        coverUrl: readerState.metadata?.coverUrl,
-                        isBookmarked:
-                            (ref.watch(bookmarksStreamProvider(widget.bookId)).value ?? []).any(
-                              _ctrl.isBookmarkHere,
-                            ),
-                        hasLinkBack: _ctrl.hasLinkBack,
-                        hasLinkForward: _ctrl.hasLinkForward,
-                        onBack: _goBack,
-                        onLinkForward: _ctrl.forwardLinkPosition,
-                        onSearch: _ctrl.toggleSearch,
-                        onAutoScroll: settings.mode == ReaderMode.continuous
-                            ? _ctrl.startAutoScroll
-                            : null,
-                        onBookmark: () => _ctrl.toggleBookmark(),
-                        onBookInfo: () => _showBookStats(context, readerState),
-                        // Only a chapter that has timings of its speech offers the button.
-                        onKaraoke: switch (readerState.loadedChapters[readerState
-                            .currentPosition
-                            .chapterIndex]) {
-                          final chapter? when chapter.smilEntries?.isNotEmpty ?? false =>
-                            () => unawaited(_startKaraoke(context, readerState, chapter)),
-                          _ => null,
-                        },
-                        onFontIncrease: () {
-                          final newSize = (settings.fontSize + 1.0).clamp(
-                            minReaderFontSize,
-                            maxReaderFontSize,
-                          );
-                          ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
-                        },
-                        onFontDecrease: () {
-                          final newSize = (settings.fontSize - 1.0).clamp(
-                            minReaderFontSize,
-                            maxReaderFontSize,
-                          );
-                          ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
-                        },
-                        onCycleTheme: () {
-                          const cycle = [
-                            ReaderTheme.light,
-                            ReaderTheme.sepia,
-                            ReaderTheme.dark,
-                            ReaderTheme.oled,
-                            ReaderTheme.bedtime,
-                            ReaderTheme.paper,
-                            ReaderTheme.blackOnWhite,
-                            ReaderTheme.whiteOnBlack,
-                            ReaderTheme.yellowOnBlack,
-                          ];
-                          final idx = cycle.indexOf(ref.read(readerSettingsProvider).theme);
-                          final next = cycle[(idx + 1) % cycle.length];
-                          ref.read(readerSettingsProvider.notifier).updateTheme(next);
-                        },
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        if (settings.showBottomBar || readerState.uiVisible)
-          Positioned(
-            bottom: 0,
-            left: 0,
-            right: 0,
-            child: Builder(
-              builder: (context) {
-                final dur = MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : AppDuration.fast;
-                return AnimatedSlide(
-                  offset: readerState.uiVisible ? Offset.zero : const Offset(0, 1),
-                  duration: dur,
-                  curve: Curves.easeOutCubic,
-                  child: AnimatedOpacity(
-                    opacity: readerState.uiVisible ? 1.0 : 0.0,
-                    duration: dur,
-                    child: Listener(
-                      onPointerDown: (_) => _ctrl.holdUi(),
-                      onPointerUp: (_) => _ctrl.releaseUi(),
-                      onPointerCancel: (_) => _ctrl.releaseUi(),
-                      child: ReaderBottomBar(
-                        settings: settings,
-                        colors: _chromeColors(settings),
-                        currentChapterIndex: readerState.currentPosition.chapterIndex,
-                        totalChapters: readerState.chapterCount,
-                        scrollProgress: readerState.scrollProgress,
-                        estimatedMinutesLeft: readerState.estimatedMinutesLeft,
-                        estimatedChapterMinutesLeft: readerState.estimatedChapterMinutesLeft,
-                        chapterTitle: readerState.chapterTitle(
-                          readerState.currentPosition.chapterIndex,
+              ),
+            _buildEdgeFadeOverlay(settings),
+            _buildVerticalGestureFeedback(settings),
+            if (_shouldShowProgressBar(settings, readerState))
+              Positioned(
+                top: settings.progressBarPosition == ProgressBarPosition.top ? 0 : null,
+                bottom: settings.progressBarPosition == ProgressBarPosition.bottom ? 0 : null,
+                left: 0,
+                right: 0,
+                child: ReaderProgressBar(
+                  scrollProgress: readerState.scrollProgress,
+                  theme: settings.effectiveUiTheme,
+                ),
+              ),
+            if (settings.scrollbarIndicator && settings.mode == ReaderMode.continuous)
+              Positioned(
+                right: 2,
+                top: 48,
+                bottom: 60,
+                width: 3,
+                child: _ScrollbarIndicator(progress: readerState.scrollProgress),
+              ),
+            if (!isFocusMode && settings.showTopInfoBar)
+              _buildReadingInfoBar(
+                context,
+                readerState,
+                settings,
+                position: _ReadingInfoPosition.header,
+              ),
+            if (!isFocusMode && settings.showTopInfoBar)
+              _buildReadingInfoBar(
+                context,
+                readerState,
+                settings,
+                position: _ReadingInfoPosition.footer,
+              ),
+            if (settings.showTopToolbar)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: Builder(
+                  builder: (context) {
+                    final dur = MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppDuration.fast;
+                    return AnimatedSlide(
+                      offset: readerState.uiVisible ? Offset.zero : const Offset(0, -1),
+                      duration: dur,
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        opacity: readerState.uiVisible ? 1.0 : 0.0,
+                        duration: dur,
+                        child: Listener(
+                          onPointerDown: (_) => _ctrl.holdUi(),
+                          onPointerUp: (_) => _ctrl.releaseUi(),
+                          onPointerCancel: (_) => _ctrl.releaseUi(),
+                          child: ReaderTopBar(
+                            settings: settings,
+                            colors: _chromeColors(settings),
+                            bookTitle: readerState.metadata?.title ?? '',
+                            bookAuthor: readerState.metadata?.authors.join(', '),
+                            coverUrl: readerState.metadata?.coverUrl,
+                            isBookmarked:
+                                (ref.watch(bookmarksStreamProvider(widget.bookId)).value ?? []).any(
+                                  _ctrl.isBookmarkHere,
+                                ),
+                            hasLinkBack: _ctrl.hasLinkBack,
+                            hasLinkForward: _ctrl.hasLinkForward,
+                            onBack: _goBack,
+                            onLinkForward: _ctrl.forwardLinkPosition,
+                            onSearch: _ctrl.toggleSearch,
+                            onAutoScroll: settings.mode == ReaderMode.continuous
+                                ? _ctrl.startAutoScroll
+                                : null,
+                            onBookmark: () => _ctrl.toggleBookmark(),
+                            onBookInfo: () => _showBookStats(context, readerState),
+                            // Only a chapter that has timings of its speech offers the button.
+                            onKaraoke: switch (readerState.loadedChapters[readerState
+                                .currentPosition
+                                .chapterIndex]) {
+                              final chapter? when chapter.smilEntries?.isNotEmpty ?? false =>
+                                () => unawaited(_startKaraoke(context, readerState, chapter)),
+                              _ => null,
+                            },
+                            onFontIncrease: () {
+                              final newSize = (settings.fontSize + 1.0).clamp(
+                                minReaderFontSize,
+                                maxReaderFontSize,
+                              );
+                              ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
+                            },
+                            onFontDecrease: () {
+                              final newSize = (settings.fontSize - 1.0).clamp(
+                                minReaderFontSize,
+                                maxReaderFontSize,
+                              );
+                              ref.read(readerSettingsProvider.notifier).updateFontSize(newSize);
+                            },
+                            onCycleTheme: () {
+                              const cycle = [
+                                ReaderTheme.light,
+                                ReaderTheme.sepia,
+                                ReaderTheme.dark,
+                                ReaderTheme.oled,
+                                ReaderTheme.bedtime,
+                                ReaderTheme.paper,
+                                ReaderTheme.blackOnWhite,
+                                ReaderTheme.whiteOnBlack,
+                                ReaderTheme.yellowOnBlack,
+                              ];
+                              final idx = cycle.indexOf(ref.read(readerSettingsProvider).theme);
+                              final next = cycle[(idx + 1) % cycle.length];
+                              ref.read(readerSettingsProvider.notifier).updateTheme(next);
+                            },
+                          ),
                         ),
-                        chapterTitleAt: readerState.chapterTitle,
-                        chapterStarts: _ctrl.chapterStarts,
-                        onToc: readerState.metadata != null
-                            ? () {
-                                _ctrl.saveCheckpoint();
-                                _showToc(readerState);
-                              }
-                            : null,
-                        onAppearance: () => _showQuickSettings(),
-                        onPrevPage: isFocusMode ? null : _goToPreviousPage,
-                        onNextPage: isFocusMode ? null : _goToNextPage,
-                        onJumpToProgress: _ctrl.jumpToProgress,
-                        onMenuOpen: _ctrl.onBottomSheetOpen,
-                        onMenuClose: _ctrl.onBottomSheetClose,
-                        onModeChanged: (mode) {
-                          _ctrl.stopAutoScroll();
-                          ref.read(readerSettingsProvider.notifier).updateMode(mode);
+                      ),
+                    );
+                  },
+                ),
+              ),
+            if (settings.showBottomBar || readerState.uiVisible)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: Builder(
+                  builder: (context) {
+                    final dur = MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : AppDuration.fast;
+                    return AnimatedSlide(
+                      offset: readerState.uiVisible ? Offset.zero : const Offset(0, 1),
+                      duration: dur,
+                      curve: Curves.easeOutCubic,
+                      child: AnimatedOpacity(
+                        opacity: readerState.uiVisible ? 1.0 : 0.0,
+                        duration: dur,
+                        child: Listener(
+                          onPointerDown: (_) => _ctrl.holdUi(),
+                          onPointerUp: (_) => _ctrl.releaseUi(),
+                          onPointerCancel: (_) => _ctrl.releaseUi(),
+                          child: ReaderBottomBar(
+                            settings: settings,
+                            colors: _chromeColors(settings),
+                            currentChapterIndex: readerState.currentPosition.chapterIndex,
+                            totalChapters: readerState.chapterCount,
+                            scrollProgress: readerState.scrollProgress,
+                            estimatedMinutesLeft: readerState.estimatedMinutesLeft,
+                            estimatedChapterMinutesLeft: readerState.estimatedChapterMinutesLeft,
+                            chapterTitle: readerState.chapterTitle(
+                              readerState.currentPosition.chapterIndex,
+                            ),
+                            chapterTitleAt: readerState.chapterTitle,
+                            chapterStarts: _ctrl.chapterStarts,
+                            onToc: readerState.metadata != null
+                                ? () {
+                                    _ctrl.saveCheckpoint();
+                                    _showToc(readerState);
+                                  }
+                                : null,
+                            onAppearance: () => _showQuickSettings(),
+                            onPrevPage: isFocusMode ? null : _goToPreviousPage,
+                            onNextPage: isFocusMode ? null : _goToNextPage,
+                            onJumpToProgress: _ctrl.jumpToProgress,
+                            onMenuOpen: _ctrl.onBottomSheetOpen,
+                            onMenuClose: _ctrl.onBottomSheetClose,
+                            onModeChanged: (mode) {
+                              _ctrl.stopAutoScroll();
+                              ref.read(readerSettingsProvider.notifier).updateMode(mode);
+                            },
+                            checkpoints: readerState.checkpoints,
+                            onCheckpointForward: _ctrl.hasCheckpointAhead
+                                ? () => _ctrl.navigateToNearestCheckpoint(forward: true)
+                                : null,
+                            onCheckpointBack: _ctrl.hasCheckpointBehind
+                                ? () => _ctrl.navigateToNearestCheckpoint(forward: false)
+                                : null,
+                            onPrevChapter: readerState.currentPosition.chapterIndex > 0
+                                ? () => _ctrl.navigateToAdjacentChapter(
+                                    direction: TwoFingerChapterDirection.previous,
+                                  )
+                                : null,
+                            onNextChapter:
+                                readerState.currentPosition.chapterIndex <
+                                    readerState.chapterCount - 1
+                                ? () => _ctrl.navigateToAdjacentChapter(
+                                    direction: TwoFingerChapterDirection.next,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            // Over the bars too: a bright cold panel at night spoils what the filters are for.
+            _buildWarmthOverlay(settings),
+            _buildBrightnessOverlay(settings),
+            if (settings.mode == ReaderMode.continuous)
+              Positioned(
+                bottom: readerState.uiVisible ? 200 : 16,
+                right: 16,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _ctrl.autoScrollEnabled,
+                  builder: (context, enabled, _) {
+                    return ValueListenableBuilder<double>(
+                      valueListenable: _ctrl.autoScrollSpeed,
+                      builder: (context, speed, _) {
+                        if (!enabled) return const SizedBox.shrink();
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Пауза автопрокрутки',
+                                icon: const Icon(Icons.pause),
+                                iconSize: 20,
+                                onPressed: _ctrl.stopAutoScroll,
+                              ),
+                              SizedBox(
+                                width: 100,
+                                child: Slider(
+                                  value: speed,
+                                  min: 10,
+                                  max: 300,
+                                  onChanged: _ctrl.updateAutoScrollSpeed,
+                                ),
+                              ),
+                              SizedBox(
+                                width: 36,
+                                child: Text(
+                                  '${speed.round()}',
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            // Screen readers have no tap zones, so they get real page buttons.
+            if (!isFocusMode &&
+                !readerState.uiVisible &&
+                MediaQuery.accessibleNavigationOf(context))
+              Positioned(
+                bottom: 40,
+                left: 16,
+                child: _ReaderNavButton(
+                  icon: Icons.chevron_left,
+                  label: 'Предыдущая страница',
+                  onTap: _goToPreviousPage,
+                ),
+              ),
+            if (!isFocusMode &&
+                !readerState.uiVisible &&
+                MediaQuery.accessibleNavigationOf(context))
+              Positioned(
+                bottom: 40,
+                right: 16,
+                child: _ReaderNavButton(
+                  icon: Icons.chevron_right,
+                  label: 'Следующая страница',
+                  onTap: _goToNextPage,
+                ),
+              ),
+            if (readerState.isSearchOpen && readerState.metadata != null)
+              Positioned.fill(
+                // The layers above come and go: without a key the typed query is lost.
+                key: const ValueKey('reader-search'),
+                child: Builder(
+                  builder: (context) {
+                    final searchService = _ctrl.createSearchService();
+                    if (searchService == null) return const SizedBox.shrink();
+                    final initialQuery = _pendingSearchQuery;
+                    _pendingSearchQuery = null;
+                    // A screen reader must not find the buttons of the covered page.
+                    return BlockSemantics(
+                      child: BookSearchOverlay(
+                        searchService: searchService,
+                        onJumpToResult: (position, query, matches, matchIndex) {
+                          _ctrl.closeSearch();
+                          _ctrl.highlightSearchQuery(query);
+                          _ctrl.setSearchMatches(matches, matchIndex);
+                          _ctrl.jumpToPosition(
+                            position.copyWith(bookId: widget.bookId),
+                          );
                         },
-                        checkpoints: readerState.checkpoints,
-                        onCheckpointForward: _ctrl.hasCheckpointAhead
-                            ? () => _ctrl.navigateToNearestCheckpoint(forward: true)
-                            : null,
-                        onCheckpointBack: _ctrl.hasCheckpointBehind
-                            ? () => _ctrl.navigateToNearestCheckpoint(forward: false)
-                            : null,
-                        onPrevChapter: readerState.currentPosition.chapterIndex > 0
-                            ? () => _ctrl.navigateToAdjacentChapter(
-                                direction: TwoFingerChapterDirection.previous,
-                              )
-                            : null,
-                        onNextChapter:
-                            readerState.currentPosition.chapterIndex < readerState.chapterCount - 1
-                            ? () => _ctrl.navigateToAdjacentChapter(
-                                direction: TwoFingerChapterDirection.next,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        // Over the bars too: a bright cold panel at night spoils what the filters are for.
-        _buildWarmthOverlay(settings),
-        _buildBrightnessOverlay(settings),
-        if (settings.mode == ReaderMode.continuous)
-          Positioned(
-            bottom: readerState.uiVisible ? 200 : 16,
-            right: 16,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: _ctrl.autoScrollEnabled,
-              builder: (context, enabled, _) {
-                return ValueListenableBuilder<double>(
-                  valueListenable: _ctrl.autoScrollSpeed,
-                  builder: (context, speed, _) {
-                    if (!enabled) return const SizedBox.shrink();
-                    return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.95),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Semantics(
-                            button: true,
-                            label: 'Пауза автопрокрутки',
-                            child: IconButton(
-                              icon: const Icon(Icons.pause),
-                              iconSize: 20,
-                              onPressed: _ctrl.stopAutoScroll,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 100,
-                            child: Slider(
-                              value: speed,
-                              min: 10,
-                              max: 300,
-                              onChanged: _ctrl.updateAutoScrollSpeed,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 36,
-                            child: Text(
-                              '${speed.round()}',
-                              style: Theme.of(context).textTheme.labelSmall,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        ],
+                        onDismiss: _ctrl.closeSearch,
+                        theme: settings.theme,
+                        currentChapterIndex: _ctrl.state.currentPosition.chapterIndex,
+                        initialQuery: initialQuery,
                       ),
                     );
                   },
