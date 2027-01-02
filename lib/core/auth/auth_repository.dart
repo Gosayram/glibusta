@@ -118,7 +118,7 @@ class AuthRepository {
   Future<void> logout(UserSession? session) async {
     final site = _dio.options.baseUrl;
     await _dio.get<String>(
-      '/user/logout',
+      '/logout',
       options: Options(headers: {'Cookie': ?sessionCookie(session, Uri.parse(site), site)}),
     );
   }

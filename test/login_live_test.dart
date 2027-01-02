@@ -44,11 +44,11 @@ void main() {
 
       dio.options.headers['Cookie'] = sessionCookie(session, Uri.parse(baseUrl), baseUrl);
       final page = await dio.get<String>('/');
-      expect(page.data!.contains('/user/logout'), isTrue, reason: 'the site knows the user');
+      expect(page.data!.contains('/logout'), isTrue, reason: 'the site knows the user');
 
       await repository.logout(session);
       final after = await dio.get<String>('/');
-      expect(after.data!.contains('/user/logout'), isFalse, reason: 'the session is over');
+      expect(after.data!.contains('/logout'), isFalse, reason: 'the session is over');
     },
   );
 }
