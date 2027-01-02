@@ -97,7 +97,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               _SettingsTile(
                 icon: Icons.info_outline,
-                title: 'Строки информации',
+                title: 'Строки у края',
                 subtitle: 'Что показывать сверху и снизу страницы',
                 onTap: () => context.push('/settings/reading-info'),
               ),
