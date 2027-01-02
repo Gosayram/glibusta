@@ -113,6 +113,7 @@ class HighlightsNotesScreen extends ConsumerWidget {
               ),
               for (final entry in colorGroups.entries)
                 _buildColorSection(context, ref, entry.key, entry.value),
+              SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom)),
             ],
           );
         },

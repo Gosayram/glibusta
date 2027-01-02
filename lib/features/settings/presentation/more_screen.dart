@@ -27,7 +27,9 @@ class MoreScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.moreTitle), automaticallyImplyLeading: false),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding:
+            const EdgeInsets.only(bottom: 24) +
+            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           SettingsGroup(
             title: 'Моё чтение',

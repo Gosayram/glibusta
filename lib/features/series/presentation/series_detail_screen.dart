@@ -77,7 +77,9 @@ class SeriesDetailScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: GridView.builder(
-                  padding: const EdgeInsets.all(16),
+                  padding:
+                      const EdgeInsets.all(16) +
+                      EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
                   gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: bookCardExtent(context, 180),
                     mainAxisSpacing: 12,

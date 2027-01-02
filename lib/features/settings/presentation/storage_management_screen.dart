@@ -46,7 +46,9 @@ class _StorageManagementScreenState extends ConsumerState<StorageManagementScree
             Card(
               margin: const EdgeInsets.all(16),
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding:
+                    const EdgeInsets.all(16) +
+                    EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

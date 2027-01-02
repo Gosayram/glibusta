@@ -47,7 +47,9 @@ class _FontDownloadScreenState extends ConsumerState<FontDownloadScreen> {
             return const Center(child: Text('Нет доступных шрифтов'));
           }
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding:
+                const EdgeInsets.all(16) +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             itemCount: fonts.length,
             itemBuilder: (context, index) {
               final font = fonts[index];

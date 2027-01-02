@@ -146,7 +146,7 @@ class _AuthorDetailContentState extends State<_AuthorDetailContent> {
           itemBuilder: (context, index) => _AuthorBookTile(book: detail.otherBooks[index]),
         ),
 
-        const SliverToBoxAdapter(child: SizedBox(height: 32)),
+        SliverToBoxAdapter(child: SizedBox(height: 32 + MediaQuery.paddingOf(context).bottom)),
       ],
     );
   }

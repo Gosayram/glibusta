@@ -224,6 +224,10 @@ void main() {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         tester.platformDispatcher.textScaleFactorTestValue = print;
+        // The buttons of the system lie over the bottom of the screen, in the library over its tabs.
+        final bar = name == 'library' ? 0.0 : 48.0;
+        tester.view.padding = FakeViewPadding(bottom: bar);
+        tester.view.viewPadding = FakeViewPadding(bottom: bar);
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -345,6 +349,21 @@ void main() {
           broken.addAll(_brokenWords(tester));
         }
         expect(broken, <String>{});
+
+        for (final list in tester.stateList<ScrollableState>(find.byType(Scrollable)).toList()) {
+          if (!list.mounted || list.position.axis != Axis.vertical) continue;
+          // The length of a lazy list is exact only at its end.
+          for (var i = 0; i < 5; i++) {
+            list.position.jumpTo(list.position.maxScrollExtent);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+        }
+        expect(tester.takeException(), isNull);
+        expect([
+          for (final text in find.byType(Text).hitTestable().evaluate())
+            if (tester.getRect(find.byWidget(text.widget).first).bottom > size.height - bar)
+              (text.widget as Text).data,
+        ], <String>[]);
 
         await tester.pumpWidget(const SizedBox());
         // Lets drift close its streams; the database lives in the zone of the test.

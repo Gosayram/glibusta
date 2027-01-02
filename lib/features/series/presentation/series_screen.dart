@@ -60,7 +60,9 @@ class SeriesScreen extends ConsumerWidget {
         },
         loading: () => Skeletonizer(
           child: ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding:
+                const EdgeInsets.all(16) +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             itemCount: 6,
             itemBuilder: (_, _) => const Card(
               margin: EdgeInsets.only(bottom: 8),

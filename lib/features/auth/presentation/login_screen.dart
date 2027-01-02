@@ -81,7 +81,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 400),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding:
+                const EdgeInsets.all(24) +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             child: Form(
               key: _formKey,
               child: Column(

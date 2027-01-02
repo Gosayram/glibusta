@@ -248,7 +248,9 @@ class _BookmarkList extends ConsumerWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding:
+          const EdgeInsets.symmetric(vertical: 8) +
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       itemCount: filteredBookmarks.length,
       itemBuilder: (context, index) {
         final bookmark = filteredBookmarks[index];
@@ -350,7 +352,9 @@ class _NoteList extends ConsumerWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding:
+          const EdgeInsets.symmetric(vertical: 8) +
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       itemCount: filteredNotes.length,
       itemBuilder: (context, index) {
         final note = filteredNotes[index];
@@ -451,7 +455,9 @@ class _QuoteList extends ConsumerWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding:
+          const EdgeInsets.symmetric(vertical: 8) +
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       itemCount: filteredQuotes.length,
       itemBuilder: (context, index) {
         final quote = filteredQuotes[index];

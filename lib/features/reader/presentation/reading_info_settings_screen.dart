@@ -26,7 +26,9 @@ class ReadingInfoSettingsScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding:
+            const EdgeInsets.all(16) +
+            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           const _SectionHeader(title: 'Сверху'),
           _SlotPicker(

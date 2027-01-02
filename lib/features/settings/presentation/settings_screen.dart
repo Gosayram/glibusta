@@ -51,7 +51,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: Text(l10n.settingsTitle),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding:
+            const EdgeInsets.only(bottom: 24) +
+            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
         children: [
           SettingsGroup(
             title: l10n.settingsAppearance,

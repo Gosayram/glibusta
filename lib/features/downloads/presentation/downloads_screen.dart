@@ -79,7 +79,9 @@ class DownloadsScreen extends ConsumerWidget {
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding:
+                const EdgeInsets.symmetric(vertical: 8) +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             itemCount: downloads.length,
             itemBuilder: (BuildContext context, int index) {
               final task = downloads[index];

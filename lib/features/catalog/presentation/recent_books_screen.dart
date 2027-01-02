@@ -57,10 +57,12 @@ class RecentBooksScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
+                  padding:
+                      const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ) +
+                      EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
                   itemCount: response.books.length,
                   itemBuilder: (context, index) {
                     final book = response.books[index];
