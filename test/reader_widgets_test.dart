@@ -2720,6 +2720,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.bySemanticsLabel('Полноэкранный просмотр изображения'), findsOneWidget);
+    // A small picture grows to the screen.
+    expect(
+      tester.getSize(
+        find.descendant(of: find.byType(InteractiveViewer).last, matching: find.byType(Image)),
+      ),
+      tester.view.physicalSize / tester.view.devicePixelRatio,
+    );
     final close = find.bySemanticsLabel('Закрыть полноэкранный просмотр изображения');
     expect(close, findsOneWidget);
 

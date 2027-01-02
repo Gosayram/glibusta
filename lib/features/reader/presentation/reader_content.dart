@@ -1311,7 +1311,7 @@ void _showFullscreenImage(String imageUrl, {List<String> allImages = const []}) 
   Navigator.of(context).push<void>(
     PageRouteBuilder(
       opaque: false,
-      barrierColor: Colors.black87,
+      barrierColor: Colors.black,
       barrierDismissible: true,
       transitionDuration: const Duration(milliseconds: 200),
       pageBuilder: (ctx, a, b) => _FullscreenImageViewer(
@@ -1356,7 +1356,7 @@ void showFullscreenImage(
   Navigator.of(context).push<void>(
     PageRouteBuilder(
       opaque: false,
-      barrierColor: Colors.black87,
+      barrierColor: Colors.black,
       barrierDismissible: true,
       transitionDuration: const Duration(milliseconds: 200),
       pageBuilder: (ctx, a, b) => _FullscreenImageViewer(
@@ -1554,6 +1554,10 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
   @override
   Widget build(BuildContext context) {
     void close() => Navigator.of(context).pop();
+    // On a low screen the picture needs the place more than the thumbnails do.
+    final thumbnailsHeight = widget.images.length > 1 && MediaQuery.sizeOf(context).height >= 600
+        ? 136.0
+        : 0.0;
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
@@ -1572,13 +1576,17 @@ class _FullscreenImageViewerState extends State<_FullscreenImageViewer> {
                 setState(() => _currentIndex = index);
                 _scrollThumbToIndex(index);
               },
-              itemBuilder: (context, index) => Center(
-                child: InteractiveViewer(
-                  maxScale: 5.0,
-                  minScale: 0.5,
-                  child: _buildImage(
-                    widget.images[index],
-                    fit: _fillMode ? BoxFit.cover : BoxFit.contain,
+              itemBuilder: (context, index) => InteractiveViewer(
+                maxScale: 5.0,
+                minScale: 0.5,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: thumbnailsHeight),
+                  // Without a size of its own the picture stays as small as its file is.
+                  child: SizedBox.expand(
+                    child: _buildImage(
+                      widget.images[index],
+                      fit: _fillMode ? BoxFit.cover : BoxFit.contain,
+                    ),
                   ),
                 ),
               ),
