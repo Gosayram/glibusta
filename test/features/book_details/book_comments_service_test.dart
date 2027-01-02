@@ -6,6 +6,7 @@ import 'package:glibusta/features/book_details/data/book_comments_service.dart';
 void main() {
   final requests = <RequestOptions>[];
   var isDown = false;
+  var page = '';
 
   final dio = Dio(BaseOptions(baseUrl: 'https://main.example.org'))
     ..interceptors.add(
@@ -24,7 +25,7 @@ void main() {
             Response(
               requestOptions: options,
               statusCode: 200,
-              data: '<input name="form_build_id" value="form-1">',
+              data: page,
             ),
           );
         },
@@ -37,6 +38,7 @@ void main() {
   setUp(() {
     requests.clear();
     isDown = false;
+    page = '<form action="/polka/add/1" method="POST"><textarea name="text"></textarea></form>';
   });
 
   test('a failure is not shown as a book without comments', () async {
@@ -56,5 +58,13 @@ void main() {
       ('GET', 'main.example.org', 'S=x'),
       ('POST', 'main.example.org', 'S=x'),
     ]);
+    expect(requests.last.uri.path, '/polka/add/1');
+    expect(requests.last.data, {'text': 'Text'});
+  });
+
+  test('a review is not called sent when the site has forgotten the session', () async {
+    page = '<form id="user-login"><input name="form_build_id" value="form-1"></form>';
+    expect(await service.postComment(bookId: '1', body: 'Text', cookies: {'S': 'x'}), isFalse);
+    expect(requests.map((r) => r.method), ['GET']);
   });
 }

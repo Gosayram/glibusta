@@ -644,15 +644,17 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
                               children: [
                                 Icon(Icons.person, size: 16, color: theme.colorScheme.primary),
                                 const SizedBox(width: 4),
-                                Text(
-                                  comment.author,
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    color: theme.colorScheme.primary,
+                                Expanded(
+                                  child: Text(
+                                    comment.author,
+                                    style: theme.textTheme.labelMedium?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.colorScheme.primary,
+                                    ),
                                   ),
                                 ),
                                 if (comment.createdAt != null) ...[
-                                  const Spacer(),
+                                  const SizedBox(width: 8),
                                   Text(
                                     _formatDate(comment.createdAt!),
                                     style: theme.textTheme.labelSmall?.copyWith(
@@ -690,6 +692,8 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
                       contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     ),
                     enabled: isAuthenticated,
+                    minLines: 1,
+                    maxLines: 4,
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _postComment(),
                   ),

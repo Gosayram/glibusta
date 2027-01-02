@@ -49,26 +49,14 @@ class BookCommentsService {
         '/b/$bookId',
         options: Options(responseType: ResponseType.plain, headers: {'Cookie': cookieHeader}),
       );
-      final html = page.data ?? '';
-      final formBuildId = _extractFormValue(html, 'form_build_id');
-      final formId = _extractFormValue(html, 'form_id');
-      final formToken = _extractFormValue(html, 'form_token');
-
-      if (formBuildId == null) return false;
-
-      final formData = {
-        'body[0][value]': body,
-        'body[0][format]': 'filtered_html',
-        'form_build_id': formBuildId,
-        'form_id': formId ?? 'comment_node_book_form',
-      };
-      if (formToken != null) {
-        formData['form_token'] = formToken;
-      }
+      // Without the form the site no longer knows the reader and would drop the review.
+      final address = '/polka/add/$bookId';
+      final form = html_parser.parse(page.data ?? '').querySelector('form[action="$address"]');
+      if (form == null) return false;
 
       await _client.dio.post<String>(
-        '/comment/add/node/book',
-        data: formData,
+        address,
+        data: {'text': body},
         options: Options(
           contentType: 'application/x-www-form-urlencoded',
           headers: {'Cookie': cookieHeader},
@@ -130,14 +118,5 @@ class BookCommentsService {
       );
     }
     return comments;
-  }
-
-  String? _extractFormValue(String html, String fieldName) {
-    final regex = RegExp(
-      '<input[^>]*name="$fieldName"[^>]*value="([^"]*)"',
-      caseSensitive: false,
-    );
-    final match = regex.firstMatch(html);
-    return match?.group(1);
   }
 }
