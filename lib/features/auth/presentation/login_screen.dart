@@ -24,6 +24,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _persistent = true;
   bool _obscurePassword = true;
   String? _error;
+  bool _siteIsSilent = false;
 
   @override
   void initState() {
@@ -37,11 +38,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
       if (next.hasError && !next.isLoading && mounted) {
         final error = next.error;
-        setState(
-          () => _error = error is AuthException && error.isRefusal
-              ? 'Вход не выполнен: проверьте имя и пароль'
-              : 'Вход не выполнен: сайт не отвечает. Попробуйте ещё раз позже.',
-        );
+        setState(() {
+          _siteIsSilent = error is! AuthException || !error.isRefusal;
+          _error = _siteIsSilent
+              ? 'Вход не выполнен: сайт не отвечает. Попробуйте ещё раз позже.'
+              : 'Вход не выполнен: проверьте имя и пароль';
+        });
       }
     });
   }
@@ -69,6 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final authAsync = ref.watch(authStateProvider);
+    final mirrors = _error != null && _siteIsSilent ? _otherAddresses() : const <String>[];
 
     return Scaffold(
       appBar: const AdaptiveAppBar(
@@ -163,6 +166,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         style: TextStyle(color: Theme.of(context).colorScheme.error),
                       ),
                     ),
+                  if (mirrors.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Можно войти через зеркало. Оно получит имя и пароль '
+                      'и станет основным адресом сайта.',
+                    ),
+                    for (final mirror in mirrors)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: OutlinedButton(
+                          onPressed: authAsync.isLoading ? null : () => _loginThrough(mirror),
+                          child: Text('Войти через ${Uri.parse(mirror).host}'),
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: 24),
                   SizedBox(
                     height: 48,
@@ -203,6 +221,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
       ),
     );
+  }
+
+  /// Mirrors that may get a password: only with encryption.
+  List<String> _otherAddresses() {
+    final settings = ref.watch(appSettingsControllerProvider);
+    final hosts = {Uri.parse(settings.baseUrl).host};
+    return [
+      for (final mirror in settings.mirrors)
+        if (Uri.tryParse(mirror) case final uri?
+            when uri.isScheme('https') && uri.host.isNotEmpty && hosts.add(uri.host))
+          mirror,
+    ];
+  }
+
+  /// A session belongs to one site, so the mirror takes the place of the main address,
+  /// which stays in the list of mirrors.
+  void _loginThrough(String mirror) {
+    if (!_formKey.currentState!.validate()) return;
+    final settings = ref.read(appSettingsControllerProvider);
+    final controller = ref.read(appSettingsControllerProvider.notifier);
+    if (!settings.mirrors.contains(settings.baseUrl)) {
+      controller.updateCustomMirrors([...settings.customMirrors, settings.baseUrl]);
+    }
+    controller.updateBaseUrl(mirror);
+    _login();
   }
 
   void _login() {
