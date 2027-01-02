@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
@@ -116,8 +117,21 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
 
   String get _libraryId => ref.watch(libraryBookIdProvider(widget.bookId)).value ?? widget.bookId;
 
+  final _scrollController = ScrollController();
+
+  /// The header of the book may leave no place for the tab: moves the tabs to the top.
+  void _showTab() {
+    final position = _scrollController.position;
+    _scrollController.animateTo(
+      math.max(position.pixels, position.maxScrollExtent - _TabBarDelegate.height),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
   @override
   void dispose() {
+    _scrollController.dispose();
     _tabController?.dispose();
     super.dispose();
   }
@@ -220,6 +234,7 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
       children: [
         Expanded(
           child: CustomScrollView(
+            controller: _scrollController,
             slivers: [
               SliverPadding(
                 padding: const EdgeInsets.all(16),
@@ -251,6 +266,7 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
                   tabController: controller,
                   theme: theme,
                   tabs: tabs,
+                  onTap: (_) => _showTab(),
                 ),
               ),
               SliverFillRemaining(
@@ -323,6 +339,8 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
               Material(
                 child: TabBar(
                   controller: controller,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   tabs: tabs,
                 ),
               ),
@@ -341,11 +359,20 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
 }
 
 class _TabBarDelegate extends SliverPersistentHeaderDelegate {
+  static const double height = 48;
+
   final TabController tabController;
   final ThemeData theme;
   final List<Widget> tabs;
 
-  _TabBarDelegate({required this.tabController, required this.theme, required this.tabs});
+  final ValueChanged<int> onTap;
+
+  _TabBarDelegate({
+    required this.tabController,
+    required this.theme,
+    required this.tabs,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
@@ -354,6 +381,10 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
       child: TabBar(
         controller: tabController,
         tabs: tabs,
+        // Equal parts of a narrow screen cut the long words.
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        onTap: onTap,
         labelStyle: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
         unselectedLabelStyle: theme.textTheme.labelMedium,
       ),
@@ -361,10 +392,10 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   }
 
   @override
-  double get maxExtent => 48;
+  double get maxExtent => height;
 
   @override
-  double get minExtent => 48;
+  double get minExtent => height;
 
   @override
   bool shouldRebuild(covariant _TabBarDelegate oldDelegate) =>
@@ -589,11 +620,16 @@ class _CommentsTab extends ConsumerStatefulWidget {
 
 class _CommentsTabState extends ConsumerState<_CommentsTab> {
   final _commentController = TextEditingController();
+  final _commentFocus = FocusNode();
   bool _isPosting = false;
+
+  /// The review as it was sent from here last, empty after it is deleted.
+  String? _change;
 
   @override
   void dispose() {
     _commentController.dispose();
+    _commentFocus.dispose();
     super.dispose();
   }
 
@@ -605,127 +641,193 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
     final isAuthenticated = authData?.isAuthenticated ?? false;
 
     return commentsAsync.when(
-      data: (comments) => _buildBody(theme, comments, isAuthenticated),
+      data: (comments) => _buildBody(theme, _withMine(comments, isAuthenticated), isAuthenticated),
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, _) => _buildBody(theme, null, isAuthenticated),
     );
   }
 
+  /// A mirror keeps copies of pages: an old one does not know the last change, and one
+  /// made for another reader has a review that is not for everybody.
+  List<BookComment> _withMine(List<BookComment> comments, bool isAuthenticated) {
+    if (!isAuthenticated) {
+      return [
+        for (final c in comments)
+          if (c.id != BookComment.hiddenId) c,
+      ];
+    }
+    final change = _change;
+    if (change == null) return comments;
+    return [
+      if (change.isNotEmpty)
+        BookComment(id: BookComment.hiddenId, author: '', text: change, isMine: true),
+      for (final c in comments)
+        if (!c.isMine) c,
+    ];
+  }
+
+  /// One list with the field on top: the tab may get only a strip of the screen.
   Widget _buildBody(ThemeData theme, List<BookComment>? comments, bool isAuthenticated) {
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        Expanded(
-          child: comments == null
-              ? ErrorStateWidget(
-                  message: 'Не удалось загрузить комментарии',
-                  onRetry: () => ref.invalidate(commentsForBookProvider(widget.bookId)),
-                )
-              : comments.isEmpty
-              ? Center(
-                  child: Text(
-                    'Нет комментариев',
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: comments.length,
-                  itemBuilder: (context, index) {
-                    final comment = comments[index];
-                    return Card(
-                      key: ValueKey(comment.id),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.person, size: 16, color: theme.colorScheme.primary),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    comment.author,
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                  ),
-                                ),
-                                if (comment.createdAt != null) ...[
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    _formatDate(comment.createdAt!),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(comment.text, style: theme.textTheme.bodyMedium),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _commentController,
-                    decoration: const InputDecoration(
-                      hintText: 'Комментарий',
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                    enabled: isAuthenticated,
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _postComment(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (!isAuthenticated)
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LoginScreen(),
-                      ),
-                    ),
-                    child: const Text('Войти'),
-                  )
-                else
-                  IconButton.filled(
-                    tooltip: 'Отправить комментарий',
-                    onPressed: _isPosting ? null : _postComment,
-                    icon: _isPosting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send, size: 18),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        _buildField(isAuthenticated, hasMine: isAuthenticated && _hasMine(comments)),
+        const SizedBox(height: 16),
+        if (comments == null)
+          ErrorStateWidget(
+            message: 'Не удалось загрузить комментарии',
+            onRetry: () => ref.invalidate(commentsForBookProvider(widget.bookId)),
+          )
+        else if (comments.isEmpty)
+          Text(
+            'Нет комментариев',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+          )
+        else
+          for (final comment in comments)
+            _buildComment(theme, comment, isMine: comment.isMine && isAuthenticated),
       ],
     );
+  }
+
+  bool _hasMine(List<BookComment>? comments) => comments?.any((c) => c.isMine) ?? false;
+
+  Widget _buildField(bool isAuthenticated, {required bool hasMine}) {
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _commentController,
+            focusNode: _commentFocus,
+            decoration: InputDecoration(
+              hintText: hasMine ? 'Новый текст отзыва' : 'Комментарий',
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            enabled: isAuthenticated,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_) => _postComment(),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (!isAuthenticated)
+          TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const LoginScreen(),
+              ),
+            ),
+            child: const Text('Войти'),
+          )
+        else
+          IconButton.filled(
+            tooltip: 'Отправить комментарий',
+            onPressed: _isPosting ? null : _postComment,
+            icon: _isPosting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.send, size: 18),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildComment(ThemeData theme, BookComment comment, {required bool isMine}) {
+    return Card(
+      key: ValueKey(comment.id),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.person, size: 16, color: theme.colorScheme.primary),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    isMine ? 'Ваш отзыв' : comment.author,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                if (comment.createdAt case final date?) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    _formatDate(date),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (isMine) ...[
+                  IconButton(
+                    tooltip: 'Изменить отзыв',
+                    onPressed: _isPosting
+                        ? null
+                        : () {
+                            _commentController.text = comment.text;
+                            _commentFocus.requestFocus();
+                          },
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Удалить отзыв',
+                    onPressed: _isPosting ? null : _deleteComment,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(comment.text, style: theme.textTheme.bodyMedium),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteComment() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить отзыв?'),
+        content: const Text('Он пропадёт и со страницы книги на сайте.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final session = ref.read(auth.authStateProvider).value?.session;
+    if (session == null) return;
+    setState(() => _isPosting = true);
+    final success = await ref
+        .read(bookCommentsServiceProvider)
+        .deleteComment(bookId: widget.bookId, cookies: session.cookies);
+    if (!mounted) return;
+    setState(() {
+      _isPosting = false;
+      if (success) _change = '';
+    });
+    unawaited(SmartDialog.showToast(success ? 'Отзыв удалён' : 'Не удалось удалить отзыв'));
+    if (success) ref.invalidate(commentsForBookProvider(widget.bookId));
   }
 
   Future<void> _postComment() async {
@@ -739,12 +841,15 @@ class _CommentsTabState extends ConsumerState<_CommentsTab> {
     try {
       final service = ref.read(bookCommentsServiceProvider);
       final cookies = authState!.session!.cookies;
+      final comments = ref.read(commentsForBookProvider(widget.bookId)).value;
       final success = await service.postComment(
         bookId: widget.bookId,
         body: text,
         cookies: cookies,
+        isChange: _change?.isNotEmpty ?? (_hasMine(comments) ? true : null),
       );
       if (success && mounted) {
+        _change = text;
         _commentController.clear();
         unawaited(SmartDialog.showToast('Комментарий отправлен'));
         ref.invalidate(commentsForBookProvider(widget.bookId));

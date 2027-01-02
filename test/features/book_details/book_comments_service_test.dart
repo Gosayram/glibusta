@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/http/http_client.dart';
@@ -25,7 +27,7 @@ void main() {
             Response(
               requestOptions: options,
               statusCode: 200,
-              data: page,
+              data: options.responseType == ResponseType.bytes ? utf8.encode(page) : page,
             ),
           );
         },
@@ -65,6 +67,48 @@ void main() {
   test('a review is not called sent when the site has forgotten the session', () async {
     page = '<form id="user-login"><input name="form_build_id" value="form-1"></form>';
     expect(await service.postComment(bookId: '1', body: 'Text', cookies: {'S': 'x'}), isFalse);
+    expect(requests.map((r) => r.method), ['GET']);
+  });
+
+  String pageWithReview(String note) =>
+      '<div id="main"><form id="reviewformmain"><div class="myreview">My text</div> '
+      '<i id="reviewi1">$note</i></form><form action="/polka/del/1"></form></div>';
+
+  test('the own review is shown, changed and deleted', () async {
+    page = pageWithReview('Отзыв виден всем');
+    final mine = (await service.getComments('1')).single;
+    expect((mine.text, mine.isMine), ('My text', true));
+
+    expect(await service.postComment(bookId: '1', body: 'New', cookies: {'S': 'x'}), isTrue);
+    expect(requests.last.uri.path, '/polka/update/1');
+    expect(requests.last.data, {'text': 'New'});
+
+    expect(await service.deleteComment(bookId: '1', cookies: {'S': 'x'}), isTrue);
+    expect((requests.last.method, requests.last.uri.path), ('POST', '/polka/del/1'));
+  });
+
+  test('a changed review that was hidden on the site stays hidden', () async {
+    page = pageWithReview('Отзыв виден только вам');
+    await service.postComment(bookId: '1', body: 'New', cookies: {'S': 'x'});
+    expect(requests.last.data, {'text': 'New', 'flag': 'on'});
+  });
+
+  test('an old copy of the page does not add a second review', () async {
+    await service.postComment(bookId: '1', body: 'New', cookies: {'S': 'x'}, isChange: true);
+    expect(requests.last.uri.path, '/polka/update/1');
+  });
+
+  test('the own review in the common list is not shown twice', () async {
+    page =
+        '${pageWithReview('Отзыв виден всем')}<span class="container_1"> '
+        '<b><a href="/polka/show/7">Reader</a></b> в 10:17 / 02-01-2027<br>My text<hr></span>';
+    final mine = (await service.getComments('1')).single;
+    expect((mine.author, mine.isMine), ('Reader', true));
+  });
+
+  test('nothing is deleted when the site has forgotten the session', () async {
+    page = '<form id="user-login"></form>';
+    expect(await service.deleteComment(bookId: '1', cookies: {'S': 'x'}), isFalse);
     expect(requests.map((r) => r.method), ['GET']);
   });
 }

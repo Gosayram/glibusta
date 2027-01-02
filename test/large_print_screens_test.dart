@@ -270,7 +270,7 @@ void main() {
                 const AsyncData([SearchGenreItem(id: 'g', name: _long)]),
               ),
               popularBooksProvider.overrideWithValue(
-                AsyncData([for (var i = 0; i < 3; i++) _found.toBook()]),
+                AsyncData((books: [for (var i = 0; i < 3; i++) _found.toBook()], areNew: false)),
               ),
               recentBooksProvider.overrideWithValue(
                 const AsyncData(RecentBooksResponse(books: [_found, _found])),

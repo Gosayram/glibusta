@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
+import 'package:html/dom.dart' show Document;
 import 'package:html/parser.dart' as html_parser;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/http/http_client.dart';
+import '../../../core/logging/app_logger.dart';
 
 part 'book_comments_service.g.dart';
 
@@ -13,16 +15,23 @@ BookCommentsService bookCommentsService(Ref ref) {
 }
 
 class BookComment {
+  /// The id of an own review that the site shows to nobody else.
+  static const hiddenId = 'hidden';
+
   final String id;
   final String author;
   final String text;
   final DateTime? createdAt;
+
+  /// Written from the account that is signed in now: it can be changed and deleted.
+  final bool isMine;
 
   const BookComment({
     required this.id,
     required this.author,
     required this.text,
     this.createdAt,
+    this.isMine = false,
   });
 }
 
@@ -37,11 +46,39 @@ class BookCommentsService {
     return _parseComments(await _client.getWithMirror('/b/$bookId'));
   }
 
+  /// The site keeps one review of a reader for a book: the next one takes its place.
+  /// A mirror may give an old copy of the page, so [isChange] tells what
+  /// the app knows; null leaves it to the page.
   Future<bool> postComment({
     required String bookId,
     required String body,
     required Map<String, String> cookies,
-  }) async {
+    bool? isChange,
+  }) => _send(bookId, cookies, (page) {
+    if (!(isChange ?? !_hasForm(page, '/polka/add/$bookId'))) {
+      return ('/polka/add/$bookId', {'text': body});
+    }
+    final note = page.querySelector('#reviewi$bookId')?.text.trim();
+    return (
+      '/polka/update/$bookId',
+      // A review hidden on the site stays hidden.
+      {'text': body, if (note != null && note != 'Отзыв виден всем') 'flag': 'on'},
+    );
+  });
+
+  Future<bool> deleteComment({required String bookId, required Map<String, String> cookies}) =>
+      _send(bookId, cookies, (_) => ('/polka/del/$bookId', const {}));
+
+  bool _hasForm(Document page, String address) =>
+      page.querySelector('form[action="$address"]') != null;
+
+  /// Asks for the page of the book first: without its form the site no longer knows the
+  /// reader and would drop the request.
+  Future<bool> _send(
+    String bookId,
+    Map<String, String> cookies,
+    (String, Map<String, String>) Function(Document page) request,
+  ) async {
     try {
       final cookieHeader = cookies.entries.map((e) => '${e.key}=${e.value}').join('; ');
       // The form belongs to the session, so it comes from the site that gets the answer.
@@ -49,14 +86,15 @@ class BookCommentsService {
         '/b/$bookId',
         options: Options(responseType: ResponseType.plain, headers: {'Cookie': cookieHeader}),
       );
-      // Without the form the site no longer knows the reader and would drop the review.
-      final address = '/polka/add/$bookId';
-      final form = html_parser.parse(page.data ?? '').querySelector('form[action="$address"]');
-      if (form == null) return false;
+      final document = html_parser.parse(page.data ?? '');
+      if (!_hasForm(document, '/polka/add/$bookId') && !_hasForm(document, '/polka/del/$bookId')) {
+        return false;
+      }
+      final (address, data) = request(document);
 
       await _client.dio.post<String>(
         address,
-        data: {'text': body},
+        data: data,
         options: Options(
           contentType: 'application/x-www-form-urlencoded',
           headers: {'Cookie': cookieHeader},
@@ -65,7 +103,8 @@ class BookCommentsService {
         ),
       );
       return true;
-    } on Object catch (_) {
+    } on Object catch (e) {
+      AppLogger().warning('Review was not sent: $e', name: 'Comments');
       return false;
     }
   }
@@ -73,6 +112,8 @@ class BookCommentsService {
   List<BookComment> _parseComments(String html) {
     final doc = html_parser.parse(html);
     final comments = <BookComment>[];
+
+    final mine = doc.querySelector('.myreview')?.text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
     // Flibusta book reviews are in <span class="container_{bookId}">
     // Format: <b><a href="/polka/show/ID">username</a></b> в HH:MM (+tz) / DD-MM-YYYY, Оценка: rating<br>review text<div></div><hr>
@@ -114,7 +155,14 @@ class BookCommentsService {
           author: author,
           text: cleanBody,
           createdAt: createdAt,
+          isMine: cleanBody == mine,
         ),
+      );
+    }
+    if (mine != null && mine.isNotEmpty && !comments.any((c) => c.isMine)) {
+      comments.insert(
+        0,
+        BookComment(id: BookComment.hiddenId, author: '', text: mine, isMine: true),
       );
     }
     return comments;
