@@ -882,49 +882,13 @@ Widget _readerHighlightedText(
   double firstLineIndent = 0,
 }) {
   final locale = ctx.hyphenationLocale ?? _hyphenationLocale(ctx.settings.hyphenation, null);
-  final query = ctx.highlightQuery?.trim();
-  if (query == null || query.isEmpty) {
-    if (richSpans != null && richSpans.isNotEmpty) {
-      final spans = _readerRichTextSpans(
-        richSpans,
-        style,
-        ctx.colors,
-        onLinkTap: ctx.onLinkTap,
-        applyBookColors: _applyBookColors(ctx.settings, ctx.brightness),
-      );
-      if (firstLineIndent > 0) {
-        spans.insert(0, WidgetSpan(child: SizedBox(width: firstLineIndent)));
-      }
-      return Text.rich(
-        TextSpan(children: spans),
-        textAlign: textAlign,
-        locale: locale,
-      );
-    }
-    if (ctx.settings.bionicReading) {
-      final spans = _bionicReadingSpans(text, style);
-      if (firstLineIndent > 0) {
-        spans.insert(0, WidgetSpan(child: SizedBox(width: firstLineIndent)));
-      }
-      return Text.rich(
-        TextSpan(children: spans),
-        textAlign: textAlign,
-        locale: locale,
-      );
-    }
-    if (firstLineIndent > 0) {
-      return Text.rich(
-        TextSpan(
-          children: [
-            WidgetSpan(child: SizedBox(width: firstLineIndent)),
-            TextSpan(text: text, semanticsLabel: spokenText(text)),
-          ],
-        ),
-        style: style,
-        textAlign: textAlign,
-        locale: locale,
-      );
-    }
+  final query = ctx.highlightQuery?.trim() ?? '';
+  final found = query.isEmpty ? null : _foundPattern(query);
+  final isRich = richSpans != null && richSpans.isNotEmpty;
+  if (!isRich &&
+      !ctx.settings.bionicReading &&
+      firstLineIndent == 0 &&
+      (found == null || !found.hasMatch(text))) {
     return Text(
       text,
       semanticsLabel: spokenText(text),
@@ -933,9 +897,24 @@ Widget _readerHighlightedText(
       locale: locale,
     );
   }
+  final spans = [
+    if (firstLineIndent > 0) WidgetSpan(child: SizedBox(width: firstLineIndent)),
+    if (isRich)
+      ..._readerRichTextSpans(
+        richSpans,
+        style,
+        ctx.colors,
+        onLinkTap: ctx.onLinkTap,
+        applyBookColors: _applyBookColors(ctx.settings, ctx.brightness),
+      )
+    else if (ctx.settings.bionicReading)
+      ..._bionicReadingSpans(text, style)
+    else
+      TextSpan(text: text, style: style, semanticsLabel: spokenText(text)),
+  ];
   return Text.rich(
     TextSpan(
-      children: _readerHighlightedSpans(text, style, query, highlightColor: ctx.colors.highlight),
+      children: found == null ? spans : _markFound(spans, found, ctx.colors.highlight),
     ),
     textAlign: textAlign,
     locale: locale,
@@ -1166,14 +1145,9 @@ bool _applyBookColors(ReaderSettings settings, Brightness brightness) {
   return !settings.theme.isDark && !settings.theme.isHighContrast;
 }
 
-List<InlineSpan> _readerHighlightedSpans(
-  String text,
-  TextStyle style,
-  String query, {
-  Color highlightColor = const Color(0x66FFEB3B),
-}) {
-  // The page text has invisible marks inside words, the query has none.
-  final pattern = query
+/// The page text has invisible marks inside words, the query has none.
+RegExp _foundPattern(String query) => RegExp(
+  query
       .split(RegExp(r'\s+'))
       .map(
         (word) => word
@@ -1181,28 +1155,46 @@ List<InlineSpan> _readerHighlightedSpans(
             .map((letter) => letter == '-' ? '[-\u2011]' : RegExp.escape(letter))
             .join('[\u00AD\u2060]*'),
       )
-      .join(r'\s+');
-  final regex = RegExp(pattern, caseSensitive: false);
-  final matches = regex.allMatches(text).toList();
-  if (matches.isEmpty) return [TextSpan(text: text, style: style)];
-  final spans = <InlineSpan>[];
-  var start = 0;
-  for (final match in matches) {
-    if (match.start > start) {
-      spans.add(TextSpan(text: text.substring(start, match.start), style: style));
+      .join(r'\s+'),
+  caseSensitive: false,
+);
+
+/// [spans] with a background under the matches; their own look and links stay.
+List<InlineSpan> _markFound(List<InlineSpan> spans, RegExp pattern, Color color) {
+  final text = TextSpan(children: spans).toPlainText(includeSemanticsLabels: false);
+  final matches = pattern.allMatches(text).where((m) => m.end > m.start).toList();
+  if (matches.isEmpty) return spans;
+  var position = 0;
+  InlineSpan mark(InlineSpan span) {
+    if (span is! TextSpan) {
+      position++; // A widget is one letter of the plain text.
+      return span;
     }
-    spans.add(
-      TextSpan(
-        text: match.group(0),
-        style: style.copyWith(backgroundColor: highlightColor),
-      ),
+    final own = span.text ?? '';
+    final start = position;
+    position += own.length;
+    TextSpan piece(int from, int to, {bool isFound = false}) => TextSpan(
+      text: own.substring(from, to),
+      style: isFound ? TextStyle(backgroundColor: color) : null,
+      recognizer: span.recognizer,
+      mouseCursor: span.mouseCursor,
+      semanticsLabel: spokenText(own.substring(from, to)),
     );
-    start = match.end;
+    final pieces = <InlineSpan>[];
+    var done = 0;
+    for (final match in matches) {
+      final from = math.max(match.start - start, done);
+      final to = math.min(match.end - start, own.length);
+      if (from >= to) continue;
+      if (from > done) pieces.add(piece(done, from));
+      pieces.add(piece(from, to, isFound: true));
+      done = to;
+    }
+    if (done < own.length) pieces.add(piece(done, own.length));
+    return TextSpan(style: span.style, children: [...pieces, ...?span.children?.map(mark)]);
   }
-  if (start < text.length) {
-    spans.add(TextSpan(text: text.substring(start), style: style));
-  }
-  return spans;
+
+  return [for (final span in spans) mark(span)];
 }
 
 Widget _readerImageWidget(
@@ -2218,6 +2210,8 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   (int, int) _top = (0, 0);
   double _topOffset = 0;
   double _topHeight = 0;
+  // The place inside the anchor to scroll to, until its chapter is loaded and laid out.
+  ({double part, bool isFoundText})? _wanted;
   (int, int) _reported = (0, 0);
   double _reportedPart = 0;
   Timer? _partTimer;
@@ -2260,20 +2254,56 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
       paragraph > 0 || part > 0 ? (chapter, paragraph) : (chapter == 0 ? -1 : chapter, -1),
       0,
     );
-    if (part > 0) _showPartOfAnchor(part);
+    _wanted = null;
+    final isFoundText = widget.highlightQuery != null;
+    if (part > 0 || isFoundText) _showPartOfAnchor(part, isFoundText: isFoundText);
   }
 
-  /// The height of the row is known only after its layout.
-  void _showPartOfAnchor(double part) {
+  /// The height of the row is known only after its layout. Found text stands lower
+  /// than the top edge: the search bar covers the first lines.
+  void _showPartOfAnchor(double part, {bool isFoundText = false}) {
+    _wanted = (part: part, isFoundText: isFoundText);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !widget.scrollController.hasClients) return;
-      for (final (:row, :top, :height) in _laidOutRows()) {
+      if (_wanted != (part: part, isFoundText: isFoundText)) return;
+      if (_anchor.$1 >= 0 && _rowChapters[_anchor.$1] == null) return;
+      _wanted = null;
+      for (final (:row, :top, :box) in _laidOutRows()) {
         if (top == 0 && (row.chapter, row.block) == _anchor) {
-          widget.scrollController.jumpTo(part * height);
+          final position = widget.scrollController.position;
+          final offset = isFoundText
+              ? (_foundTextTop(box) ?? part * box.size.height) - position.viewportDimension * 0.3
+              : part * box.size.height;
+          position.jumpTo(offset.clamp(position.minScrollExtent, position.maxScrollExtent));
           return;
         }
       }
     });
+  }
+
+  /// Where the first match of the search is in the row [box].
+  double? _foundTextTop(RenderBox box) {
+    final query = widget.highlightQuery?.trim() ?? '';
+    if (query.isEmpty) return null;
+    final pattern = _foundPattern(query);
+    double? top;
+    void visit(RenderObject child) {
+      if (top != null) return;
+      if (child is RenderParagraph) {
+        final match = pattern.firstMatch(
+          child.text.toPlainText(includeSemanticsLabels: false),
+        );
+        if (match != null) {
+          final place = child.getOffsetForCaret(TextPosition(offset: match.start), Rect.zero);
+          top = child.localToGlobal(place, ancestor: box).dy;
+          return;
+        }
+      }
+      child.visitChildren(visit);
+    }
+
+    visit(box);
+    return top;
   }
 
   void _anchorTo((int, int) row, double offset) {
@@ -2347,6 +2377,9 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
       _anchorRow = _rowAt(_anchor);
     } else {
       _anchorTo(_top, _topOffset);
+      if (_wanted case final wanted?) {
+        _showPartOfAnchor(wanted.part, isFoundText: wanted.isFoundText);
+      }
     }
   }
 
@@ -2360,6 +2393,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
     if (movedDown && notification.metrics.extentAfter < 1) _hasReachedEnd = true;
     if (notification is ScrollEndNotification) _hasScrollEnded = true;
     if (notification is UserScrollNotification) {
+      if (notification.direction != ScrollDirection.idle) _wanted = null;
       _snaps = widget.settings.scrollSnap && notification.direction == ScrollDirection.idle;
     }
     if (_isScrollHandled) return false;
@@ -2416,7 +2450,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
       place == _top && _topHeight > 0 ? (_topOffset / _topHeight).clamp(0.0, 1.0) : 0.0;
 
   /// The rows on screen with their places: the list above the anchor counts upwards.
-  Iterable<({_ScrollRow row, double top, double height})> _laidOutRows() sync* {
+  Iterable<({_ScrollRow row, double top, RenderBox box})> _laidOutRows() sync* {
     for (final (key, isAbove) in [(_aboveKey, true), (_belowKey, false)]) {
       final padding = key.currentContext?.findRenderObject() as RenderSliverPadding?;
       final list = padding?.child as RenderSliverMultiBoxAdaptor?;
@@ -2428,7 +2462,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
         yield (
           row: _rows[isAbove ? _anchorRow - 1 - index : _anchorRow + index],
           top: isAbove ? -start - height : start,
-          height: height,
+          box: box,
         );
       }
     }
@@ -2436,7 +2470,8 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
 
   void _updateTop() {
     final pixels = widget.scrollController.position.pixels;
-    for (final (:row, :top, :height) in _laidOutRows()) {
+    for (final (:row, :top, :box) in _laidOutRows()) {
+      final height = box.size.height;
       if (pixels < top || pixels >= top + height) continue;
       // The place in a chapter that is still loading must not get lost.
       if (row.chapter == _anchor.$1 && _rowChapters[row.chapter] == null && row.chapter >= 0) {
@@ -2453,7 +2488,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
   void _snapToChapter() {
     final position = widget.scrollController.position;
     double? nearest;
-    for (final (:row, :top, height: _) in _laidOutRows()) {
+    for (final (:row, :top, box: _) in _laidOutRows()) {
       final index = _rows.indexOf(row);
       if (index > 0 && _rows[index - 1].chapter == row.chapter) continue;
       final distance = (top - position.pixels).abs();

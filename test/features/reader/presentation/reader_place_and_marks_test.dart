@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/features/reader/data/parsers/normalized_book.dart';
@@ -72,6 +73,97 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(second.offset, closeTo(first.initialScrollOffset + 5000, 30));
+  });
+
+  testWidgets('the place inside a paragraph waits for its chapter', (tester) async {
+    final first = _chapter([const ReaderBlock(text: 'First', index: 0)]);
+    final second = _chapter([
+      const ReaderBlock(text: 'Start', index: 0),
+      ReaderBlock(text: 'word ' * 3000, index: 1),
+    ]);
+    final controller = ScrollController();
+    Widget body(Map<int, ReaderChapter> chapters, {int chapter = 0, double part = 0}) => _app(
+      ReaderContentBody(
+        metadata: const NormalizedBookMetadata(
+          id: 'two',
+          title: 'Two',
+          authors: [],
+          chapterCount: 2,
+          chapterTitles: ['', ''],
+        ),
+        loadedChapters: chapters,
+        settings: const ReaderSettings(mode: ReaderMode.continuous),
+        scrollController: controller,
+        initialPage: chapter,
+        initialParagraph: chapter,
+        initialPart: part,
+        onTap: (_) {},
+      ),
+    );
+
+    await tester.pumpWidget(body({0: first}));
+    await tester.pump();
+    await tester.pumpWidget(body({0: first}, chapter: 1, part: 0.5));
+    await tester.pump();
+    await tester.pumpWidget(body({0: first, 1: second}, chapter: 1, part: 0.5));
+    await tester.pump();
+    await tester.pump();
+    final height = tester
+        .getSize(find.textContaining('word word', findRichText: true).first)
+        .height;
+    expect(controller.offset, closeTo(height / 2, 50));
+  });
+
+  testWidgets('a found word is on the screen and the paragraph keeps its look', (tester) async {
+    // Short lines first: the share of the letters says nothing about the height.
+    final before = '${'a\n' * 60}${'word ' * 400}';
+    final after = ' word' * 1000;
+    final chapter = _chapter([
+      ReaderBlock(
+        text: '$before needle$after',
+        index: 0,
+        richSpans: [
+          RichSpan(text: before),
+          const RichSpan(text: ' nee', italic: true),
+          RichSpan(text: 'dle$after'),
+        ],
+      ),
+    ]);
+    final controller = ScrollController();
+    await tester.pumpWidget(
+      _app(
+        ReaderContentBody(
+          metadata: _meta(),
+          loadedChapters: {0: chapter},
+          settings: const ReaderSettings(mode: ReaderMode.continuous),
+          scrollController: controller,
+          initialPart: before.length / (before.length + after.length + 7),
+          highlightQuery: 'Needle',
+          onTap: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.textContaining('needle', findRichText: true).last,
+    );
+    final text = paragraph.text.toPlainText(includeSemanticsLabels: false);
+    final place = paragraph.localToGlobal(
+      paragraph.getOffsetForCaret(TextPosition(offset: text.indexOf('needle')), Rect.zero),
+    );
+    expect(place.dy, inInclusiveRange(100, 500));
+    final marked = <String, FontStyle?>{};
+    void visit(InlineSpan span, TextStyle look) {
+      if (span is! TextSpan) return;
+      final own = look.merge(span.style);
+      if (own.backgroundColor != null && span.text != null) marked[span.text!] = own.fontStyle;
+      span.children?.forEach((child) => visit(child, own));
+    }
+
+    visit(paragraph.text, const TextStyle());
+    expect(marked.keys, ['nee', 'dle']);
+    expect(marked['nee'], FontStyle.italic);
   });
 
   testWidgets('marks in lists and tables are shown', (tester) async {
