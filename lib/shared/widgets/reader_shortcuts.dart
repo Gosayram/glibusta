@@ -49,6 +49,7 @@ class _ReaderShortcutsState extends State<ReaderShortcuts> {
       const SingleActivator(LogicalKeyboardKey.pageDown): const NextPageIntent(),
       const SingleActivator(LogicalKeyboardKey.pageUp): const PreviousPageIntent(),
       const SingleActivator(LogicalKeyboardKey.space): const NextPageIntent(),
+      const SingleActivator(LogicalKeyboardKey.space, shift: true): const PreviousPageIntent(),
       const SingleActivator(LogicalKeyboardKey.add): const IncreaseFontSizeIntent(),
       const SingleActivator(LogicalKeyboardKey.equal): const IncreaseFontSizeIntent(),
       const SingleActivator(LogicalKeyboardKey.equal, shift: true): const IncreaseFontSizeIntent(),

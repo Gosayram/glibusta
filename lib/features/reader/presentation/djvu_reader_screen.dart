@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/logging/app_logger.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
+import '../../../shared/widgets/reader_shortcuts.dart';
 import '../../../src/rust/api/api/api.dart' as rust_api;
 import 'djvu_zoom.dart';
 import 'go_to_page_dialog.dart';
@@ -42,6 +43,8 @@ class DjvuReaderScreen extends StatefulWidget {
 }
 
 class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
+  static const _pageWidth = 1080;
+
   int _totalPages = 0;
   late int _currentPage = widget.initialPage;
   Uint8List? _currentImage;
@@ -52,6 +55,10 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
   final TransformationController _zoomController = TransformationController();
   double _reportedZoom = DjvuZoom.min;
   bool _pinched = false;
+  final _viewerKey = GlobalKey();
+
+  /// The page whose picture is already loaded in detail, for reading it enlarged.
+  int? _sharpPage;
 
   @override
   void dispose() {
@@ -124,12 +131,13 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
   Future<void> _renderPage(int pageNum, [int? documentRequest]) async {
     final expectedDocumentRequest = documentRequest ?? _documentRequest;
     final pageRequest = ++_pageRequest;
+    _sharpPage = null;
     setState(() => _loading = true);
     try {
       final png = await widget.thumbnailLoader(
         path: widget.filePath,
         pageIndex: pageNum - 1,
-        maxWidth: 1080,
+        maxWidth: _pageWidth,
       );
       if (!mounted || expectedDocumentRequest != _documentRequest || pageRequest != _pageRequest) {
         return;
@@ -140,6 +148,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
         _error = null;
       });
       widget.onPageShown?.call(pageNum, _totalPages);
+      if (_zoom > DjvuZoom.min) unawaited(_sharpen());
     } on Object catch (e) {
       AppLogger().warning('DjVu: $e', name: 'Reader', error: e);
       if (!mounted || expectedDocumentRequest != _documentRequest || pageRequest != _pageRequest) {
@@ -149,6 +158,25 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
         _error = 'Не удалось открыть книгу: файл повреждён или это не DjVu';
         _loading = false;
       });
+    }
+  }
+
+  /// Replaces the picture of an enlarged page with a detailed one.
+  Future<void> _sharpen() async {
+    final page = _currentPage;
+    if (_sharpPage == page || _loading || _error != null) return;
+    _sharpPage = page;
+    final pageRequest = _pageRequest;
+    try {
+      final png = await widget.thumbnailLoader(
+        path: widget.filePath,
+        pageIndex: page - 1,
+        maxWidth: _pageWidth * 2,
+      );
+      if (mounted && pageRequest == _pageRequest) setState(() => _currentImage = png);
+    } on Object catch (e) {
+      // The picture that is on the screen stays.
+      AppLogger().warning('DjVu: $e', name: 'Reader', error: e);
     }
   }
 
@@ -186,12 +214,24 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
     if ((zoom - _reportedZoom).abs() < 0.001) return;
     _reportedZoom = zoom;
     if (mounted) setState(() {});
+    if (zoom > DjvuZoom.min) unawaited(_sharpen());
   }
 
   void _setZoom(double zoom) {
     final boundedZoom = zoom.clamp(DjvuZoom.min, DjvuZoom.max);
-    _zoomController.value = Matrix4.identity()
-      ..scaleByDouble(boundedZoom, boundedZoom, boundedZoom, 1);
+    final size = _viewerKey.currentContext?.size;
+    if (size == null || boundedZoom == DjvuZoom.min) {
+      _zoomController.value = Matrix4.diagonal3Values(boundedZoom, boundedZoom, 1);
+      return;
+    }
+    // The middle of what is on the screen stays in the middle.
+    final middle = size.center(Offset.zero);
+    final shift = middle - _zoomController.toScene(middle) * boundedZoom;
+    _zoomController.value = Matrix4.translationValues(
+      shift.dx.clamp(size.width * (1 - boundedZoom), 0),
+      shift.dy.clamp(size.height * (1 - boundedZoom), 0),
+      0,
+    )..scaleByDouble(boundedZoom, boundedZoom, 1, 1);
   }
 
   void _resetZoom() => _setZoom(DjvuZoom.reset());
@@ -221,12 +261,16 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
           ),
         ],
       ),
-      body: _buildBody(context, colorScheme),
+      body: ReaderShortcuts(
+        onNextPage: () => _goToPage(_currentPage + 1),
+        onPreviousPage: () => _goToPage(_currentPage - 1),
+        onIncreaseFontSize: () => _setZoom(DjvuZoom.zoomIn(_zoom)),
+        onDecreaseFontSize: () => _setZoom(DjvuZoom.zoomOut(_zoom)),
+        onScrollToTop: () => _goToPage(1),
+        onClosePanel: () => Navigator.maybePop(context),
+        child: _buildBody(context, colorScheme),
+      ),
     );
-  }
-
-  int _cacheDim(BuildContext context, double displaySize) {
-    return (displaySize * MediaQuery.devicePixelRatioOf(context)).round();
   }
 
   Widget _buildBody(BuildContext context, ColorScheme colorScheme) {
@@ -259,6 +303,7 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
                 ? 'Страница $_currentPage из $_totalPages. Масштаб ${(100 * _zoom).round()}%.'
                 : 'Страница DjVu.',
             child: InteractiveViewer(
+              key: _viewerKey,
               transformationController: _zoomController,
               minScale: DjvuZoom.min,
               maxScale: DjvuZoom.max,
@@ -273,7 +318,8 @@ class _DjvuReaderScreenState extends State<DjvuReaderScreen> {
                   ? Image.memory(
                       _currentImage!,
                       fit: BoxFit.contain,
-                      cacheWidth: _cacheDim(context, MediaQuery.sizeOf(context).width),
+                      width: double.infinity,
+                      gaplessPlayback: true,
                       errorBuilder: (_, _, _) => const Center(
                         child: Text('Ошибка рендеринга страницы'),
                       ),

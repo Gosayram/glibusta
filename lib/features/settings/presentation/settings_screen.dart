@@ -240,6 +240,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
+        scrollable: true,
         title: const Text('Горячие клавиши'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -248,9 +249,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _ShortcutRow(shortcut: '$modifier + K', action: 'Все команды'),
             _ShortcutRow(shortcut: '$modifier + F', action: 'Поиск'),
             _ShortcutRow(shortcut: '$modifier + L', action: 'Из книги в библиотеку'),
+            _ShortcutRow(shortcut: '$modifier + B', action: 'Оглавление и закладки'),
             _ShortcutRow(shortcut: '$modifier + ,', action: 'Оформление книги'),
-            const _ShortcutRow(shortcut: '→', action: 'Следующая страница'),
-            const _ShortcutRow(shortcut: '←', action: 'Предыдущая страница'),
+            const _ShortcutRow(shortcut: '→ или Пробел', action: 'Следующая страница'),
+            const _ShortcutRow(shortcut: '← или Shift + Пробел', action: 'Предыдущая страница'),
+            const _ShortcutRow(shortcut: 'Home', action: 'В начало книги'),
+            const _ShortcutRow(shortcut: 'Esc', action: 'Назад'),
             const _ShortcutRow(shortcut: '+', action: 'Увеличить шрифт'),
             const _ShortcutRow(shortcut: '-', action: 'Уменьшить шрифт'),
           ],

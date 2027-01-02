@@ -23,6 +23,8 @@ const MAX_DJVU_COMPONENTS: usize = 4096;
 const MAX_DJVU_CHUNKS: usize = 16 * MAX_DJVU_COMPONENTS;
 const MAX_DJVU_PAGE_DIMENSION: u32 = 32_768;
 const MAX_DJVU_PAGE_PIXELS: u64 = 100_000_000;
+/// Enough for the small print of an enlarged page.
+const MAX_RENDER_WIDTH: u32 = 2160;
 
 fn read_u32(bytes: &[u8]) -> Result<usize> {
     let array: [u8; 4] = bytes
@@ -247,7 +249,9 @@ pub fn render_page_to_png(
     let page = doc
         .page(page_index)
         .with_context(|| format!("Page {} not found", page_index))?;
-    let opts = RenderOptions::fit_to_width(page, max_width.min(1080));
+    // Wider than the page itself there is nothing to show, only memory to fill.
+    let width = max_width.min(MAX_RENDER_WIDTH).min(page.width() as u32);
+    let opts = RenderOptions::fit_to_width(page, width);
     let pixmap = render_pixmap(page, &opts).context("Failed to render DjVu page")?;
     encode_png(&pixmap.data, pixmap.width, pixmap.height)
 }
@@ -476,6 +480,10 @@ mod tests {
         let page = form(b"DJVU", &[chunk(b"INFO", &info(4, 4)), odd.clone()]);
         assert_eq!(DjvuEngine::page_count(&page).unwrap(), 1);
         DjvuEngine::render_page_to_png(&page, 0, 1080).expect("the page must render");
+
+        // The picture is never wider than the page.
+        let png = DjvuEngine::render_page_to_png(&page, 0, 1080).unwrap();
+        assert_eq!(&png[16..20], 4u32.to_be_bytes());
 
         // In the middle there is no room for it: the next chunk header is shifted.
         let shifted = form(b"DJVU", &[odd, chunk(b"INFO", &info(4, 4))]);

@@ -184,6 +184,72 @@ void main() {
     expect(find.text('1 / 3'), findsOneWidget);
   });
 
+  testWidgets('an enlarged DjVu page keeps its middle and is loaded in detail', (tester) async {
+    final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    final loaded = <(int, int)>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DjvuReaderScreen(
+          filePath: file.path,
+          pageCountLoader: (_) async => 3,
+          thumbnailLoader: ({required path, required pageIndex, required maxWidth}) async {
+            loaded.add((pageIndex, maxWidth));
+            return _transparentPng;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final viewer = find.byType(InteractiveViewer);
+    final middle = tester.getSize(viewer).center(Offset.zero);
+    Offset shown() =>
+        tester.widget<InteractiveViewer>(viewer).transformationController!.toScene(middle);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byIcon(Icons.zoom_in));
+      await tester.pumpAndSettle();
+      expect((shown() - middle).distance, lessThan(0.01));
+    }
+    expect(loaded, [(0, 1080), (0, 2160)]);
+  });
+
+  testWidgets('keys turn and enlarge DjVu pages', (tester) async {
+    final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
+    addTearDown(file.deleteSync);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DjvuReaderScreen(
+          filePath: file.path,
+          pageCountLoader: (_) async => 3,
+          thumbnailLoader: ({required path, required pageIndex, required maxWidth}) async =>
+              _transparentPng,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    await press(LogicalKeyboardKey.arrowRight);
+    await press(LogicalKeyboardKey.space);
+    expect(find.text('3 / 3'), findsOneWidget);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await press(LogicalKeyboardKey.space);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(find.text('2 / 3'), findsOneWidget);
+    await press(LogicalKeyboardKey.equal);
+    expect(
+      tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis(),
+      1.5,
+    );
+  });
+
   testWidgets('the page number of a DjVu book opens any page', (tester) async {
     final file = File(missingDocumentPath('djvu'))..writeAsBytesSync([0]);
     addTearDown(file.deleteSync);
