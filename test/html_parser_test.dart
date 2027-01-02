@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -53,6 +54,29 @@ void main() {
       expect(read('<p>Один.<br />\n Два.</p>\n<p>Три.</p>').description, 'Один.\nДва.\nТри.');
       expect(read(' отсутствует<br><hr/>Оценка:<form></form>').description, isNull);
       expect(read('<p>отсутствует</p>').description, isNull);
+    });
+
+    test('the cover comes from the mirror that gave the page', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://main.test'))
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) => options.uri.host == 'mirror.test'
+                ? handler.resolve(
+                    Response(
+                      requestOptions: options,
+                      statusCode: 200,
+                      data: utf8.encode(
+                        '<div id="main"><h1>Dracula (fb2)</h1> <a href="/a/2">Bram Stoker</a> '
+                        '<img src="/i/1/cover.jpg"></div>',
+                      ),
+                    ),
+                  )
+                : handler.reject(DioException(requestOptions: options)),
+          ),
+        );
+      final client = HttpClient(dio, mirrors: const ['https://main.test', 'https://mirror.test']);
+      final details = await FlibustaHtmlSource(client).getBookDetails('7001');
+      expect(details.book.coverUrl, 'https://mirror.test/i/1/cover.jpg');
     });
 
     test('a book that the site keeps in one format can be downloaded', () {

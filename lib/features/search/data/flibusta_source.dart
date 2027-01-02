@@ -747,7 +747,7 @@ class FlibustaHtmlSource extends BookSource {
       genreIds: genreIds,
       description: description.isNotEmpty ? description : null,
       coverUrl: coverUrl != null && coverUrl.isNotEmpty
-          ? (coverUrl.startsWith('http') ? coverUrl : '$base$coverUrl')
+          ? (coverUrl.startsWith('http') ? coverUrl : '${client.sites.first}$coverUrl')
           : null,
       publishDate: null,
       availableFormats: formats,

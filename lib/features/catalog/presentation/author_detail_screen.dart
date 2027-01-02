@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/config/app_settings.dart';
+import '../../../core/http/http_client.dart';
 import '../../../core/platform/app_platform.dart';
 import '../../../l10n/generated/app_localizations.dart';
 import '../../../shared/widgets/adaptive_app_bar.dart';
@@ -178,7 +178,11 @@ class _AuthorHeader extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final hasBio = biography.isNotEmpty;
-    final baseUrl = ref.watch(appSettingsControllerProvider).baseUrl;
+    final noPortrait = CircleAvatar(
+      radius: 40,
+      backgroundColor: theme.colorScheme.surfaceContainerHighest,
+      child: Icon(Icons.person, size: 40, color: theme.colorScheme.onSurfaceVariant),
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -194,29 +198,18 @@ class _AuthorHeader extends ConsumerWidget {
                     width: 80,
                     height: 80,
                     child: CachedNetworkImage(
-                      imageUrl: avatarUrl!.startsWith('http')
-                          ? avatarUrl!
-                          : Uri.parse(baseUrl).resolve(avatarUrl!).toString(),
+                      // The site that gave the page: the main one may be silent.
+                      imageUrl: Uri.parse(
+                        ref.watch(httpClientProvider).sites.first,
+                      ).resolve(avatarUrl!).toString(),
                       fit: BoxFit.cover,
-                      errorWidget: (context, error, stackTrace) => Container(
-                        width: 80,
-                        height: 80,
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.person,
-                          size: 40,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                      placeholder: (_, _) => noPortrait,
+                      errorWidget: (_, _, _) => noPortrait,
                     ),
                   ),
                 )
               else
-                CircleAvatar(
-                  radius: 40,
-                  backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                  child: Icon(Icons.person, size: 40, color: theme.colorScheme.onSurfaceVariant),
-                ),
+                noPortrait,
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -316,7 +309,7 @@ class _SeriesHeader extends StatelessWidget {
                 return Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+                    color: theme.colorScheme.secondaryContainer,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
@@ -382,12 +375,15 @@ class _AuthorBookTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
+        color: color.withValues(alpha: 0.25),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         rating.toStringAsFixed(1),
-        style: theme.textTheme.labelSmall?.copyWith(color: color, fontWeight: FontWeight.w600),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
