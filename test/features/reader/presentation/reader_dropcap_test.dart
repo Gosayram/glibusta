@@ -109,6 +109,12 @@ void main() {
       expect(marks([const ReaderBlock(index: 0, text: 'Глава 1'), plain]), [false, true]);
       expect(marks([const ReaderBlock(index: 0, text: '«$long»'), plain]), [true, false]);
       expect(marks([const ReaderBlock(index: 0, text: '— $long'), plain]), [false, false]);
+      const caption = ReaderBlock(
+        index: 0,
+        text: long,
+        richSpans: [RichSpan(text: long, italic: true)],
+      );
+      expect(marks([heading, caption, plain]), [false, false, true]);
       expect(marks([const ReaderBlock(index: 0, text: 'Перевод А. Петрова.'), plain]), [
         false,
         false,

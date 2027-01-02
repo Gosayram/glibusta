@@ -244,7 +244,7 @@ class ReaderChapter {
   });
 
   /// The text under the title of a chapter starts with a big letter. A dialogue, a
-  /// centred line or a short note (a translator, a year) does not.
+  /// centred line, a caption or a short note (a translator, a year) does not.
   ReaderChapter withInitials() {
     const minLength = 60;
     const centred = {TextAlign.center, TextAlign.right, TextAlign.end};
@@ -266,6 +266,9 @@ class ReaderChapter {
       if (block.type == BlockType.paragraph) {
         // The name of a chapter that the book does not mark as a heading.
         if (text.length < minLength && !_sentenceEnd.hasMatch(text)) continue;
+        // A caption of a picture or a summary of the chapter is all in italics.
+        final spans = block.richSpans ?? const [];
+        if (spans.isNotEmpty && spans.every((s) => s.italic || s.text.trim().isEmpty)) continue;
         if (text.length >= minLength &&
             !centred.contains(block.textAlign) &&
             initialPattern.hasMatch(block.text)) {
