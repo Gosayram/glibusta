@@ -16,7 +16,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/config/app_settings.dart';
-import '../../../core/connectivity/offline_mode.dart' show currentNetworkProvider;
+import '../../../core/connectivity/offline_mode.dart' show NetworkKind, currentNetworkProvider;
 import '../../../core/database/app_database.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/adaptive_context.dart';
@@ -191,8 +191,8 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
                 ),
                 _withConnection(
                   (c) => ListTile(
-                    title: const Text('Тип'),
-                    trailing: Text(c?.type ?? 'Проверка…'),
+                    title: const Text('Сеть'),
+                    subtitle: Text(c?.type ?? 'Проверка…'),
                   ),
                 ),
               ]),
@@ -369,8 +369,25 @@ class _DiagnosticsScreenState extends ConsumerState<DiagnosticsScreen> {
   Future<_Connection> _checkConnection() async {
     try {
       final network = await ref.read(currentNetworkProvider.future);
-      final ok = await _probeServer(ref.read(appSettingsControllerProvider).baseUrl);
-      return (ok: ok, type: ok ? network.kind.name : 'Сервер недоступен');
+      final settings = ref.read(appSettingsControllerProvider);
+      final main = _probeServer(settings.baseUrl);
+      final mirrors = settings.mirrors.map(_probeServer).toList();
+      final kind = switch (network.kind) {
+        NetworkKind.offline => 'Нет сети',
+        NetworkKind.wifi => 'Wi-Fi',
+        NetworkKind.mobile => 'Мобильная сеть',
+        NetworkKind.ethernet => 'Кабель',
+        NetworkKind.unknown || NetworkKind.other => 'Другая сеть',
+      };
+      if (await main) return (ok: true, type: kind);
+      // Books are found and loaded through any mirror that answers.
+      final byMirror = (await Future.wait(mirrors)).contains(true);
+      return (
+        ok: byMirror,
+        type: byMirror
+            ? '$kind. Основной сайт не отвечает, работает зеркало'
+            : '$kind. Сайт не отвечает',
+      );
     } on Object catch (_) {
       return (ok: false, type: 'Ошибка');
     }
@@ -725,8 +742,9 @@ Future<bool> _probeServer(
     final normalizedBase = baseUrl.endsWith('/')
         ? baseUrl.substring(0, baseUrl.length - 1)
         : baseUrl;
-    final response = await dio.head<dynamic>('$normalizedBase/opds/');
-    return response.statusCode != null && response.statusCode! >= 200 && response.statusCode! < 500;
+    // Not HEAD: the site answers 400 to it. Other codes than 2xx are thrown by Dio.
+    await dio.get<String>('$normalizedBase/opds/');
+    return true;
   } on Object catch (_) {
     return false;
   } finally {
