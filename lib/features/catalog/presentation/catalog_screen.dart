@@ -26,7 +26,10 @@ part 'catalog_screen.g.dart';
 
 const _cacheTtl = Duration(minutes: 10);
 final _categoriesCache = <String, CacheEntry<List<SearchGenreItem>>>{};
-final _booksCache = <String, CacheEntry<List<Book>>>{};
+final _booksCache = <String, CacheEntry<PopularBooks>>{};
+
+/// The site may keep its popular books from readers: then these are the new ones.
+typedef PopularBooks = ({List<Book> books, bool areNew});
 
 @riverpod
 Future<List<SearchGenreItem>> categories(Ref ref) async {
@@ -54,23 +57,26 @@ Future<List<SearchGenreItem>> categories(Ref ref) async {
 }
 
 @riverpod
-Future<List<Book>> popularBooks(Ref ref) async {
+Future<PopularBooks> popularBooks(Ref ref) async {
   final site = ref.watch(appSettingsControllerProvider.select((s) => s.baseUrl));
   final cached = _booksCache[site];
   if (cached != null && !cached.isExpired(_cacheTtl)) return cached.value;
 
   final apiClient = ref.watch(flibustaSourceProvider);
   try {
-    final result = await apiClient.getPopularBooks();
+    var items = (await apiClient.getPopularBooks()).books;
+    final areNew = items.isEmpty;
+    if (areNew) items = (await apiClient.getRecentBooks()).books;
     final rawBase = apiClient.dio.options.baseUrl;
     final base = rawBase.endsWith('/') ? rawBase.substring(0, rawBase.length - 1) : rawBase;
-    final books = [for (final item in result.books) item.toBook(sourceUrl: '$base/b/${item.id}')];
+    final books = [for (final item in items) item.toBook(sourceUrl: '$base/b/${item.id}')];
     // An empty list kept here would make "try again" useless.
-    if (books.isNotEmpty) _booksCache[site] = CacheEntry(books);
-    return books;
+    final result = (books: books, areNew: areNew);
+    if (books.isNotEmpty) _booksCache[site] = CacheEntry(result);
+    return result;
   } on Object catch (e) {
     AppLogger().warning('Popular books query failed: $e', name: 'Catalog', error: e);
-    return const [];
+    return const (books: <Book>[], areNew: false);
   }
 }
 
@@ -143,11 +149,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 ],
               ),
             ),
-            _title(l10n.popularSection),
+            _title(popularAsync.value?.areNew ?? false ? 'Новое на сайте' : l10n.popularSection),
             popularAsync.when(
-              data: (books) => books.isEmpty
+              data: (popular) => popular.books.isEmpty
                   ? _buildUnavailable(context)
-                  : _buildPopularBooks(context, ref, books),
+                  : _buildPopularBooks(context, ref, popular.books),
               loading: () => Skeletonizer.zone(
                 child: _bookRow(count: 4, builder: (_, _) => const BookCardSkeleton()),
               ),

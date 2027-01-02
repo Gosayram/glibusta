@@ -52,8 +52,8 @@ String _$categoriesHash() => r'c26a0839e1b4759b6097b1d676bc110da2e00432';
 final popularBooksProvider = PopularBooksProvider._();
 
 final class PopularBooksProvider
-    extends $FunctionalProvider<AsyncValue<List<Book>>, List<Book>, FutureOr<List<Book>>>
-    with $FutureModifier<List<Book>>, $FutureProvider<List<Book>> {
+    extends $FunctionalProvider<AsyncValue<PopularBooks>, PopularBooks, FutureOr<PopularBooks>>
+    with $FutureModifier<PopularBooks>, $FutureProvider<PopularBooks> {
   PopularBooksProvider._()
     : super(
         from: null,
@@ -70,13 +70,14 @@ final class PopularBooksProvider
 
   @$internal
   @override
-  $FutureProviderElement<List<Book>> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
+  $FutureProviderElement<PopularBooks> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
 
   @override
-  FutureOr<List<Book>> create(Ref ref) {
+  FutureOr<PopularBooks> create(Ref ref) {
     return popularBooks(ref);
   }
 }
 
-String _$popularBooksHash() => r'07e9d2aae92198628a5f90c3e080be9797d211b8';
+String _$popularBooksHash() => r'45ca7699bcfff9e2fad4cd62421b2765f578e30e';
