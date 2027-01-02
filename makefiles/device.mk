@@ -39,6 +39,35 @@ emulator-old: ## Run the old-Android emulator (Android 11, 2 GB RAM) as emulator
 emulator-new: ## Run the new-Android emulator (Android 17, 3 GB RAM) as emulator-5582
 	$(EMULATOR) -avd $(AVD_NEW) -port $(AVD_NEW_PORT) $(EMULATOR_FLAGS)
 
+##@ Debug session
+
+# One folder per run, in the ignored test_results/. Order: an emulator, debug-collect and
+# debug-run in the background, then debug-report and debug-stop.
+DEBUG_SERIAL ?= emulator-$(AVD_OLD_PORT)
+DEBUG_DIR ?= test_results/debug
+DEBUG_SCRIPT := scripts/debug_session.py
+
+.PHONY: debug-collect
+debug-collect: require-python ## Collect logs, memory, threads and open files until the emulator stops
+	@$(PYTHON) $(DEBUG_SCRIPT) collect $(DEBUG_DIR) $(DEBUG_SERIAL) $(ANDROID_PACKAGE)
+
+.PHONY: debug-run
+debug-run: ## Run the debug app on the emulator; Gradle leaves a minute after the build
+	@mkdir -p $(DEBUG_DIR)
+	GRADLE_OPTS="-Dorg.gradle.daemon.idletimeout=60000" $(FLUTTER) run --debug -d $(DEBUG_SERIAL) \
+		--pid-file $(DEBUG_DIR)/flutter.pid < /dev/null
+
+.PHONY: debug-report
+debug-report: require-python ## Show the errors and the growth of memory of the debug run
+	@$(PYTHON) $(DEBUG_SCRIPT) report $(DEBUG_DIR) $(ANDROID_PACKAGE)
+
+.PHONY: debug-stop
+debug-stop: ## Stop the debug run and its emulator; the collector stops with them
+	@if [ -f $(DEBUG_DIR)/flutter.pid ]; then kill "$$(cat $(DEBUG_DIR)/flutter.pid)" 2>/dev/null || true; fi
+	@rm -f $(DEBUG_DIR)/flutter.pid
+	@case "$(DEBUG_SERIAL)" in emulator-*) $(ADB) -s $(DEBUG_SERIAL) emu kill || true ;; esac
+	@$(PRINT_OK) "Debug session stopped"
+
 ##@ Device (adb)
 
 .PHONY: adb-devices
