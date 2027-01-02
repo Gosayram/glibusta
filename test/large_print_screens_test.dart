@@ -282,8 +282,13 @@ void main() {
                   ),
                 ),
               ),
-              genreBooksProvider('g').overrideWithValue(
-                const AsyncData(GenreBooksResponse(id: 'g', name: _long, books: [_found])),
+              genreBooksProvider('g').overrideWithBuild(
+                (_, _) => const GenreBooksResponse(
+                  id: 'g',
+                  name: _long,
+                  books: [_found],
+                  hasMore: true,
+                ),
               ),
               authorDetailProvider('1').overrideWithValue(
                 AsyncData(

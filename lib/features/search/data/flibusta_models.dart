@@ -111,11 +111,13 @@ class GenreBooksResponse {
   final String id;
   final String name;
   final List<SearchBookItem> books;
+  final bool hasMore;
 
   const GenreBooksResponse({
     required this.id,
     required this.name,
     required this.books,
+    this.hasMore = false,
   });
 }
 

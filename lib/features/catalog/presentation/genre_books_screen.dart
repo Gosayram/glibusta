@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,101 +11,64 @@ import '../../../shared/widgets/adaptive_app_bar.dart';
 import '../../../shared/widgets/app_animations.dart';
 import '../../../shared/widgets/book_card_skeleton.dart';
 import '../../../shared/widgets/book_list_item.dart';
-import '../../search/data/flibusta_models.dart';
+import '../../../shared/widgets/error_state_widget.dart';
 import '../data/genre_providers.dart';
 
-class GenreBooksScreen extends ConsumerWidget {
+class GenreBooksScreen extends ConsumerStatefulWidget {
   const GenreBooksScreen({super.key, required this.genreId});
 
   final String genreId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GenreBooksScreen> createState() => _GenreBooksScreenState();
+}
+
+class _GenreBooksScreenState extends ConsumerState<GenreBooksScreen> {
+  bool _isLoadingMore = false;
+
+  Future<void> _loadMore() async {
+    setState(() => _isLoadingMore = true);
+    final isLoaded = await ref.read(genreBooksProvider(widget.genreId).notifier).loadMore();
+    if (!mounted) return;
+    setState(() => _isLoadingMore = false);
+    if (!isLoaded) unawaited(SmartDialog.showToast('Сайт не ответил. Попробуйте ещё раз.'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final asyncBooks = ref.watch(genreBooksProvider(genreId));
+    final asyncBooks = ref.watch(genreBooksProvider(widget.genreId));
 
     return Scaffold(
       appBar: AdaptiveAppBar(title: Text(asyncBooks.value?.name ?? l10n.genreTitle)),
       body: asyncBooks.when(
-        data: (GenreBooksResponse response) {
-          if (response.books.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.book_outlined,
-                    size: 64,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.noBooksInGenre,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-                child: Text(
-                  l10n.bookCount(response.books.length),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+        data: (response) => ListView.builder(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 8) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          itemCount: response.books.length + (response.hasMore ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index == response.books.length) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: FilledButton.tonal(
+                  onPressed: _isLoadingMore ? null : _loadMore,
+                  child: Text(_isLoadingMore ? 'Загрузка…' : 'Показать ещё'),
                 ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: response.books.length,
-                  itemBuilder: (context, index) {
-                    final book = response.books[index];
-                    return BookListItem(
-                      book: book.toBook(),
-                      onTap: () => context.push('/book/${book.id}', extra: book.name),
-                    ).animate().bookCardTransition();
-                  },
-                ),
-              ),
-            ],
-          );
-        },
+              );
+            }
+            final book = response.books[index];
+            return BookListItem(
+              book: book.toBook(),
+              onTap: () => context.push('/book/${book.id}', extra: book.name),
+            ).animate().bookCardTransition();
+          },
+        ),
         loading: () => const BookListSkeleton(),
-        error: (Object e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 48),
-                const SizedBox(height: 16),
-                Text(
-                  l10n.genreLoadError,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '$e',
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => ref.invalidate(genreBooksProvider(genreId)),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(l10n.retry),
-                ),
-              ],
-            ),
-          ),
+        error: (_, _) => ErrorStateWidget(
+          message: l10n.genreLoadError,
+          details: 'Сайт не отдал список книг. Попробуйте позже.',
+          onRetry: () => ref.invalidate(genreBooksProvider(widget.genreId)),
         ),
       ),
     );

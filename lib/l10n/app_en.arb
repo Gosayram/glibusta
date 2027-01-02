@@ -22,7 +22,6 @@
   "filterHint": "Filter...",
   "nothingFound": "Nothing found",
   "noGenres": "No genres",
-  "noBooksInGenre": "No books in this genre",
   "noRecentBooks": "No recently added books",
   "noBooksByAuthor": "No books by this author",
   "authorFallback": "Author",

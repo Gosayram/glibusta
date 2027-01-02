@@ -75,9 +75,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noGenres => 'Нет жанров';
 
   @override
-  String get noBooksInGenre => 'Нет книг в этом жанре';
-
-  @override
   String get noRecentBooks => 'Нет недавно добавленных книг';
 
   @override

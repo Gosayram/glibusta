@@ -102,18 +102,21 @@ class FlibustaHtmlSource extends BookSource {
 
   Future<GenreBooksResponse> getGenreBooks(
     String genreId, {
-    String order = 'a',
+    int page = 0,
     CancelToken? cancelToken,
   }) async {
-    final html = await client.getWithMirror(
-      'g/$genreId?order=$order',
-      cancelToken: cancelToken,
-      cached: true,
-    );
-    return _parseGenreBooksResponse(html, genreId);
+    // A busy site gives a genre without books, and a mirror keeps that page for a while:
+    // the other form of the address gets another copy.
+    for (final address in ['g/$genreId?page=$page', 'g/$genreId?page=$page&order=t']) {
+      final html = await client.getWithMirror(address, cancelToken: cancelToken, cached: true);
+      final response = _parseGenreBooksResponse(html, genreId, page);
+      if (response.books.isNotEmpty) return response;
+    }
+    HttpClient.forgetPages();
+    throw HttpException(message: 'The site gave no books of the genre', url: 'g/$genreId');
   }
 
-  GenreBooksResponse _parseGenreBooksResponse(String html, String genreId) {
+  GenreBooksResponse _parseGenreBooksResponse(String html, String genreId, int page) {
     final doc = parse(html);
 
     String name = '';
@@ -126,7 +129,12 @@ class FlibustaHtmlSource extends BookSource {
       }
     }
 
-    return GenreBooksResponse(id: genreId, name: name, books: parseBookItems(doc));
+    return GenreBooksResponse(
+      id: genreId,
+      name: name,
+      books: parseBookItems(doc),
+      hasMore: html.contains(RegExp('[?&;]page=${page + 1}\\b')),
+    );
   }
 
   // ── Popular Books ─────────────────────────────────────────────────────────

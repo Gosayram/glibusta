@@ -75,9 +75,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noGenres => 'No genres';
 
   @override
-  String get noBooksInGenre => 'No books in this genre';
-
-  @override
   String get noRecentBooks => 'No recently added books';
 
   @override

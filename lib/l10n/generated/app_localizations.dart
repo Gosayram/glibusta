@@ -224,12 +224,6 @@ abstract class AppLocalizations {
   /// **'No genres'**
   String get noGenres;
 
-  /// No description provided for @noBooksInGenre.
-  ///
-  /// In en, this message translates to:
-  /// **'No books in this genre'**
-  String get noBooksInGenre;
-
   /// No description provided for @noRecentBooks.
   ///
   /// In en, this message translates to:

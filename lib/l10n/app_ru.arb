@@ -22,7 +22,6 @@
   "filterHint": "Фильтр...",
   "nothingFound": "Ничего не найдено",
   "noGenres": "Нет жанров",
-  "noBooksInGenre": "Нет книг в этом жанре",
   "noRecentBooks": "Нет недавно добавленных книг",
   "noBooksByAuthor": "Нет книг у этого автора",
   "authorFallback": "Автор",

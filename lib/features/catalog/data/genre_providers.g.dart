@@ -48,17 +48,10 @@ final class GenreListProvider
 
 String _$genreListHash() => r'9366ff4ab62fdb467903746bffa9e124abccbc1a';
 
-@ProviderFor(genreBooks)
+@ProviderFor(GenreBooks)
 final genreBooksProvider = GenreBooksFamily._();
 
-final class GenreBooksProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<GenreBooksResponse>,
-          GenreBooksResponse,
-          FutureOr<GenreBooksResponse>
-        >
-    with $FutureModifier<GenreBooksResponse>, $FutureProvider<GenreBooksResponse> {
+final class GenreBooksProvider extends $AsyncNotifierProvider<GenreBooks, GenreBooksResponse> {
   GenreBooksProvider._({
     required GenreBooksFamily super.from,
     required String super.argument,
@@ -82,15 +75,7 @@ final class GenreBooksProvider
 
   @$internal
   @override
-  $FutureProviderElement<GenreBooksResponse> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<GenreBooksResponse> create(Ref ref) {
-    final argument = this.argument as String;
-    return genreBooks(ref, argument);
-  }
+  GenreBooks create() => GenreBooks();
 
   @override
   bool operator ==(Object other) {
@@ -103,10 +88,17 @@ final class GenreBooksProvider
   }
 }
 
-String _$genreBooksHash() => r'3e8e9d79e05af44a67c4aa63158942a5e6e92c52';
+String _$genreBooksHash() => r'32f04dd10d2ba683a9e57ec39fab9d2b28b0b08e';
 
 final class GenreBooksFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<GenreBooksResponse>, String> {
+    with
+        $ClassFamilyOverride<
+          GenreBooks,
+          AsyncValue<GenreBooksResponse>,
+          GenreBooksResponse,
+          FutureOr<GenreBooksResponse>,
+          String
+        > {
   GenreBooksFamily._()
     : super(
         retry: null,
@@ -120,4 +112,25 @@ final class GenreBooksFamily extends $Family
 
   @override
   String toString() => r'genreBooksProvider';
+}
+
+abstract class _$GenreBooks extends $AsyncNotifier<GenreBooksResponse> {
+  late final _$args = ref.$arg as String;
+  String get genreId => _$args;
+
+  FutureOr<GenreBooksResponse> build(String genreId);
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<AsyncValue<GenreBooksResponse>, GenreBooksResponse>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<GenreBooksResponse>, GenreBooksResponse>,
+              AsyncValue<GenreBooksResponse>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, () => build(_$args));
+  }
 }
