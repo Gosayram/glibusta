@@ -1780,15 +1780,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       decoration: BoxDecoration(
         color: colors.scaffold,
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(child: buildSlot(slots[0])),
-          Expanded(flex: 2, child: Center(child: buildSlot(slots[1]))),
-          Expanded(
-            child: Align(alignment: Alignment.centerRight, child: buildSlot(slots[2])),
-          ),
-        ],
+      // The sides take the room they need, the middle gets what is left.
+      child: NavigationToolbar(
+        leading: Center(widthFactor: 1, child: buildSlot(slots[0])),
+        middle: buildSlot(slots[1]),
+        trailing: buildSlot(slots[2]),
+        middleSpacing: 8,
       ),
     );
 
