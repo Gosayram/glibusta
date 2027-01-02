@@ -33,6 +33,15 @@ class BottomActionBar extends ConsumerWidget {
     final downloadState =
         downloadStateAsync.whenOrNull(data: (s) => s) ?? BookDownloadState.notDownloaded;
     final isDownloading = downloadState == BookDownloadState.downloading;
+    final task = isDownloading
+        ? ref
+              .watch(activeDownloadsProvider)
+              .value
+              ?.where((task) => task.bookId == book.id && task.status == DownloadStatus.running)
+              .firstOrNull
+        : null;
+    final total = task?.totalBytes ?? 0;
+    final progress = total > 0 ? (task?.downloadedBytes ?? 0) / total : null;
     final saved = ref.watch(savedBookProvider(book.id)).value;
     final isDownloaded =
         downloadState == BookDownloadState.downloaded || (saved != null && saved.deletedAt == null);
@@ -61,13 +70,17 @@ class BottomActionBar extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: !isDownloading ? () => _startDownload(context, ref, book, details) : null,
           icon: isDownloading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(strokeWidth: 2, value: progress),
                 )
               : const Icon(Icons.download),
-          label: Text(isDownloading ? 'Загрузка...' : 'Скачать'),
+          label: Text(switch ((isDownloading, progress)) {
+            (false, _) => 'Скачать',
+            (true, null) => 'Загрузка…',
+            (true, final part?) => '${(part * 100).floor()} %',
+          }),
         ),
     ];
 
