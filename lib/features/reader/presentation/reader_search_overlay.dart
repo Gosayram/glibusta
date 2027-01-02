@@ -424,10 +424,7 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
               children: [
                 Text(
                   chapterTitle,
-                  style: TextStyle(
-                    color: textColor.withValues(alpha: 0.6),
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: hintColor, fontSize: 12),
                 ),
                 if (beforeContext.isNotEmpty) ...[
                   const SizedBox(height: 4),
@@ -497,10 +494,9 @@ class _BookSearchOverlayState extends State<BookSearchOverlay> {
       );
       start = index + query.length;
     }
-    return RichText(
-      maxLines: 3,
-      overflow: TextOverflow.ellipsis,
-      text: TextSpan(
+    // All of it, it is a short excerpt: in large print the word is often in line four.
+    return Text.rich(
+      TextSpan(
         style: TextStyle(color: textColor, fontSize: 14, height: 1.4),
         children: spans,
       ),

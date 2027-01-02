@@ -53,6 +53,33 @@ void main() {
     expect(_richTextContaining('fresh result'), findsOneWidget);
   });
 
+  testWidgets('the found text grows with the font size of the system', (tester) async {
+    final service = _ControlledSearchService();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: BookSearchOverlay(
+            searchService: service,
+            onJumpToResult: (_, _, _, _) {},
+            onDismiss: () {},
+            theme: ReaderTheme.light,
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'found');
+    await tester.pump(const Duration(milliseconds: 300));
+    service.complete('found', const [_SearchResult('found here')]);
+    await tester.pump();
+
+    final shown = tester.widget<RichText>(_richTextContaining('found here'));
+    expect(shown.textScaler, const TextScaler.linear(2));
+  });
+
   testWidgets('clearing a query cancels its pending debounce', (tester) async {
     final service = _ControlledSearchService();
 
@@ -359,11 +386,11 @@ void main() {
     await tester.pump();
 
     final richText = tester.widget<RichText>(_richTextContaining('The cat sat on the mat'));
-    final spans = (richText.text as TextSpan).children!;
-    final boldSpans = spans
-        .whereType<TextSpan>()
-        .where((s) => s.style?.fontWeight == FontWeight.w700)
-        .toList();
+    final boldSpans = <TextSpan>[];
+    richText.text.visitChildren((span) {
+      if (span is TextSpan && span.style?.fontWeight == FontWeight.w700) boldSpans.add(span);
+      return true;
+    });
     expect(boldSpans, hasLength(1));
     expect(boldSpans.first.text, 'cat');
   });

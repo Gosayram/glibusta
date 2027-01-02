@@ -1329,20 +1329,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 if (searchService == null) return const SizedBox.shrink();
                 final initialQuery = _pendingSearchQuery;
                 _pendingSearchQuery = null;
-                return BookSearchOverlay(
-                  searchService: searchService,
-                  onJumpToResult: (position, query, matches, matchIndex) {
-                    _ctrl.closeSearch();
-                    _ctrl.highlightSearchQuery(query);
-                    _ctrl.setSearchMatches(matches, matchIndex);
-                    _ctrl.jumpToPosition(
-                      position.copyWith(bookId: widget.bookId),
-                    );
-                  },
-                  onDismiss: _ctrl.closeSearch,
-                  theme: settings.theme,
-                  currentChapterIndex: _ctrl.state.currentPosition.chapterIndex,
-                  initialQuery: initialQuery,
+                // A screen reader must not find the buttons of the covered page.
+                return BlockSemantics(
+                  child: BookSearchOverlay(
+                    searchService: searchService,
+                    onJumpToResult: (position, query, matches, matchIndex) {
+                      _ctrl.closeSearch();
+                      _ctrl.highlightSearchQuery(query);
+                      _ctrl.setSearchMatches(matches, matchIndex);
+                      _ctrl.jumpToPosition(
+                        position.copyWith(bookId: widget.bookId),
+                      );
+                    },
+                    onDismiss: _ctrl.closeSearch,
+                    theme: settings.theme,
+                    currentChapterIndex: _ctrl.state.currentPosition.chapterIndex,
+                    initialQuery: initialQuery,
+                  ),
                 );
               },
             ),
