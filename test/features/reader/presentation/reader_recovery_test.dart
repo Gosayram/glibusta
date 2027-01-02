@@ -13,6 +13,7 @@ import 'package:glibusta/features/reader/presentation/reader_content_helper.dart
 import 'package:glibusta/features/reader/presentation/reader_controller.dart';
 import 'package:glibusta/features/reader/presentation/reader_progress_helper.dart';
 import 'package:glibusta/features/reader/presentation/reader_providers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _RecoveryBookOpenService extends BookOpenService {
   _RecoveryBookOpenService(AppDatabase database)
@@ -72,6 +73,7 @@ void main() {
   late AppDatabase db;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     db = AppDatabase(NativeDatabase.memory());
   });
 
