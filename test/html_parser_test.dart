@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/http/http_client.dart';
 import 'package:glibusta/features/search/data/flibusta_source.dart';
+import 'package:glibusta/shared/models/book.dart';
 import 'package:html/parser.dart' show parse;
 
 void main() {
@@ -17,6 +18,36 @@ void main() {
         () => source.parseBookDetails('<div id="main"><h1>Книги</h1></div>', '1'),
         throwsFormatException,
       );
+    });
+
+    test('the page of a signed-in reader gives the formats and no review form', () {
+      final source = FlibustaHtmlSource(
+        HttpClient(Dio(BaseOptions(baseUrl: 'https://lib.example'))),
+      );
+      final details = source.parseBookDetails('''
+<h1 class="title">Dracula (fb2)</h1><a href="/a/2">Брэм Стокер</a>
+<a href="/b/1/read">(читать)</a> <a href="/b/1/download">(скачать)</a>
+<select id="useropt"><option value="fb2" selected>fb2</option><option value="html">html</option>
+<option value="epub">epub</option></select> <a href="/b/1/mail">(mail)</a>
+<h2>Аннотация</h2><p>О вампире.</p><hr/>
+<div id="newann"><table><tr><td><h2>Добавить впечатление</h2><script>function f(){}</script>
+<form action="/polka/add/1" method="POST"><textarea name="text"></textarea></form></td></tr></table></div>
+''', '1');
+
+      expect(details.availableFormats, [BookFormat.fb2, BookFormat.epub]);
+      expect(details.description, 'О вампире.');
+    });
+
+    test('a book that the site keeps in one format can be downloaded', () {
+      final source = FlibustaHtmlSource(
+        HttpClient(Dio(BaseOptions(baseUrl: 'https://lib.example'))),
+      );
+      final details = source.parseBookDetails('''
+<h1 class="title">Atlas (pdf)</h1><a href="/a/2">Автор</a>
+<a href="/b/1/read">(читать)</a> <a href="/b/1/download">(скачать pdf)</a>''', '1');
+
+      expect(details.book.title, 'Atlas');
+      expect(details.availableFormats, [BookFormat.pdf]);
     });
 
     test('books in other languages are left out, the old Russian spelling is not', () {

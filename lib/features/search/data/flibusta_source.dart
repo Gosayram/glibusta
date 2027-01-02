@@ -627,6 +627,8 @@ class FlibustaHtmlSource extends BookSource {
           sibling != null && sibling.localName != 'h2';
           sibling = sibling.nextElementSibling
         ) {
+          // A signed-in reader gets the review form in the same place.
+          if (sibling.querySelector('form') != null) continue;
           if (sibling.localName == 'p' || sibling.localName == 'div') {
             parts.add(sibling.text.trim());
           }
@@ -675,6 +677,22 @@ class FlibustaHtmlSource extends BookSource {
         if (!downloadUrls.contains(href)) {
           downloadUrls.add(href);
         }
+      }
+    }
+
+    // A signed-in reader gets a list of formats instead of a link to each, and a book that
+    // the site keeps in one format has only a link "(скачать pdf)".
+    final download = document.querySelector('a[href="/b/$bookId/download"]');
+    if (formats.isEmpty && download != null) {
+      for (final name in [
+        ?RegExp(r'скачать\s+(\w+)').firstMatch(download.text)?.group(1),
+        for (final option in document.querySelectorAll('#useropt option'))
+          option.attributes['value'] ?? '',
+      ]) {
+        final format = _parseFormat(name);
+        if (format == null || !seenFormats.add(name)) continue;
+        formats.add(format);
+        downloadUrls.add('/b/$bookId/$name');
       }
     }
 
