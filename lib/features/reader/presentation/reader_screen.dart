@@ -126,7 +126,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   double _dragStartWarmth = 0.0;
   String? _verticalGestureFeedback;
   Timer? _verticalGestureFeedbackTimer;
-  String? _selectedText;
+  final _selection = ValueNotifier<String?>(null);
+
+  String? get _selectedText => _selection.value;
   final _selectionArea = GlobalKey<SelectionAreaState>();
   TextPlace? _selectionPlace;
 
@@ -436,7 +438,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   /// The text loses its colour together with the toolbar.
   void _clearSelection() {
-    setState(() => _selectedText = null);
+    setState(() => _selection.value = null);
     _selectionArea.currentState?.selectableRegion.clearSelection();
   }
 
@@ -732,6 +734,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void dispose() {
     TtsController.instance.stop();
+    _selection.dispose();
     _verticalGestureFeedbackTimer?.cancel();
     _exitImmersiveMode();
     _lifecycleListener?.dispose();
@@ -1356,175 +1359,125 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ),
                     );
                   },
-                );
-              },
-            ),
-          ),
-        // Screen readers have no tap zones, so they get real page buttons.
-        if (!isFocusMode && !readerState.uiVisible && MediaQuery.accessibleNavigationOf(context))
-          Positioned(
-            bottom: 40,
-            left: 16,
-            child: _ReaderNavButton(
-              icon: Icons.chevron_left,
-              label: 'Предыдущая страница',
-              onTap: _goToPreviousPage,
-            ),
-          ),
-        if (!isFocusMode && !readerState.uiVisible && MediaQuery.accessibleNavigationOf(context))
-          Positioned(
-            bottom: 40,
-            right: 16,
-            child: _ReaderNavButton(
-              icon: Icons.chevron_right,
-              label: 'Следующая страница',
-              onTap: _goToNextPage,
-            ),
-          ),
-        if (readerState.isSearchOpen && readerState.metadata != null)
-          Positioned.fill(
-            // The layers above come and go: without a key the typed query is lost.
-            key: const ValueKey('reader-search'),
-            child: Builder(
-              builder: (context) {
-                final searchService = _ctrl.createSearchService();
-                if (searchService == null) return const SizedBox.shrink();
-                final initialQuery = _pendingSearchQuery;
-                _pendingSearchQuery = null;
-                // A screen reader must not find the buttons of the covered page.
-                return BlockSemantics(
-                  child: BookSearchOverlay(
-                    searchService: searchService,
-                    onJumpToResult: (position, query, matches, matchIndex) {
-                      _ctrl.closeSearch();
-                      _ctrl.highlightSearchQuery(query);
-                      _ctrl.setSearchMatches(matches, matchIndex);
-                      _ctrl.jumpToPosition(
-                        position.copyWith(bookId: widget.bookId),
-                      );
-                    },
-                    onDismiss: _ctrl.closeSearch,
-                    theme: settings.theme,
-                    currentChapterIndex: _ctrl.state.currentPosition.chapterIndex,
-                    initialQuery: initialQuery,
-                  ),
-                );
-              },
-            ),
-          ),
-        if (readerState.highlightedQuery != null &&
-            !readerState.isSearchOpen &&
-            readerState.searchMatchCount > 0)
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 8,
-            left: 16,
-            right: 16,
-            child: _SearchFindBar(
-              query: readerState.highlightedQuery!,
-              matchIndex: readerState.searchMatchIndex,
-              matchCount: readerState.searchMatchCount,
-              onPrev: () => _ctrl.prevSearchMatch(),
-              onNext: () => _ctrl.nextSearchMatch(),
-              onClose: () => _ctrl.clearSearchHighlight(),
-            ),
-          ),
-        if (_selectedText == null)
-          Positioned(
-            bottom: MediaQuery.paddingOf(context).bottom + 80,
-            right: 12,
-            child: const ReaderSpeechBar(),
-          ),
-        if (_selectedText != null)
-          Positioned(
-            // Like the search: the colour sheet answers to this very toolbar.
-            key: const ValueKey('reader-selection'),
-            bottom: MediaQuery.paddingOf(context).bottom + 80,
-            left: 12,
-            right: 12,
-            child: ReaderSelectionToolbar(
-              bookId: widget.bookId,
-              chapterIndex: selectionChapter,
-              paragraphIndex:
-                  selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
-              parts: selection,
-              selectedText: _selectedText!,
-              onDismiss: _clearSelection,
-              onSearchInBook: (query) {
-                _pendingSearchQuery = query;
-                _clearSelection();
-                _ctrl.toggleSearch();
-              },
-              highlightMode: readerState.highlightMode,
-              onSetHighlightStart: () {
-                _ctrl.setMultiHighlightStart(
-                  selectionChapter,
-                  selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
-                  _selectedText ?? '',
-                  near: selectionOffset,
-                );
-                _clearSelection();
-              },
-              onFinishHighlight: () {
-                unawaited(
-                  _ctrl.finishMultiHighlight(
-                    bookId: widget.bookId,
-                    endChapterIndex: selectionChapter,
-                    endParagraphIndex:
-                        selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
-                    endSelectedText: _selectedText ?? '',
-                    endNear: selectionOffset,
-                  ),
-                );
-                _clearSelection();
-              },
-              onCancelHighlight: () {
-                _ctrl.cancelMultiHighlight();
-                _clearSelection();
-              },
-            ),
-          ),
-        if (readerState.highlightMode == HighlightSelectionMode.startSet && _selectedText == null)
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 8,
-            left: 24,
-            right: 24,
-            child: Material(
-              color: Theme.of(context).colorScheme.primaryContainer,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 18,
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Начало выделения установлено. Выделите текст в конечной точке.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Theme.of(context).colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () {
-                        _ctrl.cancelMultiHighlight();
-                        setState(() {});
-                      },
-                      tooltip: 'Отменить выделение',
-                      icon: const Icon(Icons.close, size: 18),
-                      color: Theme.of(context).colorScheme.onPrimaryContainer,
-                    ),
-                  ],
                 ),
               ),
-            ),
-          ),
-      ],
+            if (readerState.highlightedQuery != null &&
+                !readerState.isSearchOpen &&
+                readerState.searchMatchCount > 0)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 8,
+                left: 16,
+                right: 16,
+                child: _SearchFindBar(
+                  query: readerState.highlightedQuery!,
+                  matchIndex: readerState.searchMatchIndex,
+                  matchCount: readerState.searchMatchCount,
+                  onPrev: () => _ctrl.prevSearchMatch(),
+                  onNext: () => _ctrl.nextSearchMatch(),
+                  onClose: () => _ctrl.clearSearchHighlight(),
+                ),
+              ),
+            if (_selectedText == null)
+              Positioned(
+                bottom: MediaQuery.paddingOf(context).bottom + 80,
+                right: 12,
+                child: const ReaderSpeechBar(),
+              ),
+            if (_selectedText != null)
+              Positioned(
+                // Like the search: the colour sheet answers to this very toolbar.
+                key: const ValueKey('reader-selection'),
+                bottom: MediaQuery.paddingOf(context).bottom + 80,
+                left: 12,
+                right: 12,
+                child: ReaderSelectionToolbar(
+                  bookId: widget.bookId,
+                  chapterIndex: selectionChapter,
+                  paragraphIndex:
+                      selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
+                  parts: selection,
+                  selectedText: _selectedText!,
+                  onDismiss: _clearSelection,
+                  onSearchInBook: (query) {
+                    _pendingSearchQuery = query;
+                    _clearSelection();
+                    _ctrl.toggleSearch();
+                  },
+                  highlightMode: readerState.highlightMode,
+                  onSetHighlightStart: () {
+                    _ctrl.setMultiHighlightStart(
+                      selectionChapter,
+                      selection.firstOrNull?.block ?? readerState.currentPosition.paragraphIndex,
+                      _selectedText ?? '',
+                      near: selectionOffset,
+                    );
+                    _clearSelection();
+                  },
+                  onFinishHighlight: () {
+                    unawaited(
+                      _ctrl.finishMultiHighlight(
+                        bookId: widget.bookId,
+                        endChapterIndex: selectionChapter,
+                        endParagraphIndex:
+                            selection.firstOrNull?.block ??
+                            readerState.currentPosition.paragraphIndex,
+                        endSelectedText: _selectedText ?? '',
+                        endNear: selectionOffset,
+                      ),
+                    );
+                    _clearSelection();
+                  },
+                  onCancelHighlight: () {
+                    _ctrl.cancelMultiHighlight();
+                    _clearSelection();
+                  },
+                ),
+              ),
+            if (readerState.highlightMode == HighlightSelectionMode.startSet &&
+                _selectedText == null)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + 8,
+                left: 24,
+                right: 24,
+                child: Material(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Начало выделения установлено. Выделите текст в конечной точке.',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Theme.of(context).colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () {
+                            _ctrl.cancelMultiHighlight();
+                            setState(() {});
+                          },
+                          tooltip: 'Отменить выделение',
+                          icon: const Icon(Icons.close, size: 18),
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -1556,11 +1509,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         // A sheet opened from the toolbar takes the focus and Flutter drops the
         // selection, but the sheet still needs the text.
         if (!(ModalRoute.of(this.context)?.isCurrent ?? true)) return;
-        setState(() {
+        final text = selectedText?.isNotEmpty == true ? selectedText : null;
+        void change() {
           // The handles are above the text; they move a selection that is there.
           if (_selectedText == null || _activePointers.isNotEmpty) _selectionPlace = _press?.$2;
-          _selectedText = selectedText?.isNotEmpty == true ? selectedText : null;
-        });
+          _selection.value = text;
+        }
+
+        // Flutter takes the handles away from a text that is built again under the finger.
+        if (_selectedText != null && text != null) return change();
+        setState(change);
       },
       // ReaderSelectionToolbar at the bottom has the actions; a menu here would cover the text.
       contextMenuBuilder: (_, _) => const SizedBox.shrink(),

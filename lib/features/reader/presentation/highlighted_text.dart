@@ -4,6 +4,13 @@ import '../../../core/database/app_database.dart';
 import '../data/highlight_decoration.dart';
 import '../data/parsers/normalized_book.dart';
 
+final _indents = <double, WidgetSpan>{};
+
+/// The same span for the same width: with a new widget inside, Flutter takes an unchanged
+/// text for another one and drops the handles of the selection in it.
+WidgetSpan firstLineIndentSpan(double width) =>
+    _indents[width] ??= WidgetSpan(child: SizedBox(width: width));
+
 /// A text widget that renders highlight overlays behind the text.
 ///
 /// Highlights are colored rectangles positioned using TextPainter line metrics.
@@ -129,7 +136,7 @@ class _HighlightedTextState extends State<HighlightedText> {
   }
 
   /// Takes one character of the text, see [_HighlightBlockPainter.textStart].
-  InlineSpan get _indent => WidgetSpan(child: SizedBox(width: widget.firstLineIndent));
+  InlineSpan get _indent => firstLineIndentSpan(widget.firstLineIndent);
 
   Widget _buildText() {
     if (widget.highlights.isEmpty) {

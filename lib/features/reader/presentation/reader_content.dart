@@ -898,7 +898,7 @@ Widget _readerHighlightedText(
     );
   }
   final spans = [
-    if (firstLineIndent > 0) WidgetSpan(child: SizedBox(width: firstLineIndent)),
+    if (firstLineIndent > 0) firstLineIndentSpan(firstLineIndent),
     if (isRich)
       ..._readerRichTextSpans(
         richSpans,

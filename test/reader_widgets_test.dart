@@ -1257,6 +1257,58 @@ void main() {
       });
     }
 
+    for (final mode in [ReaderMode.paginated, ReaderMode.continuous]) {
+      testWidgets('the handle of a selection takes more words, $mode', (tester) async {
+        const chapter = ReaderChapter(
+          index: 0,
+          title: 'Глава 1',
+          blocks: [
+            ReaderBlock(index: 0, text: 'Поднялся на палубу корабля и огляделся.'),
+            ReaderBlock(index: 1, text: 'Вокруг было только море и небо.'),
+          ],
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(db),
+              bookOpenServiceProvider.overrideWithValue(_FakeBookOpenService(db, chapter: chapter)),
+              readerSettingsProvider.overrideWith(
+                () => _TestReaderSettingsNotifier(ReaderSettings(mode: mode)),
+              ),
+            ],
+            child: const MaterialApp(home: ReaderScreen(bookId: 'book-1')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        String selected() =>
+            tester.widget<ReaderSelectionToolbar>(find.byType(ReaderSelectionToolbar)).selectedText;
+        final text = tester.getTopLeft(find.textContaining('Поднялся'));
+        await tester.longPressAt(text + const Offset(60, 12));
+        await tester.pumpAndSettle();
+        final word = selected();
+
+        final handles = find.descendant(
+          of: find.byType(CompositedTransformFollower),
+          matching: find.byType(CustomPaint),
+        );
+        expect(handles, findsNWidgets(2));
+        final drag = await tester.startGesture(tester.getCenter(handles.last));
+        for (var i = 0; i < 10; i++) {
+          await drag.moveBy(const Offset(20, 0));
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        await drag.up();
+        await tester.pumpAndSettle();
+
+        expect(selected().length, greaterThan(word.length + 5));
+        tester.element(find.byType(ReaderScreen)).markNeedsBuild();
+        await tester.pumpAndSettle();
+        expect(handles, findsNWidgets(2));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      });
+    }
+
     testWidgets('a word is explained over the page', (tester) async {
       const chapter = ReaderChapter(
         index: 0,
