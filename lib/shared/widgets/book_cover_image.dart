@@ -119,7 +119,9 @@ class BookCoverImage extends StatelessWidget {
   }
 
   Widget _buildPlaceholder(BuildContext context) {
-    final letter = book.title.isNotEmpty ? book.title[0].toUpperCase() : '?';
+    // A title may begin with a quotation mark.
+    final letter =
+        RegExp(r'[\p{L}\p{N}]', unicode: true).firstMatch(book.title)?[0]?.toUpperCase() ?? '?';
 
     return Container(
       width: width,
