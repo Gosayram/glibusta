@@ -38,6 +38,8 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
         : screenWidth < 900
         ? 3
         : 4;
+    // Alone in its row a name has enough width for one line.
+    final cellHeight = textScaler.scale(crossAxisCount == 1 ? 44 : 64);
 
     return Scaffold(
       appBar: AdaptiveAppBar(
@@ -100,12 +102,14 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
           }
 
           return GridView.builder(
-            padding: const EdgeInsets.all(12),
+            padding:
+                const EdgeInsets.all(12) +
+                EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              mainAxisExtent: textScaler.scale(64),
+              mainAxisExtent: cellHeight,
             ),
             itemCount: genres.length,
             itemBuilder: (context, index) {
@@ -138,7 +142,7 @@ class _GenreListScreenState extends ConsumerState<GenreListScreen> {
               crossAxisCount: crossAxisCount,
               mainAxisSpacing: 8,
               crossAxisSpacing: 8,
-              mainAxisExtent: textScaler.scale(64),
+              mainAxisExtent: cellHeight,
             ),
             itemCount: 12,
             itemBuilder: (_, _) => const Card(
