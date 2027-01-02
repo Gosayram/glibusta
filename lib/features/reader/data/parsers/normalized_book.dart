@@ -190,10 +190,16 @@ String spokenText(String text) =>
     text.replaceAll(RegExp('[\u00AD\u2060]'), '').replaceAll('\u2011', '-');
 
 /// Replaces soft hyphens with word joiners, except in words of more than [letters]
-/// letters. A hyphen of a short word ("что-то") does not break it either. One pass without regular expressions: a chapter can be a whole book, and
+/// letters. A hyphen of a short word ("что-то") does not break it either.
+///
+/// On a narrow line, where few words fit, a short word ("в", "ни") may stay at the
+/// end of it: tied to the next word, it would leave the line half empty.
+///
+/// One pass without regular expressions: a chapter can be a whole book, and
 /// this runs again while the font size is being dragged.
 String _joinWords(String text, int letters) {
-  if (!text.contains(RegExp('[\u00AD-]'))) return text;
+  final isNarrow = letters < 24;
+  if (!text.contains(RegExp(isNarrow ? '[\u00AD\u00A0-]' : '[\u00AD-]'))) return text;
   final units = Uint16List.fromList(text.codeUnits);
   var start = 0;
   var length = 0;
@@ -202,6 +208,15 @@ String _joinWords(String text, int letters) {
   for (var i = 0; i <= units.length; i++) {
     final unit = i < units.length ? units[i] : 0x20;
     if (unit <= 0x20 || unit == 0x2D || unit == 0xA0 || unit >= 0x2000 && unit <= 0x200A) {
+      // Only between words: "1800 год", "А. Блок" and a dash stay tied.
+      if (isNarrow &&
+          unit == 0xA0 &&
+          i > 0 &&
+          i + 1 < units.length &&
+          _isLetter(units[i - 1]) &&
+          _isLetter(units[i + 1])) {
+        units[i] = 0x20;
+      }
       for (var j = start; length <= letters && j < i; j++) {
         if (units[j] == 0xAD) units[j] = 0x2060;
       }
@@ -224,6 +239,14 @@ String _joinWords(String text, int letters) {
   }
   return String.fromCharCodes(units);
 }
+
+/// A Latin or a Cyrillic letter.
+bool _isLetter(int unit) =>
+    unit >= 0x41 && unit <= 0x5A ||
+    unit >= 0x61 && unit <= 0x7A ||
+    unit >= 0xC0 && unit <= 0x24F ||
+    unit >= 0x400 && unit <= 0x481 ||
+    unit >= 0x48A && unit <= 0x52F;
 
 /// The capital letter a paragraph starts with, and the quote mark before it.
 final initialPattern = RegExp(r'^(\s*[«„“"(\[]?)(\p{Lu})', unicode: true);

@@ -168,6 +168,18 @@ void main() {
     expect(spokenText(shown), '- Что-то из-за светлого-светлого дня -');
   });
 
+  test('short words are tied to the next one only when the line is long', () {
+    const text = 'В\u00A0доме в\u00A01800\u00A0году А.\u00A0Блок\u00A0— и\u00A0ни\u00A0к';
+    String shown(int letters) => const ReaderChapter(
+      index: 0,
+      title: '',
+      blocks: [ReaderBlock(index: 0, text: text)],
+    ).withoutHyphenation(lettersPerLine: letters).blocks.single.text;
+
+    expect(shown(30), text);
+    expect(shown(17), 'В доме в\u00A01800\u00A0году А.\u00A0Блок\u00A0— и ни к');
+  });
+
   test('old saved settings lose word breaks and gaps, a later choice is kept', () async {
     SharedPreferences.setMockInitialValues({
       'reader_settings': '{"hyphenation":true,"textAlign":"justify","fontSize":21}',
