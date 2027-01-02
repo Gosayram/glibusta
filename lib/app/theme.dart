@@ -129,6 +129,11 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
       ),
       chipTheme: const ChipThemeData(showCheckmark: false),
+      // The default track is the secondary container, in the low-vision mode nearly the colour
+      // of the bar itself.
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        linearTrackColor: scheme.surfaceContainerHighest,
+      ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
