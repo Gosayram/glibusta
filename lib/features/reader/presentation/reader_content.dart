@@ -2705,29 +2705,20 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
           settings.blockSpacing,
         );
       case null:
-        final next = chapterIndex + 1;
-        final isNextLoaded = widget.loadedChapters.containsKey(next);
-        final nextTitle = next < titles.length && titles[next].isNotEmpty
-            ? titles[next]
-            : 'Глава ${next + 1}';
+        // The next chapter starts with its own title, so its name is not repeated here.
+        if (widget.loadedChapters.containsKey(chapterIndex + 1)) {
+          return SizedBox(height: settings.blockSpacing * 3);
+        }
         return Padding(
-          padding: EdgeInsets.symmetric(
-            vertical: settings.blockSpacing * (isNextLoaded ? 3 : 2),
-          ),
+          padding: EdgeInsets.symmetric(vertical: settings.blockSpacing * 2),
           child: Center(
-            child: isNextLoaded
-                ? Text(
-                    '— $nextTitle —',
-                    style: style.copyWith(color: style.color?.withValues(alpha: 0.4)),
-                    textAlign: TextAlign.center,
-                  )
-                : SizedBox.square(
-                    dimension: settings.fontSize * 1.2,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: style.color?.withValues(alpha: 0.3),
-                    ),
-                  ),
+            child: SizedBox.square(
+              dimension: settings.fontSize * 1.2,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: style.color?.withValues(alpha: 0.3),
+              ),
+            ),
           ),
         );
     }
