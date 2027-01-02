@@ -1929,23 +1929,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (meta.description != null && meta.description!.isNotEmpty) ...[
-              Text(
-                meta.description!,
-                style: theme.textTheme.bodySmall,
-                maxLines: 5,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 12),
-              const Divider(height: 1),
-              const SizedBox(height: 12),
-            ],
             _statRow(theme, 'Главы', '${meta.chapterCount}'),
             _statRow(theme, 'Абзацев', '${meta.chapterBlocks.sum}'),
             if (progress != null && progress.progressPercent > 0) ...[
               const Divider(height: 24),
               _statRow(theme, 'Прогресс', '${(progress.progressPercent * 100).round()}%'),
               _statRow(theme, 'Прочитано', timeStr),
+            ],
+            if (meta.description case final description? when description.isNotEmpty) ...[
+              const Divider(height: 24),
+              Text(description, style: theme.textTheme.bodyMedium),
             ],
           ],
         ),
