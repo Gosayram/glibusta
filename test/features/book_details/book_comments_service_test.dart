@@ -60,6 +60,8 @@ void main() {
       ('GET', 'main.example.org', 'S=x'),
       ('POST', 'main.example.org', 'S=x'),
     ]);
+    // The bare address may be in the cache of a mirror as a guest sees it.
+    expect(requests.first.uri.queryParameters, contains('t'));
     expect(requests.last.uri.path, '/polka/add/1');
     expect(requests.last.data, {'text': 'Text'});
   });

@@ -84,6 +84,8 @@ class BookCommentsService {
       // The form belongs to the session, so it comes from the site that gets the answer.
       final page = await _client.dio.get<String>(
         '/b/$bookId',
+        // A mirror answers from its cache with the page of a guest, unless the address is new.
+        queryParameters: {'t': DateTime.now().millisecondsSinceEpoch},
         options: Options(responseType: ResponseType.plain, headers: {'Cookie': cookieHeader}),
       );
       final document = html_parser.parse(page.data ?? '');
