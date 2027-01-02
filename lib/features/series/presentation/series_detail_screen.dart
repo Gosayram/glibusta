@@ -84,7 +84,7 @@ class SeriesDetailScreen extends ConsumerWidget {
                     maxCrossAxisExtent: bookCardExtent(context, 180),
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.58,
+                    childAspectRatio: 0.54,
                   ),
                   itemCount: detail.books.length,
                   itemBuilder: (context, int index) {
