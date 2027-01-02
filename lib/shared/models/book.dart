@@ -64,6 +64,7 @@ class Book {
     List<String>? authorIds,
     List<String>? authorNames,
     String? description,
+    String? coverPath,
   }) {
     return Book(
       id: id,
@@ -73,7 +74,7 @@ class Book {
       genreIds: genreIds,
       description: description ?? this.description,
       coverUrl: coverUrl,
-      coverPath: coverPath,
+      coverPath: coverPath ?? this.coverPath,
       publishDate: publishDate,
       dateAdded: dateAdded,
       availableFormats: availableFormats,

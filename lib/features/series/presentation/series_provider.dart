@@ -66,6 +66,7 @@ Future<List<SeriesInfo>> allSeries(Ref ref) async {
           genreIds: row.genreIds,
           description: row.description,
           coverUrl: row.coverUrl,
+          coverPath: row.coverPath,
           publishDate: row.publishDate,
           availableFormats: const [],
           source: BookSourceInfo(

@@ -138,7 +138,10 @@ class BookDetailsContentState extends ConsumerState<BookDetailsContent>
 
   @override
   Widget build(BuildContext context) {
-    final book = widget.details.book;
+    // The cover kept with the file is there even when the site is not.
+    final book = widget.details.book.copyWith(
+      coverPath: ref.watch(savedBookProvider(_libraryId)).value?.coverPath,
+    );
     final theme = Theme.of(context);
 
     final chaptersAsync = ref.watch(chaptersForBookProvider(_libraryId));
