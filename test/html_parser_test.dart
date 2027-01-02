@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:glibusta/core/http/http_client.dart';
 import 'package:glibusta/features/search/data/flibusta_source.dart';
 import 'package:glibusta/shared/models/book.dart';
+import 'package:glibusta/shared/models/download_task.dart';
 import 'package:html/parser.dart' show parse;
 
 void main() {
@@ -36,6 +37,22 @@ void main() {
 
       expect(details.availableFormats, [BookFormat.fb2, BookFormat.epub]);
       expect(details.description, 'О вампире.');
+    });
+
+    test('the annotation may be bare text, a translator is not an author', () {
+      final source = FlibustaHtmlSource(
+        HttpClient(Dio(BaseOptions(baseUrl: 'https://lib.example'))),
+      );
+      BookDetails read(String annotation) => source.parseBookDetails('''
+<h1 class="title">Копперфилд (fb2)</h1><a href="/a/1">Чарльз Диккенс</a> &nbsp;
+(перевод: <a href="/a/2">Мария Лорие</a>, <a href="/a/3">Евгений Ланн</a>)
+<h2>Аннотация</h2>$annotation<h2>Впечатления</h2><p>Чужой отзыв</p>''', '1');
+
+      expect(read('').book.authorNames, ['Чарльз Диккенс']);
+      expect(read('\nЖизнь <i>Дэвида</i>,\nим самим<br>').description, 'Жизнь Дэвида, им самим');
+      expect(read('<p>Один.<br />\n Два.</p>\n<p>Три.</p>').description, 'Один.\nДва.\nТри.');
+      expect(read(' отсутствует<br><hr/>Оценка:<form></form>').description, isNull);
+      expect(read('<p>отсутствует</p>').description, isNull);
     });
 
     test('a book that the site keeps in one format can be downloaded', () {

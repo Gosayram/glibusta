@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:html/dom.dart' show Document, Element;
+import 'package:html/dom.dart' show Document, Element, Text;
 import 'package:html/parser.dart' show parse;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -596,6 +596,7 @@ class FlibustaHtmlSource extends BookSource {
 
   /// Links to the authors of the book. They stand between its title and the next
   /// heading; the menu and the comments below link to authors and readers too.
+  /// Translators stand in brackets: "Автор (перевод: Переводчик)".
   @visibleForTesting
   static List<Element> bookAuthorLinks(Document document) {
     final links = <Element>[];
@@ -609,7 +610,45 @@ class FlibustaHtmlSource extends BookSource {
         links.add(e);
       }
     }
-    return links;
+    final authors = links.where((link) => !_isInBrackets(link)).toList();
+    return authors.isEmpty ? links : authors;
+  }
+
+  static bool _isInBrackets(Element link) {
+    final before = link.parentNode!.nodes
+        .takeWhile((node) => node != link)
+        .whereType<Text>()
+        .map((node) => node.text)
+        .join();
+    return before.lastIndexOf('(') > before.lastIndexOf(')');
+  }
+
+  /// The text up to the next heading: paragraphs, or bare text in older books.
+  static String _annotationAfter(Element heading) {
+    final text = StringBuffer();
+    var isAfterRule = false;
+    for (final node in heading.parentNode!.nodes.skipWhile((node) => node != heading).skip(1)) {
+      if (node is Element) {
+        if (node.localName == 'h2') break;
+        if (node.localName == 'hr') isAfterRule = true;
+        // A signed-in reader gets the review form in the same place.
+        if (node.localName == 'script' || node.localName == 'form') continue;
+        if (node.querySelector('form') != null) continue;
+        final isBlock = node.localName == 'p' || node.localName == 'div';
+        if (isAfterRule && !isBlock) continue;
+        for (final br in node.querySelectorAll('br')) {
+          br.replaceWith(Text('\u0001'));
+        }
+        text.write(isBlock || node.localName == 'br' ? '\u0001${node.text}\u0001' : node.text);
+      } else if (node is Text && !isAfterRule) {
+        text.write(node.text);
+      }
+    }
+    final lines = [
+      for (final line in '$text'.replaceAll(RegExp(r'\s+'), ' ').split('\u0001'))
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join('\n');
+    return lines.toLowerCase() == 'отсутствует' ? '' : lines;
   }
 
   @visibleForTesting
@@ -629,19 +668,7 @@ class FlibustaHtmlSource extends BookSource {
     String description = '';
     for (final h2 in document.querySelectorAll('h2')) {
       if (h2.text.contains('Аннотация')) {
-        final parts = <String>[];
-        for (
-          var sibling = h2.nextElementSibling;
-          sibling != null && sibling.localName != 'h2';
-          sibling = sibling.nextElementSibling
-        ) {
-          // A signed-in reader gets the review form in the same place.
-          if (sibling.querySelector('form') != null) continue;
-          if (sibling.localName == 'p' || sibling.localName == 'div') {
-            parts.add(sibling.text.trim());
-          }
-        }
-        description = parts.join(' ');
+        description = _annotationAfter(h2);
         break;
       }
     }
