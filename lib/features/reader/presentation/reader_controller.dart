@@ -556,7 +556,7 @@ final class ReaderController {
       if (settings.mode == ReaderMode.focus) {
         hideUi();
       } else {
-        _startHideTimer();
+        _startHideTimer(opening: true);
       }
       _applyWakeLock();
     } on TimeoutException {
@@ -1408,9 +1408,11 @@ final class ReaderController {
     }
   }
 
-  void _startHideTimer() {
+  void _startHideTimer({bool opening = false}) {
     _hideTimer?.cancel();
     if (_disposed || _autoHideSuspended) return;
+    // Three seconds are not enough to find a button with low vision: a tap hides them.
+    if (!opening && _ref.read(lowVisionProvider)) return;
     final delay = _ref.read(readerSettingsProvider).autoHideDelay;
     if (delay <= 0) return;
     _hideTimer = Timer(Duration(seconds: delay), () {

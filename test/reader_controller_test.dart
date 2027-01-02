@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glibusta/app/theme.dart';
 import 'package:glibusta/core/database/app_database.dart';
 import 'package:glibusta/core/logging/app_logger.dart';
 import 'package:glibusta/core/platform/app_file_storage.dart';
@@ -298,6 +299,7 @@ void main() {
       String bookId, {
       BookOpenService? bookOpenService,
       ReaderSettings? settings,
+      bool lowVision = false,
     }) async {
       late ReaderController ctrl;
       final container = ProviderContainer(
@@ -305,6 +307,7 @@ void main() {
           databaseProvider.overrideWithValue(db),
           if (bookOpenService != null) bookOpenServiceProvider.overrideWithValue(bookOpenService),
           if (settings != null) readerSettingsProvider.overrideWithValue(settings),
+          lowVisionProvider.overrideWithValue(lowVision),
         ],
       );
       addTearDown(container.dispose);
@@ -577,6 +580,22 @@ void main() {
 
       ctrl.setAutoHideSuspended(false);
       await tester.pump(const Duration(seconds: 2));
+      expect(ctrl.state.uiVisible, isFalse);
+      ctrl.dispose();
+    });
+
+    testWidgets('the panels wait for a tap in the low-vision mode', (tester) async {
+      final ctrl = await createController(
+        tester,
+        'book1',
+        settings: const ReaderSettings(autoHideDelay: 1),
+        lowVision: true,
+      );
+      ctrl.hideUi();
+      ctrl.toggleUi();
+      await tester.pump(const Duration(seconds: 2));
+      expect(ctrl.state.uiVisible, isTrue);
+      ctrl.toggleUi();
       expect(ctrl.state.uiVisible, isFalse);
       ctrl.dispose();
     });
