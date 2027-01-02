@@ -2790,6 +2790,56 @@ void main() {
     semantics.dispose();
   });
 
+  for (final (mode, hasOwn) in [
+    (ReaderMode.continuous, false),
+    (ReaderMode.continuous, true),
+    (ReaderMode.paginated, true),
+  ]) {
+    testWidgets('a cover is shown once in $mode, own picture: $hasOwn', (tester) async {
+      const cover =
+          'data:image/webp;base64,'
+          'UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAEA8Q8x/zH4wRiOh/CAA=';
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
+      await tester.pumpWidget(
+        wrapInApp(
+          ReaderContentBody(
+            metadata: const NormalizedBookMetadata(
+              id: 'with-cover',
+              title: 'With cover',
+              authors: [],
+              chapterCount: 1,
+              chapterTitles: [''],
+              coverUrl: cover,
+            ),
+            loadedChapters: {
+              0: ReaderChapter(
+                index: 0,
+                title: '',
+                blocks: [
+                  if (hasOwn)
+                    const ReaderBlock(
+                      index: 0,
+                      text: '',
+                      type: BlockType.image,
+                      imageUrl: cover,
+                    ),
+                  const ReaderBlock(index: 1, text: 'Первый абзац'),
+                ],
+              ),
+            },
+            settings: ReaderSettings(mode: mode),
+            scrollController: scrollController,
+            onTap: _ignoreTap,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Image, skipOffstage: false), findsOneWidget);
+    });
+  }
+
   testWidgets('a long chapter opens at the saved paragraph after it is measured', (tester) async {
     final scrollController = ScrollController();
     addTearDown(scrollController.dispose);

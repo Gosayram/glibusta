@@ -846,23 +846,28 @@ Widget _buildChapterTitle(
   );
 }
 
+/// Many books begin with the picture of the cover: it is not shown twice.
+bool _hasCoverPage(NormalizedBookMetadata metadata, ReaderChapter? first) {
+  if (metadata.coverUrl?.isNotEmpty != true) return false;
+  return first?.blocks.firstOrNull?.type != BlockType.image;
+}
+
 Widget _buildCoverPage(
   String coverUrl,
   ReaderSettings settings,
   TextStyle baseStyle,
   BuildContext context,
 ) {
-  return SizedBox.expand(
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: _readerImageWidget(
-          coverUrl,
-          baseStyle.color,
-          settings,
-          semanticLabel: 'Обложка книги',
-          context: context,
-        ),
+  // Fills a page; in the endless scroll, where no height is given, it takes its own.
+  return Center(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: _readerImageWidget(
+        coverUrl,
+        baseStyle.color,
+        settings,
+        semanticLabel: 'Обложка книги',
+        context: context,
       ),
     ),
   );
@@ -2549,7 +2554,7 @@ class _ReaderContentBodyState extends State<ReaderContentBody> {
       context,
       bookTextDirection: _bookTextDirection(widget.metadata),
     );
-    final hasCover = widget.metadata.coverUrl != null && widget.metadata.coverUrl!.isNotEmpty;
+    final hasCover = _hasCoverPage(widget.metadata, _chapters[0]);
 
     final readerStyle = _getReaderStyle(settings);
     final readerCtx = _ctx(settings);
@@ -3574,7 +3579,7 @@ class _PaginatedContentBodyState extends State<_PaginatedContentBody> {
     TextScaler textScaler,
   ) {
     final pages = <_PageContent>[];
-    final hasCover = widget.metadata.coverUrl != null && widget.metadata.coverUrl!.isNotEmpty;
+    final hasCover = _hasCoverPage(widget.metadata, widget.loadedChapters[0]);
     if (hasCover) {
       pages.add(const _PageContent(chapterIndex: 0, blockStart: 0, blockEnd: 0, isCover: true));
     }
